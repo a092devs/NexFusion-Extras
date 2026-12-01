@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:hasCode="true"
+        android:label="@string/app_name">
+        <!-- Filled in by the nexfusion.bundle plugin. -->
+        <meta-data
+            android:name="nexfusion.bundle.entry"
+            android:value="${nexfusionBundleEntry}" />
+        <meta-data
+            android:name="nexfusion.bundle.apiVersion"
+            android:value="${nexfusionPatcherApiVersion}" />
+        <meta-data
+            android:name="nexfusion.bundle.author"
+            android:value="${nexfusionBundleAuthor}" />
+        <meta-data
+            android:name="nexfusion.bundle.description"
+            android:value="${nexfusionBundleDescription}" />
+        <meta-data
+            android:name="nexfusion.bundle.compatibilitySeries"
+            android:value="${nexfusionCompatibilitySeries}" />
+        <meta-data
+            android:name="nexfusion.bundle.minManagerVersion"
+            android:value="${nexfusionMinManagerVersion}" />
+        <meta-data
+            android:name="nexfusion.bundle.maxManagerVersion"
+            android:value="${nexfusionMaxManagerVersion}" />
+
+    </application>
+</manifest>

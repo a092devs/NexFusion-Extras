@@ -1,0 +1,132 @@
+name: Android CI
+
+on:
+    push:
+        branches: ['main', 'beta']
+    pull_request:
+    workflow_dispatch:
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            actions: write
+
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  submodules: recursive
+                  fetch-depth: 10
+
+            - name: Check duplicate push on beta
+              id: check-duplicate
+              if: github.ref == 'refs/heads/beta'
+              shell: bash
+              run: |
+                git fetch origin main --depth=10
+                MAIN_SHA="$(git rev-parse FETCH_HEAD 2>/dev/null || true)"
+                if [[ -n "$MAIN_SHA" ]] && git merge-base --is-ancestor "$GITHUB_SHA" "$MAIN_SHA"; then
+                  echo "Commit $GITHUB_SHA is already on main; skipping duplicate workflow run on beta."
+                  echo "skip=true" >> "$GITHUB_OUTPUT"
+                else
+                  echo "skip=false" >> "$GITHUB_OUTPUT"
+                fi
+
+            - name: Set up JDK
+              if: steps.check-duplicate.outputs.skip != 'true'
+              uses: actions/setup-java@v5
+              with:
+                  java-version: '21'
+                  distribution: 'temurin'
+                  cache: gradle
+
+            - name: Set up Android SDK
+              if: steps.check-duplicate.outputs.skip != 'true'
+              uses: android-actions/setup-android@v4
+              with:
+                  packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
+
+            - name: Unit tests
+              if: steps.check-duplicate.outputs.skip != 'true' && github.ref != 'refs/heads/main'
+              run: ./gradlew testDebugUnitTest
+
+            - name: Build patch bundles
+              if: steps.check-duplicate.outputs.skip != 'true'
+              run: ./gradlew assembleBundle
+
+            - name: Verify generated bundles
+              if: steps.check-duplicate.outputs.skip != 'true'
+              shell: bash
+              run: |
+                  shopt -s nullglob
+                  files=(bundles/*/build/outputs/bundle/*.nxb)
+
+                  if (( ${#files[@]} == 0 )); then
+                    echo "::error::No .nxb patch bundles were generated!"
+                    exit 1
+                  fi
+
+                  for f in "${files[@]}"; do
+                    if [[ ! -s "$f" ]]; then
+                      echo "::error::Bundle artifact $f is empty!"
+                      exit 1
+                    fi
+
+                    echo "Verified: $f ($(stat -c%s "$f") bytes)"
+                  done
+
+            - name: Upload patch bundles
+              if: steps.check-duplicate.outputs.skip != 'true'
+              uses: actions/upload-artifact@v4
+              with:
+                  name: nexfusion-extras-ci-bundles
+                  path: bundles/*/build/outputs/bundle/*.nxb
+
+            - name: Publish Bundle Notice
+              if: steps.check-duplicate.outputs.skip != 'true'
+              run: |
+                echo "## 📦 Standalone Bundle Downloads" >> $GITHUB_STEP_SUMMARY
+                echo "" >> $GITHUB_STEP_SUMMARY
+                echo "> **Note:** GitHub Actions packages runtime artifacts in the table above into a `.zip` archive by default." >> $GITHUB_STEP_SUMMARY
+                echo "> To download the direct standalone **`.nxb`** files without zip packaging, visit the **[Releases](https://github.com/${{ github.repository }}/releases)** page." >> $GITHUB_STEP_SUMMARY
+
+    auto-release:
+        name: Auto release
+        needs: build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: write
+            actions: write
+
+        concurrency:
+            group: auto-release-${{ github.ref_name }}
+            cancel-in-progress: false
+
+        steps:
+            - uses: actions/checkout@v6
+
+            - name: Dispatch release workflow for the current version
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  set -euo pipefail
+
+                  VERSION="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' bundles/extras/build.gradle.kts | head -n1)"
+                  echo "Resolved release version: $VERSION"
+
+                  if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+                    echo "::error::Could not resolve a release version from bundles/extras/build.gradle.kts (got '$VERSION')."
+                    exit 1
+                  fi
+
+                  if gh release view "$VERSION" >/dev/null 2>&1; then
+                    echo "Release $VERSION already exists; nothing to release."
+                    exit 0
+                  fi
+
+                  gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$VERSION"
+                  echo "Dispatched the release workflow for $VERSION."

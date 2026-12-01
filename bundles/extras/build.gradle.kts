@@ -1,0 +1,94 @@
+import com.google.protobuf.gradle.proto
+import groovy.xml.MarkupBuilder
+import groovy.xml.XmlSlurper
+import groovy.xml.slurpersupport.NodeChild
+import org.gradle.kotlin.dsl.support.uppercaseFirstChar
+import java.util.Properties
+
+plugins {
+    id("nexfusion.bundle")
+    alias(libs.plugins.protobuf)
+}
+
+android {
+    namespace = "io.github.a092devs.nexfusion.extras.patches"
+
+    lint {
+        abortOnError = false
+    }
+
+    testOptions {
+        unitTests.all {
+            it.maxHeapSize = "4g"
+        }
+    }
+
+    defaultConfig {
+        applicationId = "io.github.a092devs.nexfusion.extras"
+        versionCode = 1
+        versionName = "1.0.00"
+        buildConfigField("String", "PATCH_VERSION", "\"1.0.00\"")
+    }
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/**",
+                "kotlin/**",
+                "**.bin",
+                "**/*.proto",
+                "**/*.textproto",
+            )
+        }
+    }
+    sourceSets {
+        named("main") {
+            val srcDirs = arrayOf(
+                "src/main/java",
+            )
+            java.directories += srcDirs
+            kotlin.directories += srcDirs
+        }
+    }
+}
+
+nexfusionBundle {
+    entry = "io.github.a092devs.nexfusion.extras.ExtrasPatches"
+    author = "a092devs"
+    descriptionResource = "bundle_description"
+    resourcePackageId = 0x4f
+    compatibilitySeries = "3.6"
+    minManagerVersion = ""
+}
+
+dependencies {
+    compileOnly(libs.nexfusion.patcher)
+    compileOnly(project(":stub"))
+    compileOnly("androidx.core:core:1.15.0")
+    implementation(libs.annotation)
+    implementation(libs.gson)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.javascriptengine)
+    implementation(libs.protobuf.javalite)
+    implementation(libs.collections4)
+    implementation(libs.lang3)
+    implementation(libs.hiddenapi)
+}
+
+// Fingerprint tests run against the APKs in `binaries/`, named `<package name>…apk`.
+android.sourceSets.named("test") {
+    java.directories += "../testing/java"
+    kotlin.directories += "../testing/java"
+}
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    systemProperty("java.library.path", file("../testing/jniLibs").path)
+}
+
+dependencies {
+    testImplementation(libs.nexfusion.patcher)
+    testImplementation(kotlin("test-junit5"))
+    testImplementation("org.jetbrains.kotlin:kotlin-reflect:1.9.20")
+    testImplementation(libs.junit.jupiter.params)
+    testImplementation(libs.jadx.core)
+    testImplementation(libs.slf4j.simple)
+}

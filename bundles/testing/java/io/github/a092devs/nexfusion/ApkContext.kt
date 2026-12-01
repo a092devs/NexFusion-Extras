@@ -1,0 +1,73 @@
+package io.github.a092devs.nexfusion
+
+import io.github.a092devs.nexfusion.morphe.ResourceFinder
+import io.github.a092devs.nexfusion.morphe.resourceMappings
+import jadx.api.JadxArgs
+import jadx.api.JadxDecompiler
+import jadx.api.security.JadxSecurityFlag
+import jadx.api.security.impl.JadxSecurity
+import jadx.core.utils.android.AndroidManifestParser
+import jadx.core.utils.android.AppAttribute
+import org.luckypray.dexkit.DexKitBridge
+import java.io.File
+import java.util.EnumSet
+
+class ApkContext(apkPath: String) : AutoCloseable {
+    val dexkit: DexKitBridge
+    val jadx: JadxDecompiler
+    val appVersion: AppVersion
+
+    init {
+        dexkit = setupDexKit(apkPath)
+        jadx = setupJadx(apkPath)
+        appVersion = jadx.getAppVersion()
+    }
+
+    override fun close() {
+        runCatching { dexkit.close() }
+        runCatching { jadx.close() }
+    }
+
+    companion object {
+        val jadxResourceReader = ThreadLocal<JadxResourceReader>()
+
+        init {
+            resourceMappings = object : ResourceFinder {
+                override operator fun get(type: String, name: String): Int =
+                    jadxResourceReader.get()!![type, name]
+            }
+        }
+    }
+
+    fun setupCurrentThread() {
+        jadxResourceReader.set(JadxResourceReader(jadx))
+    }
+
+    private fun setupDexKit(apkPath: String): DexKitBridge {
+        try {
+            System.loadLibrary("dexkit")
+        } catch (_: UnsatisfiedLinkError) {
+            System.loadLibrary("libdexkit")
+        }
+        return DexKitBridge.create(apkPath)
+    }
+
+    private fun setupJadx(apkPath: String): JadxDecompiler {
+        val jadxArgs = JadxArgs().apply {
+            setInputFile(File(apkPath))
+            security = JadxSecurity(JadxSecurityFlag.none())
+        }
+        val jadx = JadxDecompiler(jadxArgs)
+        jadx.load()
+        return jadx
+    }
+
+    private fun JadxDecompiler.getAppVersion(): AppVersion {
+        val manifest = AndroidManifestParser(
+            AndroidManifestParser.getAndroidManifest(resources),
+            EnumSet.of(AppAttribute.VERSION_NAME),
+            JadxSecurity(JadxSecurityFlag.none())
+        )
+        return AppVersion(manifest.parse().versionName.removeSuffix("-SECONDARY").substringBefore("+"))
+    }
+}

@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to the NexFusion Extras patch bundle are documented here. Releases are dispatched
+automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
+tag becomes the release notes, falling back to generated commit notes when no section exists.
+
+## 1.0.00
+
+- **Initial Release:**
+  * Launched **NexFusion Extras** (`1.0.00`) with **Dynamic** version matching and full **English** & **简体中文 (Chinese)** localization for all 51 patches across 10 applications.
+- **Telegram:**
+  * Added **Local Premium**, **Disable sponsored messages**, **Allow content saving**, and **Enable saving stories**.
+  * Added Ghost Mode patches: **Hide seen status**, **Hide typing status**, **Hide story views**, **Hide online status**, and **Prevent secret media self-destruct**.
+  * Added **Boost download speed**, **Boost upload speed**, and **Hide app update prompts**.
+- **1DM: Browser & Video Download:**
+  * Added **Remove ads and promotions** (including Appodeal SDK blocking), **Remove 1DM+ promotions** (hides the Install 1DM+ banner, Shoppers Search button, offer strip, and upgrade row), and **Rename to IDM+**.
+- **Adobe Scan:**
+  * Added **Remove Ads and Tracking** (blocks InMobi, Adobe Growth/AJO, Facebook SDK, Firebase Performance, and Crashlytics), **Remove Attribution**, **Remove Login**, and **Use System Font**.
+- **JioHotstar:**
+  * Added **Premium unlock**, **Remove ads**, **Enable screenshots**, **Force HDR10**, **Bypass signature check**, **Enable screen mirroring**, and **Disable notification permission prompt**.
+- **CapCut:**
+  * Added **Unlock Premium**, **Remove Watermark**, **Bypass Signature Check**, **Neutralize Play Billing**, and **Block Telemetry & Trackers**.
+- **Prime Video:**
+  * Added **Skip ads**, **Disable AI**, **Block analytics & tracking**, **Disable auto-updates**, and **Hide device identifiers**.
+- **Truecaller:**
+  * Added **Enable Premium**, **Disable ads**, **Disable telemetry**, **Disable update prompts**, and **Disable call button haptics**.
+- **WPS Office, NokoPrint & ReadEra:**
+  * **WPS Office:** Added **Unlock Premium & VIP** and **MicroG Auth & Play Services Bypass**.
+  * **NokoPrint:** Added **Block Ads**, **Block Trackers**, **Remove Extra Files**, **Remove Extra Stores**, **Stop Background Sync**, **Printer-Compatible Connections**, and **Skip Welcome Screen**.
+  * **ReadEra:** Added **Remove nags** and **Background listening**.

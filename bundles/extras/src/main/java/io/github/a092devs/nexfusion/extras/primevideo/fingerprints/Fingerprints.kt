@@ -1,0 +1,57 @@
+package io.github.a092devs.nexfusion.extras.primevideo.fingerprints
+
+import io.github.a092devs.nexfusion.morphe.Fingerprint
+
+object prepareAdPlan_getAdPlanMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/playback/session/workflow/tasks/PrepareAdPlan;",
+    name = "getAdPlan",
+    returnType = "Lcom/amazon/avod/media/ads/AdPlan;",
+)
+
+object xpPlayerMigrationConfig_shouldUseXpPlayerMethod : Fingerprint(
+    definingClass = "Lcom/amazon/video/xp/configs/XPPlayerMigrationConfig;",
+    name = "shouldUseXpPlayer",
+    returnType = "Z",
+)
+
+object lighthouseAIChatConfig_isEnabledMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/config/LighthouseAIChatConfig;",
+    name = "isLighthouseAIChatEnabled",
+    parameters = emptyList(),
+    returnType = "Z",
+)
+
+object lighthouseAIChatConfig_isEnabledT1Method : Fingerprint(
+    definingClass = "Lcom/amazon/avod/config/LighthouseAIChatConfig;",
+    name = "isLighthouseAIChatEnabledT1",
+    parameters = emptyList(),
+    returnType = "Z",
+)
+
+object lighthouseAIChatConfig_isMobileCompanionEnabledMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/config/LighthouseAIChatConfig;",
+    name = "isMobileCompanionEnabled",
+    parameters = emptyList(),
+    returnType = "Z",
+)
+
+object lighthouseAIChatConfig_computeEnabledMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/config/LighthouseAIChatConfig;",
+    name = "computeLighthouseAIChatEnabled",
+    parameters = emptyList(),
+    returnType = "Z",
+)
+
+object lighthouseAIChatConfig_computeMobileCompanionMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/config/LighthouseAIChatConfig;",
+    name = "computeMobileCompanionEnabled",
+    parameters = emptyList(),
+    returnType = "Z",
+)
+
+object metricsTransporter_transmitMethod : Fingerprint(
+    definingClass = "Lcom/amazon/minerva/client/thirdparty/transport/MetricsTransporter;",
+    name = "transmit",
+    parameters = listOf("Lcom/amazon/minerva/client/thirdparty/transport/SerializedBatch;"),
+    returnType = "Lcom/amazon/minerva/client/thirdparty/transport/UploadResult;",
+)
