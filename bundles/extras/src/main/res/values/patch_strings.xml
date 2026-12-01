@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- NokoPrint -->
+    <string name="patch_name_block_ads">Block Ads</string>
+    <string name="patch_desc_block_ads">Removes all banner, interstitial, and rewarded advertisements and bypasses Google Play anti-tamper exit checks.</string>
+    <string name="patch_name_remove_extra_files">Remove Extra Files</string>
+    <string name="patch_desc_remove_extra_files">Cleans up unnecessary bundled assets and extra files.</string>
+    <string name="patch_name_block_trackers">Block Trackers</string>
+    <string name="patch_desc_block_trackers">Disables Firebase Analytics, AppMeasurement, and crash telemetry.</string>
+    <string name="patch_name_stop_background_sync">Stop Background Sync</string>
+    <string name="patch_desc_stop_background_sync">Disables unnecessary background synchronization jobs.</string>
+    <string name="patch_name_remove_extra_stores">Remove Extra Stores</string>
+    <string name="patch_desc_remove_extra_stores">Removes unnecessary third-party store checks and promos.</string>
+    <string name="patch_name_printer_compatible_connections">Printer-Compatible Connections</string>
+    <string name="patch_desc_printer_compatible_connections">Relaxes network security restrictions for local printer connections.</string>
+    <string name="patch_name_skip_welcome_screen">Skip Welcome Screen</string>
+    <string name="patch_desc_skip_welcome_screen">Skips the first-run onboarding and welcome dialog.</string>
+
+    <!-- ReadEra -->
+    <string name="patch_name_remove_nags">Remove nags</string>
+    <string name="patch_desc_remove_nags">Removes the Go to Premium toolbar promo and upgrade nag prompts.</string>
+    <string name="patch_name_background_listening">Background listening</string>
+    <string name="patch_desc_background_listening">Prevents ReadEra TTS playback from pausing on background ping checks.</string>
+
+    <!-- Prime Video -->
+    <string name="patch_name_skip_ads">Skip ads</string>
+    <string name="patch_desc_skip_ads">Forces the legacy player and returns an empty ad plan so pre-roll and mid-roll ad breaks are skipped.</string>
+    <string name="patch_name_disable_ai">Disable AI</string>
+    <string name="patch_desc_disable_ai">Turns off Alexa+ in-app AI chat, its floating button, and companion mode.</string>
+    <string name="patch_name_block_analytics_tracking">Block analytics &amp; tracking</string>
+    <string name="patch_desc_block_analytics_tracking">Short-circuits Amazon Minerva metrics transmission without sending telemetry batches.</string>
+    <string name="patch_name_disable_auto_updates">Disable auto-updates</string>
+    <string name="patch_desc_disable_auto_updates">Suppresses Prime Video in-app update prompts and update checks.</string>
+    <string name="patch_name_hide_device_identifiers">Hide device identifiers</string>
+    <string name="patch_desc_hide_device_identifiers">Masks Android ID and Google Advertising ID from Prime Video tracking.</string>
+
+    <!-- Truecaller -->
+    <string name="patch_name_enable_premium">Enable Premium</string>
+    <string name="patch_desc_enable_premium">Unlocks Truecaller client-side premium features and entitlement checks.</string>
+    <string name="patch_name_disable_ads">Disable ads</string>
+    <string name="patch_desc_disable_ads">Disables Truecaller banner, interstitial, and Ads V2 placements.</string>
+    <string name="patch_name_disable_telemetry">Disable telemetry</string>
+    <string name="patch_desc_disable_telemetry">Prevents Truecaller AppStartTracker telemetry initialization.</string>
+    <string name="patch_name_disable_update_prompts">Disable update prompts</string>
+    <string name="patch_desc_disable_update_prompts">Suppresses Truecaller Play Core and forced in-app update prompts.</string>
+    <string name="patch_name_disable_call_button_haptics">Disable call button haptics</string>
+    <string name="patch_desc_disable_call_button_haptics">Disables haptic vibration feedback on Truecaller buttons.</string>
+
+    <!-- WPS Office -->
+    <string name="patch_name_unlock_premium_vip">Unlock Premium &amp; VIP</string>
+    <string name="patch_desc_unlock_premium_vip">Bypasses WPS Office premium and VIP checks to unlock all premium features.</string>
+    <string name="patch_name_microg_auth_play_services_bypass">MicroG Auth &amp; Play Services Bypass</string>
+    <string name="patch_desc_microg_auth_play_services_bypass">Bypasses Google Play Services availability checks so MicroG authentication works.</string>
+
+    <!-- JioHotstar -->
+    <string name="patch_name_premium_unlock">Premium unlock</string>
+    <string name="patch_desc_premium_unlock">Unlocks JioHotstar client-side subscription and premium download entitlements.</string>
+    <string name="patch_name_remove_ads">Remove ads</string>
+    <string name="patch_desc_remove_ads">Blocks JioHotstar live ads, SGAI prefetcher, and ad-cue processing.</string>
+    <string name="patch_name_enable_screenshots">Enable screenshots</string>
+    <string name="patch_desc_enable_screenshots">Disables FLAG_SECURE and SurfaceView secure flag restrictions for screenshots and screen recording.</string>
+    <string name="patch_name_force_hdr10">Force HDR10</string>
+    <string name="patch_desc_force_hdr10">Forces Dolby Vision / HDR10 support check to return true.</string>
+    <string name="patch_name_bypass_signature_check">Bypass signature check</string>
+    <string name="patch_desc_bypass_signature_check">Bypasses JioHotstar app signature verification to allow API access.</string>
+    <string name="patch_name_enable_screen_mirroring">Enable screen mirroring</string>
+    <string name="patch_desc_enable_screen_mirroring">Bypasses external display detection so screen mirroring and casting are not blocked.</string>
+    <string name="patch_name_disable_notification_permission_prompt">Disable notification permission prompt</string>
+    <string name="patch_desc_disable_notification_permission_prompt">Prevents JioHotstar from requesting POST_NOTIFICATIONS runtime permission.</string>
+
+    <!-- Adobe Scan -->
+    <string name="patch_name_remove_ads_and_tracking">Remove Ads and Tracking</string>
+    <string name="patch_desc_remove_ads_and_tracking">Disables InMobi ads, Adobe Growth/AJO telemetry, Facebook SDK auto-init, Firebase Performance, and Crashlytics.</string>
+    <string name="patch_name_remove_attribution">Remove Attribution</string>
+    <string name="patch_desc_remove_attribution">Strips Adobe Scan promotional attribution text from shared text intents.</string>
+    <string name="patch_name_remove_login">Remove Login</string>
+    <string name="patch_desc_remove_login">Closes Adobe Auth and IMS sign-in gates so Adobe Scan stays in local workspace.</string>
+    <string name="patch_name_use_system_font">Use System Font</string>
+    <string name="patch_desc_use_system_font">Overrides Adobe Clean custom fonts with the device system font.</string>
+
+    <!-- 1DM -->
+    <string name="patch_name_remove_ads_and_promotions">Remove ads and promotions</string>
+    <string name="patch_desc_remove_ads_and_promotions">Disables 1DM banner, interstitial, Appodeal SDK, and consent/ad-initialization gates.</string>
+    <string name="patch_name_remove_1dm_promotions">Remove 1DM+ promotions</string>
+    <string name="patch_desc_remove_1dm_promotions">Removes the Install 1DM+ banner, Install Shoppers Search button, offer strip, and upgrade drawer row.</string>
+    <string name="patch_name_rename_to_idm">Rename to IDM+</string>
+    <string name="patch_desc_rename_to_idm">Replaces 1DM titles with IDM+ inside the app UI.</string>
+
+    <!-- CapCut -->
+    <string name="patch_name_unlock_premium">Unlock Premium</string>
+    <string name="patch_desc_unlock_premium">Unlocks CapCut VIP/Pro subscription gates across editor and cloud services.</string>
+    <string name="patch_name_remove_watermark">Remove Watermark</string>
+    <string name="patch_desc_remove_watermark">Allows CapCut export without watermark or default outro.</string>
+    <string name="patch_name_neutralize_play_billing">Neutralize Play Billing</string>
+    <string name="patch_desc_neutralize_play_billing">Prevents CapCut from connecting to Google Play Billing.</string>
+    <string name="patch_name_block_telemetry_trackers">Block Telemetry &amp; Trackers</string>
+    <string name="patch_desc_block_telemetry_trackers">Disables CapCut AppLog, Firebase Analytics, and Crashlytics telemetry.</string>
+
+    <!-- Telegram -->
+    <string name="patch_name_local_premium">Local Premium</string>
+    <string name="patch_desc_local_premium">Unlocks client-side Telegram Premium UI and local perks.</string>
+    <string name="patch_name_disable_sponsored_messages">Disable sponsored messages</string>
+    <string name="patch_desc_disable_sponsored_messages">Hides sponsored ad messages in Telegram channels.</string>
+    <string name="patch_name_allow_content_saving">Allow content saving</string>
+    <string name="patch_desc_allow_content_saving">Allows saving and forwarding messages from restricted chats and channels.</string>
+    <string name="patch_name_enable_saving_stories">Enable saving stories</string>
+    <string name="patch_desc_enable_saving_stories">Allows saving and taking screenshots of Telegram stories.</string>
+    <string name="patch_name_hide_seen_status">Hide seen status</string>
+    <string name="patch_desc_hide_seen_status">Prevents sending read receipts for chats, channels, and encrypted chats.</string>
+    <string name="patch_name_hide_typing_status">Hide typing status</string>
+    <string name="patch_desc_hide_typing_status">Prevents sending typing and recording activity indicators.</string>
+    <string name="patch_name_hide_story_views">Hide story views</string>
+    <string name="patch_desc_hide_story_views">Prevents sending story view receipts when watching stories.</string>
+    <string name="patch_name_hide_online_status">Hide online status</string>
+    <string name="patch_desc_hide_online_status">Forces account status updates to report offline.</string>
+    <string name="patch_name_prevent_secret_media_self_destruct">Prevent secret media self-destruct</string>
+    <string name="patch_desc_prevent_secret_media_self_destruct">Blocks self-destruct read/delete signals for disappearing photos and videos.</string>
+    <string name="patch_name_boost_download_speed">Boost download speed</string>
+    <string name="patch_desc_boost_download_speed">Increases FileLoadOperation chunk size and parallel CDN download requests.</string>
+    <string name="patch_name_boost_upload_speed">Boost upload speed</string>
+    <string name="patch_desc_boost_upload_speed">Increases FileUploadOperation chunk size and parallel upload connections.</string>
+    <string name="patch_name_hide_app_update_prompts">Hide app update prompts</string>
+    <string name="patch_desc_hide_app_update_prompts">Suppresses Telegram in-app update checks and version banners.</string>
+</resources>

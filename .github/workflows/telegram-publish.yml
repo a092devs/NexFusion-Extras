@@ -1,0 +1,175 @@
+name: Publish Bundles to Telegram
+
+on:
+    workflow_call:
+        inputs:
+            tag:
+                description: 'Release tag to publish to Telegram'
+                required: true
+                type: string
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Release tag to publish to Telegram'
+                required: true
+                type: string
+
+jobs:
+    publish:
+        name: Publish to Telegram
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Download release bundles and notes
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ inputs.tag }}
+                  REPO: ${{ github.repository }}
+                  COMMIT_SHA: ${{ github.sha }}
+              run: |
+                  set -euo pipefail
+                  mkdir -p release-assets
+                  gh release download "$TAG" --repo "$REPO" --dir release-assets --pattern "*.nxb"
+                  gh release view "$TAG" --repo "$REPO" --json body --jq '.body // ""' > release-notes.md
+
+            - name: Send grouped bundles and changelog to Telegram
+              shell: bash
+              env:
+                  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+                  TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+                  TAG: ${{ inputs.tag }}
+                  REPO: ${{ github.repository }}
+                  COMMIT_SHA: ${{ github.sha }}
+              run: |
+                  set -euo pipefail
+                  if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_CHAT_ID:-}" ]]; then
+                    echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured; skipping Telegram publish."
+                    exit 0
+                  fi
+
+                  python3 - <<'PY'
+                  import glob, html, json, mimetypes, os, re, sys, urllib.error, urllib.parse, urllib.request, uuid
+
+                  token = os.environ["TELEGRAM_BOT_TOKEN"]
+                  chat_id = os.environ["TELEGRAM_CHAT_ID"]
+                  tag = os.environ["TAG"]
+                  repo = os.environ["REPO"]
+                  commit_sha = os.environ.get("COMMIT_SHA", "")
+
+                  notes = ""
+                  if os.path.exists("release-notes.md"):
+                      with open("release-notes.md", "r", encoding="utf-8") as f:
+                          notes = f.read()
+
+                  notes = re.sub(r"<!--.*?-->", "", notes, flags=re.S).strip()
+                  # Drop auto-generated Compatibility section so the changelog fits cleanly in one caption
+                  notes = re.split(r"(?m)^#{1,6}\s+Compatibility\b", notes, maxsplit=1)[0].strip()
+
+                  def format_line(raw_line: str) -> str:
+                      m_hdr = re.match(r"^#{1,6}\s+(.+)$", raw_line)
+                      if m_hdr:
+                          return f"<b>{html.escape(m_hdr.group(1))}</b>"
+                      m_top = re.match(r"^[-*]\s+\*\*(.+?)\*\*:?\s*$", raw_line)
+                      if m_top:
+                          return f"<b>{html.escape(m_top.group(1).rstrip(':'))}</b>"
+                      esc = html.escape(raw_line)
+                      esc = re.sub(r"^\s*[-*]\s+", "• ", esc)
+                      esc = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc)
+                      esc = re.sub(r"`([^`]+)`", r"<code>\1</code>", esc)
+                      return esc
+
+                  formatted_lines = []
+                  for raw in notes.splitlines():
+                      s = raw.strip()
+                      if not s:
+                          continue
+                      is_section = bool(re.match(r"^(?:#{1,6}\s+.+|[-*]\s+\*\*.+?\*\*:?\s*)$", s))
+                      if is_section and formatted_lines:
+                          formatted_lines.append("")
+                      formatted_lines.append(format_line(s))
+                  while formatted_lines and formatted_lines[-1] == "":
+                      formatted_lines.pop()
+
+                  header = f"🧩 <b>NexFusion Extras {html.escape(tag)} Released</b>"
+                  commit_url = f"https://github.com/{repo}/commit/{commit_sha}" if commit_sha else f"https://github.com/{repo}"
+                  footer = (
+                      f"🔗 <a href=\"{commit_url}\">GitHub Commit</a>\n"
+                      f"📢 Channel: @nexfusion"
+                  )
+                  quote_open = "<blockquote expandable>"
+                  quote_close = "</blockquote>"
+                  full_inner = "\n".join(formatted_lines).strip() if formatted_lines else ""
+
+                  def visible_len(s: str) -> int:
+                      return len(html.unescape(re.sub(r"<[^>]+>", "", s)))
+
+                  if full_inner:
+                      caption = f"{header}\n\n{quote_open}{full_inner}{quote_close}\n\n{footer}"
+                      if visible_len(caption) > 1000:
+                          kept_lines = list(formatted_lines)
+                          suffix = "\n• ..."
+                          while kept_lines and visible_len(f"{header}\n\n{quote_open}" + "\n".join(kept_lines).strip() + f"{suffix}{quote_close}\n\n{footer}") > 1000:
+                              kept_lines.pop()
+                          trimmed = "\n".join(kept_lines).strip()
+                          caption = f"{header}\n\n{quote_open}{trimmed}{suffix}{quote_close}\n\n{footer}" if trimmed else f"{header}\n\n{footer}"
+                  else:
+                      caption = f"{header}\n\n{footer}"
+
+                  files = sorted(glob.glob("release-assets/*.nxb"))
+                  if not files:
+                      print("::error::No .nxb files found in release-assets/", file=sys.stderr)
+                      sys.exit(1)
+
+                  media = []
+                  boundary = f"----NexFusionBoundary{uuid.uuid4().hex}"
+                  parts = []
+
+                  for idx, path in enumerate(files):
+                      field = f"file{idx}"
+                      item = {"type": "document", "media": f"attach://{field}"}
+                      if idx == len(files) - 1:
+                          item["caption"] = caption
+                          item["parse_mode"] = "HTML"
+                      media.append(item)
+
+                  for k, v in [("chat_id", chat_id), ("media", json.dumps(media))]:
+                      parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8"))
+
+                  for idx, path in enumerate(files):
+                      field = f"file{idx}"
+                      filename = os.path.basename(path)
+                      ctype = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+                      with open(path, "rb") as f:
+                          file_bytes = f.read()
+                      parts.append(
+                          f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{filename}\"\r\nContent-Type: {ctype}\r\n\r\n".encode("utf-8")
+                          + file_bytes
+                          + b"\r\n"
+                      )
+
+                  parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+                  body_bytes = b"".join(parts)
+
+                  req = urllib.request.Request(
+                      f"https://api.telegram.org/bot{token}/sendMediaGroup",
+                      data=body_bytes,
+                      headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+                  )
+                  import time
+                  for attempt in range(1, 4):
+                      try:
+                          with urllib.request.urlopen(req, timeout=300) as resp:
+                              res_data = json.loads(resp.read().decode("utf-8"))
+                              results = res_data.get("result", [])
+                              print("sendMediaGroup ok:", len(results))
+                          break
+                      except urllib.error.HTTPError as e:
+                          print("Telegram sendMediaGroup failed:", e.code, e.read().decode("utf-8", errors="replace"), file=sys.stderr)
+                          raise
+                      except (urllib.error.URLError, TimeoutError) as e:
+                          print(f"Telegram upload attempt {attempt} failed: {e}", file=sys.stderr)
+                          if attempt == 3:
+                              raise
+                          time.sleep(5)
+                  PY

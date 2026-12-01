@@ -1,0 +1,33 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+*/build/
+*/**/build/
+
+# Local configuration
+local.properties
+*.iml
+
+# IDE
+.idea/
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Release artifacts
+*.nxb
+release-assets/
+release-notes.md
+
+# Signing
+signing.properties
+key.jks
+*.keystore
+
+# Temporary files
+*.log
+*.tmp
