@@ -183,4 +183,12 @@
     <string name="patch_desc_hide_channels">Hides channel recommendations and channel sections in the Updates tab.</string>
     <string name="patch_name_block_status_and_updates_ads">Block status &amp; updates ads</string>
     <string name="patch_desc_block_status_and_updates_ads">Hides sponsored ads in WhatsApp Status and the Updates tab.</string>
+    <string name="patch_name_keep_status_on_screen">Keep status on screen</string>
+    <string name="patch_desc_keep_status_on_screen">Prevents statuses from auto-advancing until you tap or swipe.</string>
+    <string name="patch_name_expand_long_messages">Expand long messages</string>
+    <string name="patch_desc_expand_long_messages">Automatically expands truncated messages without needing to tap Read more.</string>
+    <string name="patch_name_hide_played_receipts">Hide played receipts</string>
+    <string name="patch_desc_hide_played_receipts">Listen to voice notes and media without sending blue microphone played receipts.</string>
+    <string name="patch_name_blue_ticks_on_reply">Blue ticks on reply</string>
+    <string name="patch_desc_blue_ticks_on_reply">Hides read receipts until you reply to the chat.</string>
 </resources>

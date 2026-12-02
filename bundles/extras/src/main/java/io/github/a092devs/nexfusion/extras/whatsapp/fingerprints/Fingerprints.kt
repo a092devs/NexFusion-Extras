@@ -347,6 +347,30 @@ val wa_channelRecClass = findClassDirect {
     }.first()
 }
 
+val wa_statusPlaybackFinishedMethod = findMethodDirect {
+    findMethod {
+        matcher { usingStrings(listOf("playbackPage/onPlaybackContentFinished"), StringMatchType.Contains) }
+    }.first()
+}
+
+val wa_statusPlaybackActiveMethod = findMethodDirect {
+    findMethod {
+        matcher { usingStrings(listOf("playbackPage/pausePlayback"), StringMatchType.Contains) }
+    }.firstOrNull() ?: findMethod {
+        matcher { usingStrings(listOf("playbackPage/onViewActive"), StringMatchType.Contains) }
+    }.firstOrNull() ?: findMethod {
+        matcher { usingStrings(listOf("playbackPage/onResume"), StringMatchType.Contains) }
+    }.firstOrNull() ?: findMethod {
+        matcher { usingStrings(listOf("playbackPage/onPlaybackContentFinished"), StringMatchType.Contains) }
+    }.first()
+}
+
+val wa_sendPlayedJobClass = findClassDirect {
+    findClass {
+        matcher { className("SendPlayedReceiptJob", StringMatchType.Contains) }
+    }.first()
+}
+
 val wa_callReceivedMethod = findMethodDirect {
     findMethod {
         matcher { usingStrings(listOf("VoiceService:callStateChanged"), StringMatchType.Contains) }

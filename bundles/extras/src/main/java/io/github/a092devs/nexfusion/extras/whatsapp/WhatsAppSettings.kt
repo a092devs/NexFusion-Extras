@@ -127,14 +127,13 @@ internal object WhatsAppSettingsInjector {
         })
         root.addView(header)
 
-        val maxScrollH = (ctx.resources.displayMetrics.heightPixels * 0.58f).toInt()
         val scroll = ScrollView(ctx)
         val list = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 14f), dp(ctx, 10f), dp(ctx, 14f), dp(ctx, 16f))
+            setPadding(dp(ctx, 16f), dp(ctx, 10f), dp(ctx, 16f), dp(ctx, 16f))
         }
         scroll.addView(list)
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxScrollH))
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         fun addSection(title: String): LinearLayout {
             list.addView(TextView(ctx).apply {
@@ -150,7 +149,7 @@ internal object WhatsAppSettingsInjector {
                     setColor(cardColor)
                     cornerRadius = dp(ctx, 14f).toFloat()
                 }
-                setPadding(dp(ctx, 14f), dp(ctx, 4f), dp(ctx, 14f), dp(ctx, 4f))
+                setPadding(dp(ctx, 16f), dp(ctx, 6f), dp(ctx, 16f), dp(ctx, 6f))
             }
             list.addView(card)
             return card
@@ -178,7 +177,9 @@ internal object WhatsAppSettingsInjector {
             }
             val textCol = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(ctx, 12f)
+                }
             }
             textCol.addView(TextView(ctx).apply {
                 text = title
@@ -224,11 +225,17 @@ internal object WhatsAppSettingsInjector {
         addRow(generalCard, "show_edit_history", tr("Edit history", "消息编辑历史"), tr("View previous versions of edited messages", "查看已编辑消息的历史版本"), WhatsAppFeatureFlags.showEditHistory) {
             WhatsAppFeatureFlags.showEditHistory = it
         }
+        addRow(generalCard, "no_show_more", tr("Expand long messages", "自动展开长消息"), tr("Automatically expand truncated Read more messages", "自动展开被折叠的“阅读更多”长消息"), WhatsAppFeatureFlags.noShowMore) {
+            WhatsAppFeatureFlags.noShowMore = it
+        }
         addRow(generalCard, "hide_channels", tr("Hide channels", "隐藏频道"), tr("Hide channel recommendations and sections in Updates", "隐藏更新标签页中的频道推荐与版块"), WhatsAppFeatureFlags.hideChannels) {
             WhatsAppFeatureFlags.hideChannels = it
         }
         addRow(generalCard, "hide_forward_tag", tr("Hide forward tag", "隐藏转发标签"), tr("Hide forwarded label when forwarding messages", "转发消息时隐藏已转发标记"), WhatsAppFeatureFlags.hideForwardTag) {
             WhatsAppFeatureFlags.hideForwardTag = it
+        }
+        addRow(generalCard, "status_no_auto_skip", tr("Keep status on screen", "阻止动态自动跳过"), tr("Keep status on screen until you tap or swipe", "将动态停留在屏幕上直到您手动点击或滑动"), WhatsAppFeatureFlags.statusNoAutoSkip) {
+            WhatsAppFeatureFlags.statusNoAutoSkip = it
         }
         addRow(generalCard, "remove_forward_limit", tr("Remove forward limit", "移除转发人数限制"), tr("Forward messages to more chats at once", "解除同时转发给多个联系人的限制"), WhatsAppFeatureFlags.removeForwardLimit) {
             WhatsAppFeatureFlags.removeForwardLimit = it
@@ -270,6 +277,9 @@ internal object WhatsAppSettingsInjector {
         addRow(privacyCard, "block_calls", tr("Block incoming calls", "拦截来电"), tr("Block incoming WhatsApp voice & video calls", "自动拦截 WhatsApp 语音和视频来电"), WhatsAppFeatureFlags.blockCalls) {
             WhatsAppFeatureFlags.blockCalls = it
         }
+        addRow(privacyCard, "blue_on_reply", tr("Blue ticks on reply", "回复后发送已读回执"), tr("Keep read receipts hidden until you send a reply", "隐藏已读回执，直到您在该对话中回复消息"), WhatsAppPrivacyState.blueOnReply) {
+            WhatsAppPrivacyState.blueOnReply = it
+        }
         addRow(privacyCard, "disable_view_once", tr("Disable view once", "禁用单次查看"), tr("Open view-once media multiple times", "反复打开阅后即焚媒体"), WhatsAppFeatureFlags.disableViewOnce) {
             WhatsAppFeatureFlags.disableViewOnce = it
         }
@@ -285,6 +295,9 @@ internal object WhatsAppSettingsInjector {
         addRow(privacyCard, "hide_delivered", tr("Hide delivered ticks", "隐藏已送达标记"), tr("Suppress outgoing delivery receipts", "拦截发出的送达回执"), WhatsAppPrivacyState.hideDelivered) {
             WhatsAppPrivacyState.hideDelivered = it
         }
+        addRow(privacyCard, "hide_played", tr("Hide played receipts", "隐藏语音已播放回执"), tr("Listen to voice notes without sending played ticks", "收听语音消息时不发送蓝色麦克风已播放标记"), WhatsAppFeatureFlags.hidePlayed) {
+            WhatsAppFeatureFlags.hidePlayed = it
+        }
         addRow(privacyCard, "hide_read", tr("Hide read receipts", "隐藏已读回执"), tr("Read messages without sending blue ticks", "阅读消息时不发送蓝色已读双勾"), WhatsAppPrivacyState.hideRead) {
             WhatsAppPrivacyState.hideRead = it
         }
@@ -299,7 +312,7 @@ internal object WhatsAppSettingsInjector {
         val btnBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(dp(ctx, 16f), dp(ctx, 10f), dp(ctx, 16f), dp(ctx, 16f))
+            setPadding(dp(ctx, 18f), dp(ctx, 12f), dp(ctx, 18f), dp(ctx, 18f))
             setBackgroundColor(bgColor)
         }
         val closeBtn = TextView(ctx).apply {
@@ -348,5 +361,9 @@ internal object WhatsAppSettingsInjector {
         dialog = AlertDialog.Builder(ctx).setView(root).create()
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.show()
+        val dm = ctx.resources.displayMetrics
+        val dialogW = minOf(dm.widthPixels - dp(ctx, 32f), dp(ctx, 480f))
+        val dialogH = (dm.heightPixels * 0.80f).toInt()
+        dialog.window?.setLayout(dialogW, dialogH)
     }
 }

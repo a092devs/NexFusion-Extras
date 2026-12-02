@@ -4,6 +4,20 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.03
+
+- **WhatsApp:**
+  * Added **Keep status on screen** to prevent statuses from auto-advancing until you tap or swipe.
+  * Added **Expand long messages** to automatically expand truncated messages without tapping *Read more*.
+  * Added **Hide played receipts** to prevent sending played receipts when listening to voice notes.
+  * Added **Blue ticks on reply** to keep read receipts hidden until you reply in that chat.
+  * Fixed **Download status** and shared media downloads to save via `MediaStore.Downloads` on Android 10+, target the currently active status page, and resolve video, image, and audio media files reliably.
+  * Improved **Anti-revoke messages & statuses** with revoked indicators on deleted messages and statuses.
+  * Updated the **Edit history** dialog to match NexFusion's UI.
+  * Improved **Hide channels** and **Block status & updates ads** filtering in Updates and Status.
+  * Restricted **Media preview** to images and videos only (removed from voice notes).
+  * Fixed **NexFusion Settings** dialog sizing and padding inside WhatsApp.
+
 ## 1.0.02
 
 - **WhatsApp:**

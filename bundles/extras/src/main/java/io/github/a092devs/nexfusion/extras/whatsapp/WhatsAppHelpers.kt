@@ -239,27 +239,58 @@ internal object WhatsAppMediaHelper {
         return null
     }
 
+    private val nonMediaExtensions = setOf("db", "db-wal", "db-shm", "nomedia", "tmp", "bak", "log", "xml", "json", "txt", "crypt14", "crypt15")
+
     fun findMediaFileInActivity(activity: android.app.Activity): File? {
-        findMediaFileInObject(activity, 3)?.let { return it }
         val fm = runCatching { XposedHelpers.callMethod(activity, "getSupportFragmentManager") }.getOrNull()
         val frags = runCatching { XposedHelpers.callMethod(fm, "getFragments") as? List<*> }.getOrNull()
         if (frags != null) {
-            for (frag in frags.asReversed()) {
-                if (frag == null) continue
-                val isVisible = runCatching { XposedHelpers.callMethod(frag, "isVisible") as? Boolean }.getOrNull() ?: true
-                if (isVisible) {
-                    findMediaFileInObject(frag, 3)?.let { return it }
-                }
+            val rect = android.graphics.Rect()
+            val prioritized = frags.filterNotNull().sortedByDescending { frag ->
+                val fView = runCatching { XposedHelpers.callMethod(frag, "getView") as? android.view.View }.getOrNull()
+                val onScreen = fView != null && fView.isShown && fView.getGlobalVisibleRect(rect) && rect.width() > 0
+                val resumed = runCatching { XposedHelpers.callMethod(frag, "isResumed") as? Boolean }.getOrNull() ?: false
+                val menuVis = runCatching { XposedHelpers.callMethod(frag, "isMenuVisible") as? Boolean }.getOrNull() ?: false
+                val visible = runCatching { XposedHelpers.callMethod(frag, "isVisible") as? Boolean }.getOrNull() ?: false
+                (if (onScreen) 8 else 0) + (if (resumed) 4 else 0) + (if (menuVis) 2 else 0) + (if (visible) 1 else 0)
             }
-            for (frag in frags) {
-                if (frag != null) findMediaFileInObject(frag, 3)?.let { return it }
+            for (frag in prioritized) {
+                findMediaFileInObject(frag, 5)?.let { return it }
             }
         }
+        findMediaFileInObject(activity, 5)?.let { return it }
         return null
     }
 
-    fun saveVisibleBitmapFallback(activity: android.app.Activity, subDir: String): Boolean {
-        val root = activity.window?.decorView as? android.view.ViewGroup ?: return false
+    private fun extractDrawableBitmap(drawable: android.graphics.drawable.Drawable?, viewW: Int, viewH: Int): android.graphics.Bitmap? {
+        if (drawable == null) return null
+        if (drawable is android.graphics.drawable.BitmapDrawable) {
+            return drawable.bitmap?.takeIf { !it.isRecycled && it.width >= 200 }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            drawable is android.graphics.drawable.DrawableWrapper
+        ) {
+            extractDrawableBitmap(drawable.drawable, viewW, viewH)?.let { return it }
+        }
+        if (drawable is android.graphics.drawable.LayerDrawable && drawable.numberOfLayers > 0) {
+            for (i in drawable.numberOfLayers - 1 downTo 0) {
+                extractDrawableBitmap(drawable.getDrawable(i), viewW, viewH)?.let { return it }
+            }
+        }
+        val w = drawable.intrinsicWidth.takeIf { it >= 200 } ?: viewW
+        val h = drawable.intrinsicHeight.takeIf { it >= 200 } ?: viewH
+        if (w < 200 || h < 200) return null
+        return runCatching {
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            drawable.setBounds(0, 0, w, h)
+            drawable.draw(canvas)
+            bmp
+        }.getOrNull()
+    }
+
+    fun findVisibleBitmap(activity: android.app.Activity): android.graphics.Bitmap? {
+        val root = activity.window?.decorView as? android.view.ViewGroup ?: return null
         var bestBmp: android.graphics.Bitmap? = null
         var bestPixels = 0
         val queue = ArrayDeque<android.view.ViewGroup>()
@@ -268,9 +299,9 @@ internal object WhatsAppMediaHelper {
             val vg = queue.removeFirst()
             for (i in 0 until vg.childCount) {
                 val child = vg.getChildAt(i)
-                if (child is android.widget.ImageView && child.visibility == android.view.View.VISIBLE) {
-                    val bmp = (child.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    if (bmp != null && bmp.width * bmp.height > bestPixels && bmp.width >= 200) {
+                if (child is android.widget.ImageView && child.visibility == android.view.View.VISIBLE && child.width >= 200) {
+                    val bmp = extractDrawableBitmap(child.drawable, child.width, child.height)
+                    if (bmp != null && !bmp.isRecycled && bmp.width * bmp.height > bestPixels) {
                         bestPixels = bmp.width * bmp.height
                         bestBmp = bmp
                     }
@@ -279,43 +310,88 @@ internal object WhatsAppMediaHelper {
                 }
             }
         }
-        val bmp = bestBmp ?: return false
-        val downloads = android.os.Environment.getExternalStoragePublicDirectory(
-            android.os.Environment.DIRECTORY_DOWNLOADS
-        )
-        val outDir = File(downloads, "NexFusion/WhatsApp/$subDir").apply { mkdirs() }
-        val dest = File(outDir, "WA_${System.currentTimeMillis()}.png")
-        dest.outputStream().use { out ->
+        return bestBmp
+    }
+
+    fun saveBitmapToDownloads(context: android.content.Context, bmp: android.graphics.Bitmap, subDir: String): Boolean {
+        val fileName = "WA_${System.currentTimeMillis()}.png"
+        writeToDownloads(context, fileName, "image/png", subDir) { out ->
             bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-        }
-        android.media.MediaScannerConnection.scanFile(activity, arrayOf(dest.absolutePath), null, null)
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            android.widget.Toast.makeText(
-                activity,
-                "Saved to Downloads/NexFusion/WhatsApp/$subDir/${dest.name}",
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
         }
         return true
     }
 
+    fun saveVisibleBitmapFallback(activity: android.app.Activity, subDir: String): Boolean {
+        val bmp = findVisibleBitmap(activity) ?: return false
+        return saveBitmapToDownloads(activity, bmp, subDir)
+    }
+
+    private fun isOuterOrContainerType(ft: Class<*>): Boolean {
+        val n = ft.name
+        return android.content.Context::class.java.isAssignableFrom(ft) ||
+            n == "androidx.fragment.app.Fragment" ||
+            n == "android.app.Fragment" ||
+            n.endsWith("Fragment") ||
+            n.endsWith("Activity")
+    }
+
     fun findMediaFileInObject(obj: Any?, depth: Int = 2, visited: MutableSet<Int> = HashSet()): File? {
         if (obj == null || depth < 0) return null
-        val id = System.identityHashCode(obj)
-        if (!visited.add(id)) return null
-        if (obj is File) return obj.takeIf { it.exists() && it.length() > 0 }
+        val target = when (obj) {
+            is kotlin.Lazy<*> -> if (obj.isInitialized()) obj.value else null
+            is java.lang.ref.Reference<*> -> obj.get()
+            is java.util.concurrent.atomic.AtomicReference<*> -> obj.get()
+            else -> obj
+        } ?: return null
 
-        var cur: Class<*>? = obj.javaClass
+        val id = System.identityHashCode(target)
+        if (!visited.add(id)) return null
+        if (target is File) {
+            val ext = target.extension.lowercase()
+            return target.takeIf { it.exists() && it.isFile && it.length() > 1024 && ext !in nonMediaExtensions }
+        }
+        if (target is android.net.Uri && target.scheme == "file") {
+            val f = target.path?.let { File(it) }
+            if (f != null && f.exists() && f.isFile && f.length() > 1024 && f.extension.lowercase() !in nonMediaExtensions) {
+                return f
+            }
+        }
+
+        var cur: Class<*>? = target.javaClass
         while (cur != null && cur != Any::class.java) {
             for (f in cur.declaredFields) {
+                if (f.isSynthetic || f.name.startsWith("this$") || java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
                 val ft = f.type
-                if (ft.isPrimitive || ft == String::class.java) continue
+                if (ft.isPrimitive || ft == String::class.java || isOuterOrContainerType(ft)) continue
                 f.isAccessible = true
-                val v = runCatching { f.get(obj) }.getOrNull() ?: continue
-                if (v is File && v.exists() && v.length() > 0) {
-                    return v
+                val raw = runCatching { f.get(target) }.getOrNull() ?: continue
+                val v = when (raw) {
+                    is kotlin.Lazy<*> -> if (raw.isInitialized()) raw.value else null
+                    is java.lang.ref.Reference<*> -> raw.get()
+                    is java.util.concurrent.atomic.AtomicReference<*> -> raw.get()
+                    else -> raw
+                } ?: continue
+                if (v is File) {
+                    val ext = v.extension.lowercase()
+                    if (v.exists() && v.isFile && v.length() > 1024 && ext !in nonMediaExtensions) {
+                        return v
+                    }
                 }
-                if (depth > 0 && !ft.name.startsWith("java.") && !ft.name.startsWith("android.")) {
+                if (v is android.net.Uri && v.scheme == "file") {
+                    val uf = v.path?.let { File(it) }
+                    if (uf != null && uf.exists() && uf.isFile && uf.length() > 1024 && uf.extension.lowercase() !in nonMediaExtensions) {
+                        return uf
+                    }
+                }
+                val rt = v.javaClass.name
+                if (depth > 0 &&
+                    !isOuterOrContainerType(v.javaClass) &&
+                    !rt.startsWith("java.") &&
+                    !rt.startsWith("javax.") &&
+                    !rt.startsWith("android.") &&
+                    !rt.startsWith("androidx.") &&
+                    !rt.startsWith("dalvik.")
+                ) {
                     val nested = findMediaFileInObject(v, depth - 1, visited)
                     if (nested != null) return nested
                 }
@@ -325,23 +401,80 @@ internal object WhatsAppMediaHelper {
         return null
     }
 
-    fun saveToDownloads(context: android.content.Context, source: File, subDir: String) {
-        val downloads = android.os.Environment.getExternalStoragePublicDirectory(
-            android.os.Environment.DIRECTORY_DOWNLOADS
-        )
-        val outDir = File(downloads, "NexFusion/WhatsApp/$subDir").apply { mkdirs() }
-        val ext = source.extension.ifBlank { "bin" }
-        val dest = File(outDir, "WA_${System.currentTimeMillis()}.$ext")
-        source.inputStream().use { input ->
-            dest.outputStream().use { output -> input.copyTo(output) }
+    private fun mimeTypeForExtension(ext: String): String = when (ext.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "mp4" -> "video/mp4"
+        "3gp" -> "video/3gpp"
+        "mkv" -> "video/x-matroska"
+        "mov" -> "video/quicktime"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "opus" -> "audio/opus"
+        else -> "application/octet-stream"
+    }
+
+    private fun writeToDownloads(
+        context: android.content.Context,
+        fileName: String,
+        mimeType: String,
+        subDir: String,
+        writer: (java.io.OutputStream) -> Unit,
+    ) {
+        var savedViaMediaStore = false
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(
+                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    "${android.os.Environment.DIRECTORY_DOWNLOADS}/NexFusion/WhatsApp/$subDir",
+                )
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = runCatching {
+                resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            }.getOrNull()
+            if (uri != null) {
+                try {
+                    resolver.openOutputStream(uri)?.use(writer)
+                        ?: error("Failed to open output stream for $uri")
+                    values.clear()
+                    values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    savedViaMediaStore = true
+                } catch (t: Throwable) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw t
+                }
+            }
         }
-        android.media.MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), null, null)
+        if (!savedViaMediaStore) {
+            val downloads = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS
+            )
+            val outDir = File(downloads, "NexFusion/WhatsApp/$subDir").apply { mkdirs() }
+            val dest = File(outDir, fileName)
+            dest.outputStream().use(writer)
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mimeType), null)
+        }
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(
                 context,
-                "Saved to Downloads/NexFusion/WhatsApp/$subDir/${dest.name}",
+                "Saved to Downloads/NexFusion/WhatsApp/$subDir/$fileName",
                 android.widget.Toast.LENGTH_LONG,
             ).show()
+        }
+    }
+
+    fun saveToDownloads(context: android.content.Context, source: File, subDir: String) {
+        val ext = source.extension.ifBlank { "bin" }
+        val fileName = "WA_${System.currentTimeMillis()}.$ext"
+        writeToDownloads(context, fileName, mimeTypeForExtension(ext), subDir) { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
         }
     }
 

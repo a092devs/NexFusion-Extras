@@ -57,6 +57,9 @@ internal object WhatsAppFeatureFlags {
     @Volatile var spoofPlayStore = false
     @Volatile var hideChannels = false
     @Volatile var blockAds = false
+    @Volatile var statusNoAutoSkip = false
+    @Volatile var noShowMore = false
+    @Volatile var hidePlayed = false
 }
 
 internal object WhatsAppPrivacyState {
@@ -64,6 +67,7 @@ internal object WhatsAppPrivacyState {
     @Volatile var freezeLastSeen = false
     @Volatile var hideTyping = false
     @Volatile var hideRead = false
+    @Volatile var blueOnReply = false
     @Volatile var hideStatusView = false
     @Volatile var hideDelivered = false
 
@@ -72,6 +76,10 @@ internal object WhatsAppPrivacyState {
     private val readJobHooked = AtomicBoolean(false)
     private val receiptHooked = AtomicBoolean(false)
     private val stanzaHooked = AtomicBoolean(false)
+    private val blueOnReplyHooked = AtomicBoolean(false)
+    private val bypassBlueOnReply = ThreadLocal.withInitial { false }
+    private val pendingReadJobs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<Pair<Any, java.lang.reflect.Method>>>()
+    private val replyFlushExecutor = Executors.newSingleThreadExecutor()
 
     fun ensureFreezeHooked(patchExecutor: PatchExecutor) {
         if (!freezeHooked.compareAndSet(false, true)) return
@@ -103,8 +111,10 @@ internal object WhatsAppPrivacyState {
         if (readJobHooked.compareAndSet(false, true)) {
             runCatching {
                 val jobClass = with(patchExecutor) { ::wa_sendReadReceiptJobClass.clazz }
-                XposedBridge.hookMethod(with(patchExecutor) { ::wa_sendReadReceiptJobMethod.method }, object : XC_MethodHook() {
+                val jobMethod = with(patchExecutor) { ::wa_sendReadReceiptJobMethod.method }.apply { isAccessible = true }
+                XposedBridge.hookMethod(jobMethod, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (bypassBlueOnReply.get() == true) return
                         val job = param.thisObject ?: return
                         if (!jobClass.isInstance(job)) return
                         val lid = runCatching { XposedHelpers.getObjectField(job, "jid") as? String }.getOrNull() ?: return
@@ -112,22 +122,67 @@ internal object WhatsAppPrivacyState {
                         val isStatus = WhatsAppNodeHelper.isStatusJid(lid)
                         if (isStatus && (ghostMode || hideStatusView)) {
                             param.result = null
-                        } else if (!isStatus && (ghostMode || hideRead)) {
+                        } else if (!isStatus && (ghostMode || hideRead || blueOnReply)) {
+                            if (blueOnReply) {
+                                if (pendingReadJobs.size > 64) pendingReadJobs.clear()
+                                val list = pendingReadJobs.getOrPut(lid) { java.util.concurrent.CopyOnWriteArrayList() }
+                                if (list.size < 20) list.add(job to jobMethod)
+                            }
                             param.result = null
                         }
                     }
                 })
             }.onFailure { PatcherLog.error(it) { "WhatsApp: SendReadReceiptJob hook failed" } }
         }
+        if (blueOnReplyHooked.compareAndSet(false, true)) {
+            runCatching {
+                XposedBridge.hookAllMethods(
+                    android.database.sqlite.SQLiteDatabase::class.java,
+                    "insertWithOnConflict",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            if (!blueOnReply || pendingReadJobs.isEmpty()) return
+                            val table = param.args.getOrNull(0) as? String ?: return
+                            if (table != "message") return
+                            val cv = param.args.getOrNull(2) as? android.content.ContentValues ?: return
+                            if (cv.getAsInteger("from_me") != 1) return
+                            val jid = cv.getAsString("key_remote_jid")
+                            val jobs = if (!jid.isNullOrBlank()) {
+                                pendingReadJobs.remove(jid)
+                            } else null
+                            val toFlush = if (jobs != null && jobs.isNotEmpty()) {
+                                jobs.toList()
+                            } else {
+                                // Fallback: flush the most recent pending chat's queued jobs when replying
+                                val firstKey = pendingReadJobs.keys.firstOrNull() ?: return
+                                pendingReadJobs.remove(firstKey)?.toList().orEmpty()
+                            }
+                            if (toFlush.isEmpty()) return
+                            replyFlushExecutor.execute {
+                                bypassBlueOnReply.set(true)
+                                try {
+                                    for ((job, method) in toFlush) {
+                                        runCatching { method.invoke(job) }
+                                    }
+                                } finally {
+                                    bypassBlueOnReply.set(false)
+                                }
+                            }
+                        }
+                    },
+                )
+            }.onFailure { PatcherLog.error(it) { "WhatsApp: BlueOnReply SQLite hook failed" } }
+        }
         if (receiptHooked.compareAndSet(false, true)) {
             runCatching {
                 XposedBridge.hookMethod(with(patchExecutor) { ::wa_receiptMethod.method }, object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
+                        if (bypassBlueOnReply.get() == true) return
                         val node = param.result ?: return
                         val type = WhatsAppNodeHelper.getAttributeValue(node, "type")
                         val toRaw = WhatsAppNodeHelper.getAttributeValue(node, "to")
                         if (WhatsAppNodeHelper.isStatusJid(toRaw)) return
-                        if (type == "read" && (ghostMode || hideRead)) {
+                        if (type == "read" && (ghostMode || hideRead || blueOnReply)) {
                             WhatsAppNodeHelper.setAttributeValue(node, "type", "inactive")
                         }
                     }
@@ -156,6 +211,10 @@ internal object WhatsAppPrivacyState {
 
 private object WhatsAppMenuDownloadHelper {
     private val resumedActivity = AtomicReference<Activity?>(null)
+    private val statusPages = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+    )
+    private val lastActivePage = AtomicReference<java.lang.ref.WeakReference<Any?>?>(null)
     private val trackerInstalled = AtomicBoolean(false)
 
     private data class TargetSpec(
@@ -206,6 +265,23 @@ private object WhatsAppMenuDownloadHelper {
         })
 
         runCatching {
+            val activeMethod = with(patchExecutor) { ::wa_statusPlaybackActiveMethod.method }
+            XposedBridge.hookMethod(activeMethod, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    param.thisObject?.let {
+                        statusPages.add(it)
+                        lastActivePage.set(java.lang.ref.WeakReference(it))
+                    }
+                }
+            })
+            XposedBridge.hookAllConstructors(activeMethod.declaringClass, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    param.thisObject?.let { statusPages.add(it) }
+                }
+            })
+        }
+
+        runCatching {
             val menuMgrMethod = with(patchExecutor) { ::wa_menuManagerShowMethod.method }
             XposedBridge.hookMethod(menuMgrMethod, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
@@ -238,20 +314,100 @@ private object WhatsAppMenuDownloadHelper {
         return null
     }
 
+    private fun findViewInObj(obj: Any?, depth: Int): View? {
+        if (obj == null || depth < 0) return null
+        if (obj is View) return obj
+        var cur: Class<*>? = obj.javaClass
+        while (cur != null && cur != Any::class.java) {
+            for (f in cur.declaredFields) {
+                if (f.isSynthetic || f.name.startsWith("this$") || java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                val ft = f.type
+                if (ft.isPrimitive || ft.name.startsWith("java.") || Context::class.java.isAssignableFrom(ft)) continue
+                if (ft.name.endsWith("Fragment") || ft.name.endsWith("Activity")) continue
+                f.isAccessible = true
+                val v = runCatching { f.get(obj) }.getOrNull() ?: continue
+                if (v is View) return v
+                if (depth > 0 && !ft.name.startsWith("android.")) {
+                    findViewInObj(v, depth - 1)?.let { return it }
+                }
+            }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun findVisibleStatusPage(activity: Activity): Any? {
+        val decor = activity.window?.decorView ?: return lastActivePage.get()?.get()
+        val snapshot = synchronized(statusPages) { statusPages.toList() }
+        var bestPage: Any? = null
+        var bestArea = 0L
+        val rect = android.graphics.Rect()
+        for (page in snapshot) {
+            val v = findViewInObj(page, 2) ?: continue
+            if (!v.isAttachedToWindow || !v.isShown || v.rootView !== decor) continue
+            if (v.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0) {
+                val area = rect.width().toLong() * rect.height().toLong()
+                if (area > bestArea) {
+                    bestArea = area
+                    bestPage = page
+                }
+            }
+        }
+        android.util.Log.i("NexFusionWA", "findVisibleStatusPage: tracked=${snapshot.size}, best=${bestPage?.javaClass?.name}, area=$bestArea, last=${lastActivePage.get()?.get()?.javaClass?.name}")
+        return bestPage ?: lastActivePage.get()?.get()
+    }
+
     private fun addDownloadMenuItem(menu: Menu, spec: TargetSpec, activity: Activity) {
         if (menu.findItem(spec.menuId) != null) return
         val item = menu.add(0, spec.menuId, 999, spec.title)
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         item.setOnMenuItemClickListener {
+            val pageObj = if (activity.javaClass.name.contains("StatusPlaybackActivity")) {
+                findVisibleStatusPage(activity)
+            } else null
+            val pageFile = if (pageObj != null) WhatsAppMediaHelper.findMediaFileInObject(pageObj, 5) else null
+            val file = pageFile ?: WhatsAppMediaHelper.findMediaFileInActivity(activity)
+            val bmp = if (file == null) WhatsAppMediaHelper.findVisibleBitmap(activity) else null
+            if (activity.javaClass.name.contains("StatusPlaybackActivity")) {
+                val samplePage = pageObj ?: synchronized(statusPages) { statusPages.firstOrNull() }
+                val pFields = samplePage?.let { sp ->
+                    generateSequence<Class<*>>(sp.javaClass) { it.superclass }.takeWhile { it != Any::class.java }
+                        .flatMap { it.declaredFields.asSequence() }
+                        .joinToString { f ->
+                            f.isAccessible = true
+                            "${f.name}:${f.type.simpleName}=${runCatching { f.get(sp)?.javaClass?.simpleName }.getOrNull()}"
+                        }
+                }
+                android.util.Log.i("NexFusionWA", "pageFields(${samplePage?.javaClass?.name}): $pFields")
+                val fm = runCatching { XposedHelpers.callMethod(activity, "getSupportFragmentManager") }.getOrNull()
+                val frags = runCatching { XposedHelpers.callMethod(fm, "getFragments") as? List<*> }.getOrNull()
+                frags?.filterNotNull()?.forEach { fr ->
+                    val fFields = generateSequence<Class<*>>(fr.javaClass) { it.superclass }.takeWhile { it != Any::class.java && !it.name.startsWith("androidx.") }
+                        .flatMap { it.declaredFields.asSequence() }
+                        .joinToString { f ->
+                            f.isAccessible = true
+                            val v = runCatching { f.get(fr) }.getOrNull()
+                            "${f.name}:${f.type.simpleName}=${v?.javaClass?.simpleName}"
+                        }
+                    android.util.Log.i("NexFusionWA", "frag(${fr.javaClass.simpleName}): $fFields")
+                }
+            }
+            android.util.Log.i("NexFusionWA", "Download click: act=${activity.javaClass.simpleName}, pageFile=${pageFile?.name}, actFile=${file?.name}, bmp=${bmp != null}")
+            if (file == null && bmp == null) {
+                Toast.makeText(activity, "Media not ready to download", Toast.LENGTH_SHORT).show()
+                return@setOnMenuItemClickListener true
+            }
             Executors.newSingleThreadExecutor().execute {
                 runCatching {
-                    val file = WhatsAppMediaHelper.findMediaFileInActivity(activity)
                     if (file != null) {
                         WhatsAppMediaHelper.saveToDownloads(activity, file, spec.subDir)
-                    } else if (!WhatsAppMediaHelper.saveVisibleBitmapFallback(activity, spec.subDir)) {
-                        Handler(Looper.getMainLooper()).post {
-                            Toast.makeText(activity, "Media not ready to download", Toast.LENGTH_SHORT).show()
-                        }
+                    } else if (bmp != null) {
+                        WhatsAppMediaHelper.saveBitmapToDownloads(activity, bmp, spec.subDir)
+                    }
+                }.onFailure { err ->
+                    PatcherLog.error(err) { "WhatsApp: Download ${spec.subDir} failed" }
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(activity, "Download failed: ${err.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -284,6 +440,42 @@ private object WhatsAppConversationActions {
     private const val TAG_PREVIEW_ITEM = 0x4E465049 // 'NFPI'
     private const val TAG_PREVIEW_ALWAYS = 0x4E465041 // 'NFPA'
     private const val TAG_EDIT_DATA = 0x4E464544 // 'NFED'
+    private const val TAG_REVOKED_ORIG_TEXT = 0x4E465254 // 'NFRT'
+    private const val TAG_REVOKED_ORIG_COLOR = 0x4E465243 // 'NFRC'
+
+    private val revokedKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var revokedLoaded = false
+
+    fun markRevoked(context: Context, keyId: String?) {
+        if (keyId.isNullOrBlank()) return
+        ensureRevokedLoaded(context)
+        if (revokedKeys.add(keyId)) {
+            bgExecutor.execute {
+                runCatching {
+                    val sp = context.getSharedPreferences("nf_wa_revoked", Context.MODE_PRIVATE)
+                    val set = HashSet(sp.getStringSet("keys", emptySet()).orEmpty())
+                    if (set.size > 2000) set.clear()
+                    set.add(keyId)
+                    sp.edit().putStringSet("keys", set).apply()
+                }
+            }
+        }
+    }
+
+    fun isRevoked(context: Context, keyId: String?): Boolean {
+        if (keyId.isNullOrBlank()) return false
+        ensureRevokedLoaded(context)
+        return revokedKeys.contains(keyId)
+    }
+
+    private fun ensureRevokedLoaded(context: Context) {
+        if (revokedLoaded) return
+        revokedLoaded = true
+        runCatching {
+            val sp = context.getSharedPreferences("nf_wa_revoked", Context.MODE_PRIVATE)
+            sp.getStringSet("keys", emptySet())?.let { revokedKeys.addAll(it) }
+        }
+    }
 
     fun markSnapshotted(keyId: String, text: String): Boolean {
         if (sSnapshotted.size > 4000) sSnapshotted.clear()
@@ -376,6 +568,17 @@ private object WhatsAppConversationActions {
                                 val item = runCatching { rowAdapter.getItem(pos) }.getOrNull()
                                 if (item != null) {
                                     handleEditRow(row, item)
+                                    handleRevokedRow(row, item)
+                                }
+                                if (WhatsAppFeatureFlags.noShowMore) {
+                                    val ctx = row.context
+                                    val rmId = hostId(ctx, "read_more")
+                                    val smId = hostId(ctx, "show_more")
+                                    val btn = (if (rmId > 0) row.findViewById<View>(rmId) else null)
+                                        ?: (if (smId > 0) row.findViewById<View>(smId) else null)
+                                    if (btn != null && btn.isShown) {
+                                        btn.post { if (btn.isShown) btn.performClick() }
+                                    }
                                 }
                                 handlePreviewRow(row, item)
                             }
@@ -419,16 +622,19 @@ private object WhatsAppConversationActions {
                 val menu = mode.menu ?: return
                 val selectedMsg = findSelectedFMessage(act)
 
-                if (WhatsAppFeatureFlags.mediaPreview && selectedMsg != null &&
-                    WhatsAppMediaHelper.extractMediaInfo(selectedMsg) != null &&
-                    menu.findItem(0x7F901010) == null
-                ) {
-                    val item = menu.add(0, 0x7F901010, 995, "Preview")
-                    item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-                    item.setOnMenuItemClickListener {
-                        WhatsAppMediaHelper.showMediaPreviewDialog(act, selectedMsg)
-                        mode.finish()
-                        true
+                if (WhatsAppFeatureFlags.mediaPreview && selectedMsg != null) {
+                    val previewMime = WhatsAppMediaHelper.extractMediaInfo(selectedMsg)?.third
+                    if (previewMime != null &&
+                        (previewMime.startsWith("image") || previewMime.startsWith("video")) &&
+                        menu.findItem(0x7F901010) == null
+                    ) {
+                        val item = menu.add(0, 0x7F901010, 995, "Preview")
+                        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                        item.setOnMenuItemClickListener {
+                            WhatsAppMediaHelper.showMediaPreviewDialog(act, selectedMsg)
+                            mode.finish()
+                            true
+                        }
                     }
                 }
 
@@ -528,6 +734,38 @@ private object WhatsAppConversationActions {
         return null
     }
 
+    private fun handleRevokedRow(row: ViewGroup, item: Any) {
+        val ctx = row.context
+        val dateId = hostId(ctx, "date")
+        val dateTv = if (dateId > 0) row.findViewById<TextView>(dateId) else null
+        if (dateTv == null) return
+
+        val keyId = extractMsgKey(item)
+        val isRev = WhatsAppFeatureFlags.antiRevoke && isRevoked(ctx, keyId)
+        if (isRev) {
+            if (dateTv.getTag(TAG_REVOKED_ORIG_TEXT) == null) {
+                dateTv.setTag(TAG_REVOKED_ORIG_TEXT, dateTv.text?.toString().orEmpty())
+                dateTv.setTag(TAG_REVOKED_ORIG_COLOR, dateTv.currentTextColor)
+            }
+            val orig = dateTv.getTag(TAG_REVOKED_ORIG_TEXT) as? String ?: dateTv.text?.toString().orEmpty()
+            if (!orig.startsWith("\uD83D\uDEAB")) {
+                dateTv.text = "\uD83D\uDEAB $orig"
+            }
+            dateTv.setTextColor(0xFFEF4444.toInt())
+        } else {
+            val origText = dateTv.getTag(TAG_REVOKED_ORIG_TEXT) as? String
+            val origColor = dateTv.getTag(TAG_REVOKED_ORIG_COLOR) as? Int
+            if (origText != null) {
+                dateTv.text = origText
+                dateTv.setTag(TAG_REVOKED_ORIG_TEXT, null)
+            }
+            if (origColor != null) {
+                dateTv.setTextColor(origColor)
+                dateTv.setTag(TAG_REVOKED_ORIG_COLOR, null)
+            }
+        }
+    }
+
     private fun handleEditRow(row: ViewGroup, item: Any) {
         if (!WhatsAppFeatureFlags.showEditHistory) return
         val ctx = row.context
@@ -614,9 +852,13 @@ private object WhatsAppConversationActions {
         val imageId = hostId(ctx, "image")
         if (imageId > 0 && row.findViewById<View>(imageId) != null) return KIND_IMAGE
         if (item != null) {
-            val info = WhatsAppMediaHelper.extractMediaInfo(item)
-            if (info != null) {
-                return if (info.third.startsWith("video")) KIND_VIDEO else KIND_IMAGE
+            val mime = WhatsAppMediaHelper.extractMediaInfo(item)?.third
+            if (mime != null) {
+                return when {
+                    mime.startsWith("video") -> KIND_VIDEO
+                    mime.startsWith("image") -> KIND_IMAGE
+                    else -> KIND_NONE
+                }
             }
         }
         return KIND_NONE
@@ -832,6 +1074,8 @@ private object WhatsAppBootstrap {
     private val playStoreSpoofHooked = AtomicBoolean(false)
     private val showOnlineHooked = AtomicBoolean(false)
     private val updatesFilterHooked = AtomicBoolean(false)
+    private val statusNoAutoSkipHooked = AtomicBoolean(false)
+    private val hidePlayedHooked = AtomicBoolean(false)
     private val dndHooked = AtomicBoolean(false)
 
     fun syncAndEnsureCoreHooks(patchExecutor: PatchExecutor, classLoader: ClassLoader, appContext: Context) {
@@ -840,6 +1084,7 @@ private object WhatsAppBootstrap {
         WhatsAppPrivacyState.freezeLastSeen = WhatsAppPrefs.getBool(appContext, "freeze_last_seen", WhatsAppPrivacyState.freezeLastSeen)
         WhatsAppPrivacyState.hideTyping = WhatsAppPrefs.getBool(appContext, "hide_typing", WhatsAppPrivacyState.hideTyping)
         WhatsAppPrivacyState.hideRead = WhatsAppPrefs.getBool(appContext, "hide_read", WhatsAppPrivacyState.hideRead)
+        WhatsAppPrivacyState.blueOnReply = WhatsAppPrefs.getBool(appContext, "blue_on_reply", WhatsAppPrivacyState.blueOnReply)
         WhatsAppPrivacyState.hideStatusView = WhatsAppPrefs.getBool(appContext, "hide_status_view", WhatsAppPrivacyState.hideStatusView)
         WhatsAppPrivacyState.hideDelivered = WhatsAppPrefs.getBool(appContext, "hide_delivered", WhatsAppPrivacyState.hideDelivered)
         WhatsAppFeatureFlags.disableViewOnce = WhatsAppPrefs.getBool(appContext, "disable_view_once", WhatsAppFeatureFlags.disableViewOnce)
@@ -864,6 +1109,9 @@ private object WhatsAppBootstrap {
         WhatsAppFeatureFlags.spoofPlayStore = WhatsAppPrefs.getBool(appContext, "spoof_play_store", WhatsAppFeatureFlags.spoofPlayStore)
         WhatsAppFeatureFlags.hideChannels = WhatsAppPrefs.getBool(appContext, "hide_channels", WhatsAppFeatureFlags.hideChannels)
         WhatsAppFeatureFlags.blockAds = WhatsAppPrefs.getBool(appContext, "block_ads", WhatsAppFeatureFlags.blockAds)
+        WhatsAppFeatureFlags.statusNoAutoSkip = WhatsAppPrefs.getBool(appContext, "status_no_auto_skip", WhatsAppFeatureFlags.statusNoAutoSkip)
+        WhatsAppFeatureFlags.noShowMore = WhatsAppPrefs.getBool(appContext, "no_show_more", WhatsAppFeatureFlags.noShowMore)
+        WhatsAppFeatureFlags.hidePlayed = WhatsAppPrefs.getBool(appContext, "hide_played", WhatsAppFeatureFlags.hidePlayed)
 
         WhatsAppPrivacyState.ensureFreezeHooked(patchExecutor)
         WhatsAppPrivacyState.ensureTypingHooked(patchExecutor)
@@ -871,14 +1119,16 @@ private object WhatsAppBootstrap {
         WhatsAppPrivacyState.ensureStanzaHooked(patchExecutor)
         ensureViewOnceHooked(patchExecutor)
         ensureDndHooked(patchExecutor)
-        ensureAntiRevokeHooked(patchExecutor)
-        ensureAntiRevokeStatusHooked(patchExecutor)
+        ensureAntiRevokeHooked(patchExecutor, appContext)
+        ensureAntiRevokeStatusHooked(patchExecutor, appContext)
         ensureAntiDisappearingHooked(patchExecutor)
         ensureEditHooked(patchExecutor, appContext)
         ensureAntiBanHooked(patchExecutor, classLoader)
         ensurePlayStoreSpoofHooked(classLoader)
         ensureShowLastSeenHooked(patchExecutor, classLoader, appContext)
-        ensureUpdatesFilterHooked(patchExecutor, appContext)
+        ensureUpdatesFilterHooked(patchExecutor, appContext, classLoader)
+        ensureStatusNoAutoSkipHooked(patchExecutor)
+        ensureHidePlayedHooked(patchExecutor)
         WhatsAppConversationActions.ensureHooked(patchExecutor, appContext)
         WhatsAppMenuDownloadHelper.register(
             patchExecutor = patchExecutor,
@@ -934,31 +1184,85 @@ private object WhatsAppBootstrap {
         }.onFailure { PatcherLog.error(it) { "WhatsApp: DndMode failed" } }
     }
 
-    fun ensureAntiRevokeHooked(patchExecutor: PatchExecutor) {
+    fun ensureAntiRevokeHooked(patchExecutor: PatchExecutor, appContext: Context) {
         if (!antiRevokeHooked.compareAndSet(false, true)) return
+        val fmCls = runCatching { with(patchExecutor) { ::wa_fmessageClass.clazz } }.getOrNull()
         runCatching {
             XposedBridge.hookMethod(with(patchExecutor) { ::wa_antiRevokeMessageMethod.method }, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (WhatsAppFeatureFlags.antiRevoke) param.result = null
+                    if (!WhatsAppFeatureFlags.antiRevoke) return
+                    val msg = WhatsAppConversationActions.findFMessageInArgs(param.args, fmCls)
+                    if (msg != null) {
+                        WhatsAppConversationActions.markRevoked(appContext, WhatsAppConversationActions.extractMsgKey(msg))
+                    }
+                    param.result = null
                 }
             })
         }.onFailure { PatcherLog.error(it) { "WhatsApp: AntiRevoke failed" } }
     }
 
-    fun ensureAntiRevokeStatusHooked(patchExecutor: PatchExecutor) {
+    fun ensureAntiRevokeStatusHooked(patchExecutor: PatchExecutor, appContext: Context) {
         if (!antiRevokeStatusHooked.compareAndSet(false, true)) return
+        val fmCls = runCatching { with(patchExecutor) { ::wa_fmessageClass.clazz } }.getOrNull()
         runCatching {
             val cls = with(patchExecutor) { ::wa_antiRevokeFStatusClass.clazz }
             for (m in cls.declaredMethods) {
                 if (m.parameterCount >= 2 && (Enum::class.java.isAssignableFrom(m.returnType) || m.returnType == Int::class.javaObjectType)) {
                     XposedBridge.hookMethod(m, object : XC_MethodHook() {
                         override fun beforeHookedMethod(param: MethodHookParam) {
-                            if (WhatsAppFeatureFlags.antiRevokeStatus) param.result = null
+                            if (!WhatsAppFeatureFlags.antiRevokeStatus) return
+                            val msg = WhatsAppConversationActions.findFMessageInArgs(param.args, fmCls)
+                            if (msg != null) {
+                                WhatsAppConversationActions.markRevoked(appContext, WhatsAppConversationActions.extractMsgKey(msg))
+                            }
+                            param.result = null
                         }
                     })
                 }
             }
         }.onFailure { PatcherLog.error(it) { "WhatsApp: AntiRevokeStatus failed" } }
+
+        // Decorate revoked status date header with the same 🚫 icon in StatusPlaybackActivity
+        runCatching {
+            val dateId = appContext.resources.getIdentifier("date", "id", appContext.packageName)
+            val dateTimeId = appContext.resources.getIdentifier("date_time", "id", appContext.packageName)
+            val tagHooked = 0x4E465352 // 'NFSR'
+
+            fun checkRevokedStatusUi(act: Activity, decor: View) {
+                val msg = WhatsAppConversationActions.findFMessageInArgs(arrayOf(act), fmCls) ?: return
+                val key = WhatsAppConversationActions.extractMsgKey(msg)
+                if (!WhatsAppConversationActions.isRevoked(appContext, key)) return
+                val tv = (if (dateId > 0) decor.findViewById<TextView>(dateId) else null)
+                    ?: (if (dateTimeId > 0) decor.findViewById<TextView>(dateTimeId) else null)
+                    ?: return
+                val txt = tv.text?.toString().orEmpty()
+                if (!txt.startsWith("\uD83D\uDEAB")) {
+                    tv.text = "\uD83D\uDEAB $txt"
+                    tv.setTextColor(0xFFEF4444.toInt())
+                }
+            }
+
+            XposedBridge.hookAllMethods(Activity::class.java, "onResume", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!WhatsAppFeatureFlags.antiRevokeStatus) return
+                    val act = param.thisObject as? Activity ?: return
+                    if (!act.javaClass.name.contains("StatusPlaybackActivity")) return
+                    val decor = act.window?.decorView ?: return
+                    decor.postDelayed({ checkRevokedStatusUi(act, decor) }, 180L)
+                    if (decor.getTag(tagHooked) == null) {
+                        decor.setTag(tagHooked, true)
+                        var lastCheck = 0L
+                        decor.viewTreeObserver.addOnGlobalLayoutListener {
+                            if (!WhatsAppFeatureFlags.antiRevokeStatus) return@addOnGlobalLayoutListener
+                            val now = SystemClock.uptimeMillis()
+                            if (now - lastCheck < 250L) return@addOnGlobalLayoutListener
+                            lastCheck = now
+                            checkRevokedStatusUi(act, decor)
+                        }
+                    }
+                }
+            })
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: StatusPlayback revoked indicator failed" } }
     }
 
     fun ensureAntiDisappearingHooked(patchExecutor: PatchExecutor) {
@@ -1355,8 +1659,11 @@ private object WhatsAppBootstrap {
         }.onFailure { PatcherLog.error(it) { "WhatsApp: ShowLastSeenOnline failed" } }
     }
 
-    fun ensureUpdatesFilterHooked(patchExecutor: PatchExecutor, appContext: Context) {
+    fun ensureUpdatesFilterHooked(patchExecutor: PatchExecutor, appContext: Context, classLoader: ClassLoader) {
         if (!updatesFilterHooked.compareAndSet(false, true)) return
+        val res = appContext.resources
+        val pkg = appContext.packageName
+
         // 1. Hide channel recommendation containers via DexKit class match
         runCatching {
             val recClass = with(patchExecutor) { ::wa_channelRecClass.clazz }
@@ -1374,57 +1681,207 @@ private object WhatsAppBootstrap {
             })
         }.onFailure { PatcherLog.error(it) { "WhatsApp: HideChannels class hook skipped" } }
 
-        // 2. O(1) LayoutInflater ID filter for channel sections & status/updates ads
+        // 2. Hook updates_list RecyclerView adapter.onBindViewHolder using exact observed 2.26.47.77 IDs
         runCatching {
-            val res = appContext.resources
-            val pkg = appContext.packageName
-            val channelIds = listOf(
-                "newsletter_list",
-                "newsletter_directory_row",
-                "channels_header",
-                "find_channels_btn",
-                "newsletter_recommendations",
-                "updates_channels_header",
-                "newsletter_directory_header",
-            ).map { res.getIdentifier(it, "id", pkg) }.filter { it != 0 }.toHashSet()
-
+            val rvClass = XposedHelpers.findClassIfExists("androidx.recyclerview.widget.RecyclerView", classLoader)
+            val updatesListId = res.getIdentifier("updates_list", "id", pkg)
+            val headerTvId = res.getIdentifier("header_textview", "id", pkg)
+            val dirDescId = res.getIdentifier("directory_description", "id", pkg)
+            val exploreMoreId = res.getIdentifier("explore_more", "id", pkg)
+            val createNewsletterId = res.getIdentifier("create_newsletter", "id", pkg)
+            val newsletterIds = listOf(
+                "newsletter_list", "newsletter_directory_row", "newsletter_name",
+                "newsletter_follow_button", "newsletter_badge", "channel_row_container",
+            ).map { res.getIdentifier(it, "id", pkg) }.filter { it != 0 }
             val adIds = listOf(
-                "status_ad_container",
-                "sponsored_status_banner",
-                "ads_status_container",
-                "promoted_channel_row",
-                "wamo_status_ad",
-                "status_ad_view",
-            ).map { res.getIdentifier(it, "id", pkg) }.filter { it != 0 }.toHashSet()
+                "status_ad_container", "sponsored_status_banner", "ads_status_container",
+                "promoted_channel_row", "wamo_status_ad", "status_ad_view", "ad_badge", "sponsored_label",
+            ).map { res.getIdentifier(it, "id", pkg) }.filter { it != 0 }
 
-            if (channelIds.isNotEmpty() || adIds.isNotEmpty()) {
-                XposedBridge.hookAllMethods(
-                    android.view.LayoutInflater::class.java,
-                    "inflate",
-                    object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
-                            val root = param.result as? View ?: return
-                            if (WhatsAppFeatureFlags.hideChannels && channelIds.isNotEmpty()) {
-                                for (id in channelIds) {
-                                    root.findViewById<View>(id)?.let { v ->
-                                        v.visibility = View.GONE
-                                        v.layoutParams?.let { lp -> lp.width = 0; lp.height = 0; v.layoutParams = lp }
-                                    }
-                                }
-                            }
-                            if (WhatsAppFeatureFlags.blockAds && adIds.isNotEmpty()) {
-                                for (id in adIds) {
-                                    root.findViewById<View>(id)?.let { v ->
-                                        v.visibility = View.GONE
-                                        v.layoutParams?.let { lp -> lp.width = 0; lp.height = 0; v.layoutParams = lp }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                )
+            val TAG_ORIG_HEIGHT = 0x4E465548 // 'NFUH'
+            val hookedAdapters = java.util.concurrent.ConcurrentHashMap.newKeySet<Class<*>>()
+
+            val adEntryNameCache = java.util.concurrent.ConcurrentHashMap<Int, String>()
+            fun containsAdSignal(v: View): Boolean {
+                val id = v.id
+                if (id != View.NO_ID && id > 0) {
+                    val name = adEntryNameCache.getOrPut(id) {
+                        runCatching { res.getResourceEntryName(id).lowercase() }.getOrDefault("")
+                    }
+                    if (name.contains("wamo") || name.contains("status_ad") || name.contains("sponsored") ||
+                        name.contains("ad_badge") || name.contains("ad_container") || name.contains("promoted")
+                    ) {
+                        return true
+                    }
+                }
+                val cd = v.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+                if (cd.contains("sponsored") || cd.contains("promoted") || cd == "ad" || cd.startsWith("ad ") || cd.contains(" ad ")) {
+                    return true
+                }
+                if (v is TextView) {
+                    val t = v.text?.toString()?.trim()?.lowercase().orEmpty()
+                    if (t.contains("sponsored") || t.contains("promoted") || t == "ad" || t.startsWith("ad ·") || t.startsWith("ad •")) {
+                        return true
+                    }
+                }
+                if (v is ViewGroup) {
+                    for (i in 0 until v.childCount) {
+                        if (containsAdSignal(v.getChildAt(i))) return true
+                    }
+                }
+                return false
             }
-        }.onFailure { PatcherLog.error(it) { "WhatsApp: UpdatesFilter inflate hook failed" } }
+
+            fun collapseRow(row: View, collapse: Boolean) {
+                val lp = row.layoutParams
+                if (collapse) {
+                    if (row.getTag(TAG_ORIG_HEIGHT) == null && lp != null) {
+                        row.setTag(TAG_ORIG_HEIGHT, lp.height)
+                    }
+                    if (row.visibility != View.GONE) row.visibility = View.GONE
+                    if (lp != null && lp.height != 0) {
+                        lp.height = 0
+                        row.layoutParams = lp
+                    }
+                } else {
+                    val origH = row.getTag(TAG_ORIG_HEIGHT) as? Int
+                    if (origH != null) {
+                        if (row.visibility != View.VISIBLE) row.visibility = View.VISIBLE
+                        if (lp != null && lp.height == 0) {
+                            lp.height = origH
+                            row.layoutParams = lp
+                        }
+                        row.setTag(TAG_ORIG_HEIGHT, null)
+                    }
+                }
+            }
+
+            fun checkAndCollapseRow(row: View) {
+                var hide = false
+                if (WhatsAppFeatureFlags.hideChannels) {
+                    if ((dirDescId > 0 && row.findViewById<View>(dirDescId) != null) ||
+                        (exploreMoreId > 0 && row.findViewById<View>(exploreMoreId) != null) ||
+                        (createNewsletterId > 0 && row.findViewById<View>(createNewsletterId) != null) ||
+                        newsletterIds.any { row.findViewById<View>(it) != null }
+                    ) {
+                        hide = true
+                    } else if (headerTvId > 0) {
+                        val hdr = row.findViewById<TextView>(headerTvId)?.text?.toString()?.trim()?.lowercase()
+                        if (hdr == "channels" || hdr == "find channels to follow" || hdr == "频道") {
+                            hide = true
+                        }
+                    }
+                    if (!hide && containsAdSignal(row) && WhatsAppFeatureFlags.blockAds) {
+                        hide = true
+                    } else if (!hide) {
+                        fun containsExact(v: View, targets: Set<String>): Boolean {
+                            if (v is TextView) {
+                                val t = v.text?.toString()?.trim()?.lowercase().orEmpty()
+                                if (t in targets) return true
+                            } else if (v is ViewGroup) {
+                                for (i in 0 until v.childCount) {
+                                    if (containsExact(v.getChildAt(i), targets)) return true
+                                }
+                            }
+                            return false
+                        }
+                        if (containsExact(row, setOf("channels", "find channels to follow", "explore more", "create channel", "频道"))) {
+                            hide = true
+                        }
+                    }
+                }
+                if (!hide && WhatsAppFeatureFlags.blockAds) {
+                    if (adIds.any { row.findViewById<View>(it) != null } || containsAdSignal(row)) {
+                        hide = true
+                    }
+                }
+                collapseRow(row, hide)
+            }
+
+            if (updatesListId > 0) {
+                XposedBridge.hookAllMethods(android.view.ViewGroup::class.java, "onViewAdded", object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val parent = param.thisObject as? View ?: return
+                        if (parent.id != updatesListId) return
+                        val row = param.args.getOrNull(0) as? View ?: return
+                        checkAndCollapseRow(row)
+                        row.post { checkAndCollapseRow(row) }
+                    }
+                })
+            }
+
+            // 3. Auto-skip sponsored ads inside StatusPlaybackActivity
+            val tagAdHooked = 0x4E465341 // 'NFSA'
+            val clickHandlerId = res.getIdentifier("click_handler", "id", pkg)
+            var lastSkipAt = 0L
+            fun checkAndSkipStatusAd(act: Activity, decor: View) {
+                if (!WhatsAppFeatureFlags.blockAds) return
+                val now = SystemClock.uptimeMillis()
+                if (now - lastSkipAt < 400L) return
+                val isAd = adIds.any { decor.findViewById<View>(it)?.isShown == true } || containsAdSignal(decor)
+                if (isAd) {
+                    lastSkipAt = now
+                    val target = (if (clickHandlerId > 0) decor.findViewById<View>(clickHandlerId) else null) ?: decor
+                    val x = target.width * 0.88f
+                    val y = target.height * 0.50f
+                    if (x > 0f && y > 0f) {
+                        val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
+                        val up = android.view.MotionEvent.obtain(now, now + 20L, android.view.MotionEvent.ACTION_UP, x, y, 0)
+                        target.dispatchTouchEvent(down)
+                        target.dispatchTouchEvent(up)
+                        down.recycle()
+                        up.recycle()
+                    } else {
+                        act.finish()
+                    }
+                }
+            }
+            XposedBridge.hookAllMethods(Activity::class.java, "onResume", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!WhatsAppFeatureFlags.blockAds) return
+                    val act = param.thisObject as? Activity ?: return
+                    if (!act.javaClass.name.contains("StatusPlaybackActivity")) return
+                    val decor = act.window?.decorView ?: return
+                    decor.postDelayed({ checkAndSkipStatusAd(act, decor) }, 150L)
+                    if (decor.getTag(tagAdHooked) == null) {
+                        decor.setTag(tagAdHooked, true)
+                        var lastCheck = 0L
+                        decor.viewTreeObserver.addOnGlobalLayoutListener {
+                            if (!WhatsAppFeatureFlags.blockAds) return@addOnGlobalLayoutListener
+                            val now = SystemClock.uptimeMillis()
+                            if (now - lastCheck < 250L) return@addOnGlobalLayoutListener
+                            lastCheck = now
+                            checkAndSkipStatusAd(act, decor)
+                        }
+                    }
+                }
+            })
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: UpdatesFilter RecyclerView hook failed" } }
+    }
+
+    fun ensureStatusNoAutoSkipHooked(patchExecutor: PatchExecutor) {
+        if (!statusNoAutoSkipHooked.compareAndSet(false, true)) return
+        runCatching {
+            XposedBridge.hookMethod(with(patchExecutor) { ::wa_statusPlaybackFinishedMethod.method }, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (WhatsAppFeatureFlags.statusNoAutoSkip) param.result = null
+                }
+            })
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: StatusNoAutoSkip failed" } }
+    }
+
+    fun ensureHidePlayedHooked(patchExecutor: PatchExecutor) {
+        if (!hidePlayedHooked.compareAndSet(false, true)) return
+        runCatching {
+            val cls = with(patchExecutor) { ::wa_sendPlayedJobClass.clazz }
+            XposedBridge.hookAllMethods(cls, "onRun", object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (WhatsAppFeatureFlags.hidePlayed || WhatsAppPrivacyState.ghostMode) {
+                        param.result = null
+                    }
+                }
+            })
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: HidePlayed failed" } }
     }
 
     private fun applyStatusTextUi(status: String?, tv: TextView?, onlineLabel: String) {
@@ -1810,12 +2267,56 @@ val WaBlockAds = patch(
     WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
 }
 
+val WaStatusNoAutoSkip = patch(
+    name = "Keep status on screen",
+    description = "Prevents statuses from auto-advancing until you tap or swipe.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, "status_no_auto_skip")
+    WhatsAppFeatureFlags.statusNoAutoSkip = WhatsAppPrefs.getBool(appContext, "status_no_auto_skip", true)
+    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
+}
+
+val WaNoShowMore = patch(
+    name = "Expand long messages",
+    description = "Automatically expands truncated messages without needing to tap Read more.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, "no_show_more")
+    WhatsAppFeatureFlags.noShowMore = WhatsAppPrefs.getBool(appContext, "no_show_more", true)
+    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
+}
+
+val WaHidePlayedReceipts = patch(
+    name = "Hide played receipts",
+    description = "Listen to voice notes and media without sending blue microphone played receipts.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, "hide_played")
+    WhatsAppFeatureFlags.hidePlayed = WhatsAppPrefs.getBool(appContext, "hide_played", true)
+    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
+}
+
+val WaBlueOnReply = patch(
+    name = "Blue ticks on reply",
+    description = "Hides read receipts until you reply to the chat.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, "blue_on_reply")
+    WhatsAppPrivacyState.blueOnReply = WhatsAppPrefs.getBool(appContext, "blue_on_reply", true)
+    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
+}
+
 val WhatsAppPatches = arrayOf(
     WaNexFusionSettings,
     WaAntiBanSpoofer,
     WaSpoofPlayStore,
     WaHideChannels,
     WaBlockAds,
+    WaStatusNoAutoSkip,
+    WaNoShowMore,
+    WaHidePlayedReceipts,
+    WaBlueOnReply,
     WaGhostMode,
     WaFreezeLastSeen,
     WaHideTypingAndRecording,
