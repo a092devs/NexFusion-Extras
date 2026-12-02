@@ -179,4 +179,8 @@
     <string name="patch_desc_translate_chat_and_messages">Adds Translate Chat in the conversation 3-dots menu and Translate in the message selection menu.</string>
     <string name="patch_name_spoof_play_store_installer">Spoof Play Store installer</string>
     <string name="patch_desc_spoof_play_store_installer">Reports Google Play Store (com.android.vending) as the installer source for sideloaded installs. Use at your own risk — may lead to an account ban.</string>
+    <string name="patch_name_hide_channels">Hide channels</string>
+    <string name="patch_desc_hide_channels">Hides channel recommendations and channel sections in the Updates tab.</string>
+    <string name="patch_name_block_status_and_updates_ads">Block status &amp; updates ads</string>
+    <string name="patch_desc_block_status_and_updates_ads">Hides sponsored ads in WhatsApp Status and the Updates tab.</string>
 </resources>

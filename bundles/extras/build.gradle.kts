@@ -25,9 +25,9 @@ android {
 
     defaultConfig {
         applicationId = "io.github.a092devs.nexfusion.extras"
-        versionCode = 2
-        versionName = "1.0.01"
-        buildConfigField("String", "PATCH_VERSION", "\"1.0.01\"")
+        versionCode = 3
+        versionName = "1.0.02"
+        buildConfigField("String", "PATCH_VERSION", "\"1.0.02\"")
     }
     packaging {
         resources {

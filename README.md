@@ -106,7 +106,7 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 
 ### Curated Distributions
 
-- **`extras` (`NexFusion Extras`):** Community-requested runtime patch bundle covering **11 supported application targets** (`78` patches) in a single `.nxb` package.
+- **`extras` (`NexFusion Extras`):** Community-requested runtime patch bundle covering **11 supported application targets** (`80` patches) in a single `.nxb` package.
 
 ---
 
@@ -146,7 +146,7 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 |---|---|---|
 | **Truecaller** | `com.truecaller` | Enable Premium, Disable ads (banner, interstitial, Ads V2), Disable telemetry, Disable update prompts, Disable call button haptics. |
 | **Telegram** | `org.telegram.messenger` | Local Premium, Disable sponsored messages, Allow content saving, Enable saving stories, Hide seen status, Hide typing status, Hide story views, Hide online status, Prevent secret media self-destruct, Boost download speed, Boost upload speed, Hide app update prompts. |
-| **WhatsApp** | `com.whatsapp` | In-app NexFusion settings, Ghost mode, Freeze last seen, Hide typing & recording, Hide read receipts, Hide status view, Hide delivered ticks, Disable view once, Anti-disappearing messages, Block incoming calls, DND mode, Download view once / status / profile photo, HD media quality, Media preview, Anti-revoke messages & statuses, Show edited message history, Delete for everyone anytime, Hide forwarded tag, Remove forward limit, Unlimited pinned chats, Show last seen and online, Translate chat & messages, Anti-ban & bootloader spoofer, Spoof Play Store installer. |
+| **WhatsApp** | `com.whatsapp` | In-app NexFusion settings, Ghost mode, Freeze last seen, Hide typing & recording, Hide read receipts, Hide status view, Hide delivered ticks, Disable view once, Anti-disappearing messages, Block incoming calls, DND mode, Download view once / status / profile photo, HD media quality, Media preview, Anti-revoke messages & statuses, Show edited message history, Delete for everyone anytime, Hide forwarded tag, Remove forward limit, Unlimited pinned chats, Show last seen and online, Translate chat & messages, Hide channels, Block status & updates ads, Anti-ban & bootloader spoofer, Spoof Play Store installer. |
 
 </details>
 

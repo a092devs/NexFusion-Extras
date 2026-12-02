@@ -341,6 +341,12 @@ val wa_originalKeyMethod = findMethodDirect {
     }.first()
 }
 
+val wa_channelRecClass = findClassDirect {
+    findClass {
+        matcher { usingStrings(listOf("hasNewsletterSubscriptions"), StringMatchType.Contains) }
+    }.first()
+}
+
 val wa_callReceivedMethod = findMethodDirect {
     findMethod {
         matcher { usingStrings(listOf("VoiceService:callStateChanged"), StringMatchType.Contains) }

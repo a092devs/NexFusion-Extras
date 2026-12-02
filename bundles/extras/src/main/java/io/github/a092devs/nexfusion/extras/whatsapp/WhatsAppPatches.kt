@@ -55,6 +55,8 @@ internal object WhatsAppFeatureFlags {
     @Volatile var hdMediaQuality = false
     @Volatile var blockCalls = false
     @Volatile var spoofPlayStore = false
+    @Volatile var hideChannels = false
+    @Volatile var blockAds = false
 }
 
 internal object WhatsAppPrivacyState {
@@ -319,14 +321,25 @@ private object WhatsAppConversationActions {
         }
         if (!installed.compareAndSet(false, true)) return
 
-        XposedBridge.hookAllMethods(Activity::class.java, "onResume", object : XC_MethodHook() {
+        val trackConv = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val act = param.thisObject as? Activity ?: return
                 if (act.javaClass.name.contains("Conversation")) {
                     currentConv.set(act)
                 }
             }
-        })
+        }
+        XposedBridge.hookAllMethods(Activity::class.java, "onCreate", trackConv)
+        XposedBridge.hookAllMethods(Activity::class.java, "onResume", trackConv)
+
+        fun unwrapActivity(ctx: Context?): Activity? {
+            var c = ctx
+            while (c is android.content.ContextWrapper) {
+                if (c is Activity) return c
+                c = c.baseContext
+            }
+            return c as? Activity
+        }
 
         // Unified ListView.setAdapter -> adapter.getView hook for Conversation rows
         // Handles: (1) Edit History snapshots & "Edited" label tap, (2) Media Preview side button beside bubble
@@ -339,10 +352,10 @@ private object WhatsAppConversationActions {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val list = param.thisObject as? android.widget.ListView ?: return
                         if (list.id != android.R.id.list) return
-                        val host = list.context
+                        val hostAct = unwrapActivity(list.context)
                         val tracked = currentConv.get()
-                        val inConv = (tracked != null && tracked.javaClass.simpleName.contains("Conversation")) ||
-                            (host is Activity && host.javaClass.simpleName.contains("Conversation"))
+                        val inConv = (hostAct != null && hostAct.javaClass.simpleName.contains("Conversation")) ||
+                            (tracked != null && tracked.javaClass.simpleName.contains("Conversation"))
                         if (!inConv) return
 
                         var adapter = param.args.getOrNull(0) as? android.widget.ListAdapter ?: return
@@ -548,8 +561,8 @@ private object WhatsAppConversationActions {
         if (editLabel != null) {
             if (editLabel is TextView) {
                 val txt = editLabel.text?.toString().orEmpty()
-                if (!txt.contains("↺") && txt.isNotBlank()) {
-                    val sp = android.text.SpannableString("$txt ↺")
+                if (!txt.contains("\u270E") && txt.isNotBlank()) {
+                    val sp = android.text.SpannableString("$txt \u270E")
                     sp.setSpan(android.text.style.UnderlineSpan(), 0, sp.length, 0)
                     editLabel.text = sp
                 }
@@ -818,6 +831,7 @@ private object WhatsAppBootstrap {
     private val antiBanHooked = AtomicBoolean(false)
     private val playStoreSpoofHooked = AtomicBoolean(false)
     private val showOnlineHooked = AtomicBoolean(false)
+    private val updatesFilterHooked = AtomicBoolean(false)
     private val dndHooked = AtomicBoolean(false)
 
     fun syncAndEnsureCoreHooks(patchExecutor: PatchExecutor, classLoader: ClassLoader, appContext: Context) {
@@ -848,6 +862,8 @@ private object WhatsAppBootstrap {
         WhatsAppFeatureFlags.hdMediaQuality = WhatsAppPrefs.getBool(appContext, "hd_media_quality", WhatsAppFeatureFlags.hdMediaQuality)
         WhatsAppFeatureFlags.blockCalls = WhatsAppPrefs.getBool(appContext, "block_calls", WhatsAppFeatureFlags.blockCalls)
         WhatsAppFeatureFlags.spoofPlayStore = WhatsAppPrefs.getBool(appContext, "spoof_play_store", WhatsAppFeatureFlags.spoofPlayStore)
+        WhatsAppFeatureFlags.hideChannels = WhatsAppPrefs.getBool(appContext, "hide_channels", WhatsAppFeatureFlags.hideChannels)
+        WhatsAppFeatureFlags.blockAds = WhatsAppPrefs.getBool(appContext, "block_ads", WhatsAppFeatureFlags.blockAds)
 
         WhatsAppPrivacyState.ensureFreezeHooked(patchExecutor)
         WhatsAppPrivacyState.ensureTypingHooked(patchExecutor)
@@ -862,6 +878,7 @@ private object WhatsAppBootstrap {
         ensureAntiBanHooked(patchExecutor, classLoader)
         ensurePlayStoreSpoofHooked(classLoader)
         ensureShowLastSeenHooked(patchExecutor, classLoader, appContext)
+        ensureUpdatesFilterHooked(patchExecutor, appContext)
         WhatsAppConversationActions.ensureHooked(patchExecutor, appContext)
         WhatsAppMenuDownloadHelper.register(
             patchExecutor = patchExecutor,
@@ -1338,6 +1355,78 @@ private object WhatsAppBootstrap {
         }.onFailure { PatcherLog.error(it) { "WhatsApp: ShowLastSeenOnline failed" } }
     }
 
+    fun ensureUpdatesFilterHooked(patchExecutor: PatchExecutor, appContext: Context) {
+        if (!updatesFilterHooked.compareAndSet(false, true)) return
+        // 1. Hide channel recommendation containers via DexKit class match
+        runCatching {
+            val recClass = with(patchExecutor) { ::wa_channelRecClass.clazz }
+            XposedBridge.hookAllConstructors(recClass, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!WhatsAppFeatureFlags.hideChannels) return
+                    val v = param.thisObject as? View ?: return
+                    v.visibility = View.GONE
+                    v.layoutParams?.let { lp ->
+                        lp.width = 0
+                        lp.height = 0
+                        v.layoutParams = lp
+                    }
+                }
+            })
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: HideChannels class hook skipped" } }
+
+        // 2. O(1) LayoutInflater ID filter for channel sections & status/updates ads
+        runCatching {
+            val res = appContext.resources
+            val pkg = appContext.packageName
+            val channelIds = listOf(
+                "newsletter_list",
+                "newsletter_directory_row",
+                "channels_header",
+                "find_channels_btn",
+                "newsletter_recommendations",
+                "updates_channels_header",
+                "newsletter_directory_header",
+            ).map { res.getIdentifier(it, "id", pkg) }.filter { it != 0 }.toHashSet()
+
+            val adIds = listOf(
+                "status_ad_container",
+                "sponsored_status_banner",
+                "ads_status_container",
+                "promoted_channel_row",
+                "wamo_status_ad",
+                "status_ad_view",
+            ).map { res.getIdentifier(it, "id", pkg) }.filter { it != 0 }.toHashSet()
+
+            if (channelIds.isNotEmpty() || adIds.isNotEmpty()) {
+                XposedBridge.hookAllMethods(
+                    android.view.LayoutInflater::class.java,
+                    "inflate",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val root = param.result as? View ?: return
+                            if (WhatsAppFeatureFlags.hideChannels && channelIds.isNotEmpty()) {
+                                for (id in channelIds) {
+                                    root.findViewById<View>(id)?.let { v ->
+                                        v.visibility = View.GONE
+                                        v.layoutParams?.let { lp -> lp.width = 0; lp.height = 0; v.layoutParams = lp }
+                                    }
+                                }
+                            }
+                            if (WhatsAppFeatureFlags.blockAds && adIds.isNotEmpty()) {
+                                for (id in adIds) {
+                                    root.findViewById<View>(id)?.let { v ->
+                                        v.visibility = View.GONE
+                                        v.layoutParams?.let { lp -> lp.width = 0; lp.height = 0; v.layoutParams = lp }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: UpdatesFilter inflate hook failed" } }
+    }
+
     private fun applyStatusTextUi(status: String?, tv: TextView?, onlineLabel: String) {
         if (tv == null) return
         val isOnline = !TextUtils.isEmpty(status) && status!!.trim().equals(onlineLabel, ignoreCase = true)
@@ -1701,10 +1790,32 @@ val WaSpoofPlayStore = patch(
     WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
 }
 
+val WaHideChannels = patch(
+    name = "Hide channels",
+    description = "Hides channel recommendations and channel sections in the Updates tab.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, "hide_channels")
+    WhatsAppFeatureFlags.hideChannels = WhatsAppPrefs.getBool(appContext, "hide_channels", true)
+    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
+}
+
+val WaBlockAds = patch(
+    name = "Block status & updates ads",
+    description = "Hides sponsored ads in WhatsApp Status and the Updates tab.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, "block_ads")
+    WhatsAppFeatureFlags.blockAds = WhatsAppPrefs.getBool(appContext, "block_ads", true)
+    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
+}
+
 val WhatsAppPatches = arrayOf(
     WaNexFusionSettings,
     WaAntiBanSpoofer,
     WaSpoofPlayStore,
+    WaHideChannels,
+    WaBlockAds,
     WaGhostMode,
     WaFreezeLastSeen,
     WaHideTypingAndRecording,

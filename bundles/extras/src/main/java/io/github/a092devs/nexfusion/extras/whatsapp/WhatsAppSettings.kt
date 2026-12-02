@@ -215,11 +215,17 @@ internal object WhatsAppSettingsInjector {
         addRow(generalCard, "anti_revoke_status", tr("Anti-revoke statuses", "动态防撤回"), tr("Prevent senders from deleting statuses", "阻止发布者为您撤回动态"), WhatsAppFeatureFlags.antiRevokeStatus) {
             WhatsAppFeatureFlags.antiRevokeStatus = it
         }
+        addRow(generalCard, "block_ads", tr("Block status & updates ads", "屏蔽动态与更新广告"), tr("Hide sponsored ads in Status and Updates tab", "隐藏动态和更新标签页中的赞助广告"), WhatsAppFeatureFlags.blockAds) {
+            WhatsAppFeatureFlags.blockAds = it
+        }
         addRow(generalCard, "delete_anytime", tr("Delete for everyone anytime", "随时为所有人撤回"), tr("Remove the time limit for deleting messages", "移除为所有人删除消息的时间限制"), WhatsAppFeatureFlags.deleteAnytime) {
             WhatsAppFeatureFlags.deleteAnytime = it
         }
         addRow(generalCard, "show_edit_history", tr("Edit history", "消息编辑历史"), tr("View previous versions of edited messages", "查看已编辑消息的历史版本"), WhatsAppFeatureFlags.showEditHistory) {
             WhatsAppFeatureFlags.showEditHistory = it
+        }
+        addRow(generalCard, "hide_channels", tr("Hide channels", "隐藏频道"), tr("Hide channel recommendations and sections in Updates", "隐藏更新标签页中的频道推荐与版块"), WhatsAppFeatureFlags.hideChannels) {
+            WhatsAppFeatureFlags.hideChannels = it
         }
         addRow(generalCard, "hide_forward_tag", tr("Hide forward tag", "隐藏转发标签"), tr("Hide forwarded label when forwarding messages", "转发消息时隐藏已转发标记"), WhatsAppFeatureFlags.hideForwardTag) {
             WhatsAppFeatureFlags.hideForwardTag = it
