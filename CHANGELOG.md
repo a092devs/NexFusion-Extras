@@ -4,6 +4,15 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.01
+
+- **WhatsApp:**
+  * Added **NexFusion settings** inside WhatsApp to toggle patches and restart directly from the app.
+  * Added privacy patches: **Ghost mode**, **Freeze last seen**, **Hide typing & recording**, **Hide read receipts**, **Hide status view**, **Hide delivered ticks**, **Disable view once**, **Anti-disappearing messages**, **Block incoming calls**, and **DND mode**.
+  * Added media & download patches: **Download view once**, **Download status**, **Download profile photo**, **HD media quality**, and **Media preview**.
+  * Added chat & general patches: **Anti-revoke messages**, **Anti-revoke statuses**, **Show edited message history**, **Delete for everyone anytime**, **Hide forwarded tag**, **Remove forward limit**, **Unlimited pinned chats**, **Show last seen and online**, and **Translate chat & messages**.
+  * Added **Anti-ban & bootloader spoofer** and **Spoof Play Store installer** (*use at your own risk — modifying app behavior may lead to an account ban*).
+
 ## 1.0.00
 
 - **Initial Release:**

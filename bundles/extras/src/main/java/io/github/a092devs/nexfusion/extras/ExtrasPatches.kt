@@ -11,6 +11,7 @@ import io.github.a092devs.nexfusion.extras.primevideo.PrimeVideoPatches
 import io.github.a092devs.nexfusion.extras.readera.ReadEraPatches
 import io.github.a092devs.nexfusion.extras.telegram.TelegramPatches
 import io.github.a092devs.nexfusion.extras.truecaller.TruecallerPatches
+import io.github.a092devs.nexfusion.extras.whatsapp.WhatsAppPatches
 import io.github.a092devs.nexfusion.extras.wpsoffice.WPSOfficePatches
 
 class ExtrasPatches : PatchBundle {
@@ -65,6 +66,12 @@ class ExtrasPatches : PatchBundle {
                 appName = "Telegram",
                 packageName = "org.telegram.messenger",
                 patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "WhatsApp",
+                packageName = "com.whatsapp",
+                patches = WhatsAppPatches,
+                appIconColor = 0x25D366,
             ),
         )
 }
