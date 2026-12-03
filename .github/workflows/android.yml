@@ -133,5 +133,5 @@ jobs:
                     exit 0
                   fi
 
-                  gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$VERSION"
-                  echo "Dispatched the release workflow for $VERSION."
+                  gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$VERSION" -f ci_run_id="${{ github.run_id }}"
+                  echo "Dispatched the release workflow for $VERSION (reusing CI run ${{ github.run_id }})."

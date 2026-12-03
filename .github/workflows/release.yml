@@ -7,12 +7,17 @@ on:
                 description: 'Release version (e.g. 1.0.0 or leave empty for auto 1.0.0-<commitHash> pre-release)'
                 required: false
                 type: string
+            ci_run_id:
+                description: 'Optional Android CI run ID to reuse prebuilt NXB bundles from'
+                required: false
+                type: string
     push:
         tags:
             - '*.*.*'
 
 permissions:
     contents: write
+    actions: read
 
 concurrency:
     group: release
@@ -29,9 +34,10 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v6
               with:
-                  submodules: recursive
+                  submodules: ${{ inputs.ci_run_id == '' && 'recursive' || 'false' }}
 
             - name: Set up Java
+              if: inputs.ci_run_id == ''
               uses: actions/setup-java@v5
               with:
                   distribution: temurin
@@ -39,6 +45,7 @@ jobs:
                   cache: gradle
 
             - name: Set up Android SDK
+              if: inputs.ci_run_id == ''
               uses: android-actions/setup-android@v4
               with:
                   packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
@@ -82,7 +89,20 @@ jobs:
 
                   echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+            - name: Download prebuilt bundles from CI
+              if: inputs.ci_run_id != ''
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  CI_RUN_ID: ${{ inputs.ci_run_id }}
+              run: |
+                  set -euo pipefail
+                  mkdir -p bundles/extras/build/outputs/bundle
+                  gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" -n nexfusion-extras-ci-bundles -D ci-bundles
+                  find ci-bundles -name '*.nxb' -exec cp {} bundles/extras/build/outputs/bundle/ \;
+
             - name: Build bundles
+              if: inputs.ci_run_id == ''
               run: ./gradlew assembleBundle --stacktrace
 
             - name: Verify generated bundles
