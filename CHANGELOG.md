@@ -4,6 +4,22 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.04
+
+- **App Roster:**
+  * Added **Discord**, **LinkedIn**, **Crunchyroll**, **Instagram**, **Proton VPN**, **1.1.1.1**, and **X** (18 supported apps total).
+  * Updated README with supported app count.
+- **Instagram:**
+  * Added scrollable, alphabetically sorted **NexFusion • Instagram Settings** (long-press **Home** tab) with quick actions and real on/off switches for all active patches.
+  * Added **Enable developer options** (long-press **Search** tab to open Developer Options directly without crashing).
+  * Added **Ask before refresh** with a uniform NexFusion **Confirm refresh** dialog (`Cancel` / `Refresh`).
+  * Added **Rounded post corners**, **Upload Instants from gallery**, **Fake location**, **Copy profile username**, **Always show full captions**, **Disable swipe to camera**, **Hide Notes tray**, **Disable repost button**, **Hide community notes**, **Remove space under tab bar**, and **Reels auto-scroll**.
+  * Expanded **Hide Meta AI** to cover Meta AI layouts, prompts, search cards, and search bar hints.
+  * Fixed **Direct chat bubbles** for Android 10+ by enabling channel bubbles and publishing long-lived conversation shortcuts.
+  * Merged duplicate patches (**Hide ads** and **Allow screenshots**) for a cleaner patch list.
+- **Crunchyroll:**
+  * Removed non-working patches for a cleaner, more reliable experience.
+
 ## 1.0.03
 
 - **WhatsApp:**

@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- NokoPrint -->
     <string name="patch_name_block_ads">屏蔽广告</string>
     <string name="patch_desc_block_ads">移除所有横幅、插屏和激励广告，并绕过 Google Play 防篡改退出检查。</string>
     <string name="patch_name_remove_extra_files">移除多余文件</string>
@@ -15,14 +14,10 @@
     <string name="patch_desc_printer_compatible_connections">放宽部分打印机的网络连接与安全策略限制。</string>
     <string name="patch_name_skip_welcome_screen">跳过欢迎界面</string>
     <string name="patch_desc_skip_welcome_screen">启动时直接跳过首次使用引导与欢迎弹窗。</string>
-
-    <!-- ReadEra -->
     <string name="patch_name_remove_nags">移除升级提示</string>
     <string name="patch_desc_remove_nags">移除“升级到高级版”工具栏推广及弹窗提示。</string>
     <string name="patch_name_background_listening">后台朗读监听</string>
     <string name="patch_desc_background_listening">防止 ReadEra 语音朗读在后台心跳检查时暂停。</string>
-
-    <!-- Prime Video -->
     <string name="patch_name_skip_ads">跳过广告</string>
     <string name="patch_desc_skip_ads">强制使用旧版播放器并返回空广告计划，跳过片头和片中广告。</string>
     <string name="patch_name_disable_ai">禁用 AI 助手</string>
@@ -33,8 +28,6 @@
     <string name="patch_desc_disable_auto_updates">屏蔽 Prime Video 应用内更新检测与提示。</string>
     <string name="patch_name_hide_device_identifiers">隐藏设备标识符</string>
     <string name="patch_desc_hide_device_identifiers">向 Prime Video 追踪组件隐藏 Android ID。</string>
-
-    <!-- Truecaller -->
     <string name="patch_name_enable_premium">解锁高级版</string>
     <string name="patch_desc_enable_premium">解锁 Truecaller 客户端高级版功能与权益检查。</string>
     <string name="patch_name_disable_ads">禁用广告</string>
@@ -45,14 +38,10 @@
     <string name="patch_desc_disable_update_prompts">屏蔽 Truecaller Play 核心与强制应用内更新提示。</string>
     <string name="patch_name_disable_call_button_haptics">禁用通话按钮震动反馈</string>
     <string name="patch_desc_disable_call_button_haptics">禁用 Truecaller 按钮的触觉震动反馈。</string>
-
-    <!-- WPS Office -->
     <string name="patch_name_unlock_premium_vip">解锁高级版与 VIP</string>
     <string name="patch_desc_unlock_premium_vip">绕过 WPS Office 高级版与 VIP 验证，解锁全部高级功能。</string>
     <string name="patch_name_microg_auth_play_services_bypass">MicroG 认证与 Play 服务绕过</string>
     <string name="patch_desc_microg_auth_play_services_bypass">绕过 Google Play 服务可用性检查以支持 MicroG 登录。</string>
-
-    <!-- JioHotstar -->
     <string name="patch_name_premium_unlock">解锁高级版</string>
     <string name="patch_desc_premium_unlock">解锁 JioHotstar 客户端订阅与高级下载权益。</string>
     <string name="patch_name_remove_ads">移除广告</string>
@@ -65,8 +54,6 @@
     <string name="patch_desc_enable_screen_mirroring">绕过外接显示器检测，解除投屏与屏幕镜像限制。</string>
     <string name="patch_name_disable_notification_permission_prompt">禁用通知权限弹窗</string>
     <string name="patch_desc_disable_notification_permission_prompt">阻止 JioHotstar 请求 POST_NOTIFICATIONS 运行时通知权限。</string>
-
-    <!-- Adobe Scan -->
     <string name="patch_name_remove_ads_and_tracking">移除广告与追踪</string>
     <string name="patch_desc_remove_ads_and_tracking">禁用 InMobi 广告、Adobe Growth/AJO 遥测、Facebook SDK 自启动、Firebase Performance 与 Crashlytics。</string>
     <string name="patch_name_remove_attribution">移除分享署名</string>
@@ -75,16 +62,12 @@
     <string name="patch_desc_remove_login">自动关闭 Adobe Auth 与 IMS 登录页面，保持本地工作区可用。</string>
     <string name="patch_name_use_system_font">使用系统字体</string>
     <string name="patch_desc_use_system_font">使用设备系统字体替换 Adobe Clean 自定义字体。</string>
-
-    <!-- 1DM -->
     <string name="patch_name_remove_ads_and_promotions">移除广告与推广</string>
     <string name="patch_desc_remove_ads_and_promotions">禁用 1DM 横幅、插屏、Appodeal SDK 与广告初始化入口。</string>
     <string name="patch_name_remove_1dm_promotions">移除 1DM+ 推广</string>
     <string name="patch_desc_remove_1dm_promotions">移除安装 1DM+ 横幅、Shoppers Search 按钮、优惠条及升级菜单项。</string>
     <string name="patch_name_rename_to_idm">重命名为 IDM+</string>
     <string name="patch_desc_rename_to_idm">在应用界面中将 1DM 标题替换为 IDM+。</string>
-
-    <!-- CapCut -->
     <string name="patch_name_unlock_premium">解锁高级版</string>
     <string name="patch_desc_unlock_premium">解锁 CapCut 编辑器与云服务的 VIP/Pro 订阅限制。</string>
     <string name="patch_name_remove_watermark">移除水印</string>
@@ -95,8 +78,6 @@
     <string name="patch_desc_neutralize_play_billing">阻止 CapCut 连接 Google Play 结算服务。</string>
     <string name="patch_name_block_telemetry_trackers">屏蔽遥测与追踪</string>
     <string name="patch_desc_block_telemetry_trackers">禁用 CapCut AppLog、Firebase Analytics 与 Crashlytics 遥测。</string>
-
-    <!-- Telegram -->
     <string name="patch_name_local_premium">本地高级版</string>
     <string name="patch_desc_local_premium">解锁 Telegram 客户端高级版界面与本地特权。</string>
     <string name="patch_name_disable_sponsored_messages">屏蔽赞助广告消息</string>
@@ -121,8 +102,6 @@
     <string name="patch_desc_boost_upload_speed">增大 FileUploadOperation 分块大小并提高并发上传连接数。</string>
     <string name="patch_name_hide_app_update_prompts">隐藏应用更新提示</string>
     <string name="patch_desc_hide_app_update_prompts">屏蔽 Telegram 应用内更新检测与版本升级横幅。</string>
-
-    <!-- WhatsApp -->
     <string name="patch_name_ghost_mode">幽灵模式</string>
     <string name="patch_desc_ghost_mode">隐藏在线状态、正在输入/录制提示、已读回执、动态查看记录和已送达标记。</string>
     <string name="patch_name_freeze_last_seen">冻结最后上线时间</string>
@@ -191,4 +170,188 @@
     <string name="patch_desc_hide_played_receipts">收听语音和媒体时不发送蓝色麦克风已播放标记。</string>
     <string name="patch_name_blue_ticks_on_reply">回复后发送已读回执</string>
     <string name="patch_desc_blue_ticks_on_reply">隐藏已读回执，直到您在该对话中回复消息。</string>
+    <string name="patch_desc_1080p_download_quality">将离线下载的“高”画质档位升级为 1080p，并选择最佳匹配的单条视频轨道。</string>
+    <string name="patch_desc_allow_screenshots">清除 FLAG_SECURE 并屏蔽截屏/录屏检测，可在不通知对方的情况下截取任何内容。</string>
+    <string name="patch_desc_anonymous_profile_viewing">访问用户个人资料时不会出现在对方的“谁查看了我的资料”列表中。</string>
+    <string name="patch_desc_aspect_mode_cycle_persistence">双指捏合循环切换视频比例模式（适应、缩放、填充），并在会话间记住上次选择。</string>
+    <string name="patch_desc_ass_subtitle_style_margin_override">自定义 ASS 字幕字体缩放、底部边距、描边、阴影和颜色，并根据当前视频比例和缩放模式自适应字幕视口边距。</string>
+    <string name="patch_desc_auto_skip_segments">在视频播放器中自动跳过片头、前情提要、片尾、预告或推广片段。</string>
+    <string name="patch_desc_block_tracking">阻止发送大部分 LinkedIn 分析事件。与上游一致，默认关闭。</string>
+    <string name="patch_desc_block_update_screen">屏蔽版本过旧提示页面，并阻止启动时弹出应用内更新提醒。</string>
+    <string name="patch_desc_control_video_auto_scroll">防止在沉浸式视图中自动滚动到下一个视频。</string>
+    <string name="patch_desc_controls_auto_hide_timeout">自定义播放器控制栏自动隐藏前的延迟时间，或禁用自动隐藏。</string>
+    <string name="patch_desc_copy_text">长按帖子、评论或任意文本即可原地或通过底部面板选择并复制。</string>
+    <string name="patch_desc_custom_sharing_domain">将分享的 x.com 和 twitter.com 链接重写为 fxtwitter.com，以便在 Discord 和 Telegram 中富媒体预览视频和图片。</string>
+    <string name="patch_desc_customize_navigation_bar">移除选定的底部导航标签（人脉、发帖、通知、职位、视频、新闻），同时至少保留 3 个标签。</string>
+    <string name="patch_desc_disable_background_services">禁用后台广播接收器、调度器、小组件轮询、Firebase 会话初始化与服务绑定以及 DataTransport JobScheduler 任务，减少后台唤醒与待机耗电。</string>
+    <string name="patch_desc_disable_double_tap_like">防止双击信息流帖子时触发点赞。</string>
+    <string name="patch_desc_disable_immersive_player">禁用探索页和时间线中的全屏上下滑动视频播放器。</string>
+    <string name="patch_desc_disable_in_app_update_checks">屏蔽应用内更新弹窗和版本检查。</string>
+    <string name="patch_desc_disable_ssl_pinning">绕过 Cloudflare API 调用的 OkHttp 证书固定，以允许 TLS 流量抓包。</string>
+    <string name="patch_desc_disable_timeline_auto_refresh">阻止主页时间线自动刷新并跳回顶部，并在启动时保留浏览位置。</string>
+    <string name="patch_desc_dm_debloat">隐藏私信对话中的通话按钮（禁用呼出私信通话）。</string>
+    <string name="patch_desc_download_media">为帖子、Reels、快拍菜单及个人头像添加媒体下载按钮。</string>
+    <string name="patch_desc_enable_developer_support">在 Discord 中启用 React Native 开发者支持。</string>
+    <string name="patch_desc_expand_posts">默认完整展开帖子内容，无需手动点击“查看更多”。</string>
+    <string name="patch_desc_feed_filters">过滤庆祝动态、招聘卡片、转发、视频、互动计数、AI 教练提示、益智游戏、推荐及新帖提示胶囊。</string>
+    <string name="patch_desc_fix_offline_playback_loop">修复离线播放时的无限重试、状态不同步以及蜂窝网络暂停循环问题。</string>
+    <string name="patch_desc_fix_repackaged_resources">当 Discord 被重打包时，将 Resources.getIdentifier 包名查找重写为 com.discord。</string>
+    <string name="patch_desc_ghost_mode_hide_typing_indicator">阻止 LinkedIn 向对方发送“正在输入...”状态。</string>
+    <string name="patch_desc_ghost_mode_no_read_receipts">聊天时在对方一侧保持消息未读状态。</string>
+    <string name="patch_desc_hide_cast">隐藏 Google Cast / Chromecast 按钮、播放器悬浮层和迷你控制器界面。</string>
+    <string name="patch_desc_hide_feed_ads">从服务端和旧版信息流列表中移除推广帖子。</string>
+    <string name="patch_desc_hide_feed_show_promos">隐藏推广卡片、垂直推广行、悬浮操作按钮和剧集页面推广横幅。</string>
+    <string name="patch_desc_hide_grok">隐藏 Grok 标签页、抽屉入口及相关 AI 快捷方式。</string>
+    <string name="patch_desc_hide_maturity_rating_overlay">在开始或恢复播放时隐藏年龄分级提示浮层。</string>
+    <string name="patch_desc_hide_navigation_bar_badges">隐藏底部导航栏上的未读通知计数角标。</string>
+    <string name="patch_desc_hide_navigation_bar_labels">隐藏底部导航图标下方的文字标签。</string>
+    <string name="patch_desc_hide_premium_upsells">移除个人资料和“我”面板等处的会员与 AI 推广卡片和横幅。</string>
+    <string name="patch_desc_hide_promoted_jobs">从职位标签页和职位搜索中移除推广职位列表。</string>
+    <string name="patch_desc_hide_sponsored_messages">从消息列表中移除赞助 InMail 对话。</string>
+    <string name="patch_desc_hide_suggested_posts">从信息流中移除推荐帖子、推荐账号及探索联动推荐。</string>
+    <string name="patch_desc_hide_timeline_bookmarks">隐藏时间线推文操作栏中的内联书签按钮。</string>
+    <string name="patch_desc_hide_upgrade_promotions">隐藏升级对话框、引导提示和账号升级横幅。</string>
+    <string name="patch_desc_keep_feed_on_reopen">返回 LinkedIn 时保留当前信息流浏览位置，不再自动重新加载。</string>
+    <string name="patch_desc_keep_screen_awake">在主动导航和浏览地图时防止屏幕变暗或自动熄屏。</string>
+    <string name="patch_desc_manual_video_quality">将预设画质档位替换为按分辨率手动选择和自动模式。</string>
+    <string name="patch_desc_material_you_theme">在 Android 12+ 上将动态壁纸取色应用到 LinkedIn 强调色和卡片背景。</string>
+    <string name="patch_desc_open_links_directly">直接打开外部链接，跳过 LinkedIn 的安全/跳转警告页面。</string>
+    <string name="patch_desc_pause_search_suggestions">停止在本地持久化保存搜索建议，同时不影响正常搜索。</string>
+    <string name="patch_desc_picture_in_picture">启用原生画中画播放支持。</string>
+    <string name="patch_desc_pitch_black_theme">将深色模式灰色背景替换为纯正 AMOLED 纯黑（#000000）。</string>
+    <string name="patch_desc_playback_speed">添加选项，自定义并精细调整歌曲和音乐视频的播放倍速。</string>
+    <string name="patch_desc_player_gestures">启用双指缩放、双击快进/快退以及垂直滑动调节亮度和音量的手势。</string>
+    <string name="patch_desc_player_preference_defaults">覆盖音频语言、字幕、自动播放、蜂窝网络播放、隐藏式字幕、音频描述和播放速度的初始默认值。</string>
+    <string name="patch_desc_plus_ui_badge">显示 Plus 方案界面徽标。</string>
+    <string name="patch_desc_post_menu_items">在帖子 ⋯ 菜单中添加“复制文本”、“下载媒体”和“将文档保存为 PDF”。</string>
+    <string name="patch_desc_proxy_token_requests">通过您的 SOCKS 代理路由令牌获取与刷新请求，支持可选代理认证。</string>
+    <string name="patch_desc_remaining_time_toggle">允许点击播放器时间戳或总时长，在已播放时间和剩余时间（-MM:SS）之间切换。</string>
+    <string name="patch_desc_remove_premium_upsell">移除全应用中的 Premium 订阅提示与认证推广界面。</string>
+    <string name="patch_desc_remove_server_change_delay">移除免费方案切换服务器时的等待时间和冷却限制。</string>
+    <string name="patch_desc_remove_view_count">移除时间线和推文详情页中的公开浏览量计数。</string>
+    <string name="patch_desc_revenge_fonts">通过 Revenge 启用自定义 Discord 字体（fonts.json）。</string>
+    <string name="patch_desc_revenge_loader">将 Revenge 客户端修改包加载到 Discord，提供原生桥接、文件系统和缓存支持。</string>
+    <string name="patch_desc_revenge_system_colors">向 Revenge 主题提供 Android 12+ Material You 动态配色。</string>
+    <string name="patch_desc_revenge_themes">通过 Revenge 启用自定义 Discord 主题（current-theme.json）。</string>
+    <string name="patch_desc_sanitize_share_links">清除分享链接中的追踪参数（如 igsh、utm、fbclid）。</string>
+    <string name="patch_desc_save_document_as_pdf">将多页文档和轮播图合并保存为 PDF 到下载目录。</string>
+    <string name="patch_desc_screen_orientation_lock">在播放器工具栏添加屏幕锁定开关，并锁定屏幕方向防止误旋转。</string>
+    <string name="patch_desc_seek_interval">自定义视频播放器中双击和快退/快进按钮的跳转秒数。</string>
+    <string name="patch_desc_show_free_server_locations">允许免费方案用户浏览、搜索并直接连接免费服务器地区，替代随机分配。</string>
+    <string name="patch_desc_show_sensitive_media">直接显示敏感媒体内容，无需点击确认展开。</string>
+    <string name="patch_desc_skip_animated_splash">跳过启动时的动态开屏视频及音频焦点请求，并跳过冷启动结账 WebView 预加载。</string>
+    <string name="patch_desc_spoof_warp_unlimited_ui">在 1.1.1.1 用户界面中将所有 AccountData 实例的 WarpPlusState 强制设为 UNLIMITED。</string>
+    <string name="patch_desc_suppress_bloat_workers">强制 Google Engage、继续观看、Datadog 和 OneTrust CMP 后台任务立即返回成功，不执行网络请求、磁盘 I/O 或图片预加载。</string>
+    <string name="patch_desc_suppress_modals_prompts">屏蔽 Braze 应用内消息弹窗、Play 应用内评分提示、Play 应用内更新提示及启动通知权限请求。</string>
+    <string name="patch_desc_swipe_between_feeds">在主页信息流左右滑动即可在“为你推荐”和“人脉动态”之间切换。</string>
+    <string name="patch_desc_tap_to_hide_in_viewers">在全屏视频或文档查看器中点击屏幕即可隐藏字幕和按钮。</string>
+    <string name="patch_desc_unlock_advanced_settings_netshield">解锁 NetShield 广告/追踪拦截、分流隧道、自定义 DNS 和局域网连接。</string>
+    <string name="patch_desc_unlock_connection_preferences">在免费方案中解锁默认连接协议（WireGuard、OpenVPN、Stealth）和配置文件设置。</string>
+    <string name="patch_desc_unlock_video_downloads">无需会员即可使用应用内置下载选项保存视频和 GIF。</string>
+    <string name="patch_desc_up_next_banner_window">自定义剧集结束前多少秒显示“下一集”横幅。</string>
+    <string name="patch_name_1080p_download_quality">1080p 下载画质</string>
+    <string name="patch_name_allow_screenshots">允许截屏与录屏</string>
+    <string name="patch_name_anonymous_profile_viewing">匿名查看个人资料</string>
+    <string name="patch_name_aspect_mode_cycle_persistence">画面比例切换与记忆</string>
+    <string name="patch_name_ass_subtitle_style_margin_override">ASS 字幕样式与边距覆盖</string>
+    <string name="patch_name_auto_skip_segments">自动跳过片段</string>
+    <string name="patch_name_block_tracking">屏蔽数据追踪</string>
+    <string name="patch_name_block_update_screen">屏蔽更新提示界面</string>
+    <string name="patch_name_control_video_auto_scroll">控制视频自动滚动</string>
+    <string name="patch_name_controls_auto_hide_timeout">控制栏自动隐藏延时</string>
+    <string name="patch_name_copy_text">复制文本</string>
+    <string name="patch_name_custom_sharing_domain">自定义分享域名</string>
+    <string name="patch_name_customize_navigation_bar">自定义导航栏</string>
+    <string name="patch_name_disable_background_services">禁用后台服务</string>
+    <string name="patch_name_disable_double_tap_like">禁用双击点赞</string>
+    <string name="patch_name_disable_immersive_player">禁用沉浸式播放器</string>
+    <string name="patch_name_disable_in_app_update_checks">禁用应用内更新检查</string>
+    <string name="patch_name_disable_ssl_pinning">禁用 SSL 证书固定</string>
+    <string name="patch_name_disable_timeline_auto_refresh">禁用时间线自动刷新</string>
+    <string name="patch_name_dm_debloat">精简私信界面</string>
+    <string name="patch_name_download_media">下载媒体</string>
+    <string name="patch_name_enable_developer_support">启用开发者支持</string>
+    <string name="patch_name_expand_posts">自动展开帖子</string>
+    <string name="patch_name_feed_filters">信息流过滤器</string>
+    <string name="patch_name_fix_offline_playback_loop">修复离线播放循环</string>
+    <string name="patch_name_fix_repackaged_resources">修复重打包资源</string>
+    <string name="patch_name_ghost_mode_hide_typing_indicator">幽灵模式：隐藏正在输入</string>
+    <string name="patch_name_ghost_mode_no_read_receipts">幽灵模式：不发送已读回执</string>
+    <string name="patch_name_hide_cast">隐藏投屏</string>
+    <string name="patch_name_hide_feed_ads">隐藏信息流广告</string>
+    <string name="patch_name_hide_feed_show_promos">隐藏信息流与剧集推广</string>
+    <string name="patch_name_hide_grok">隐藏 Grok</string>
+    <string name="patch_name_hide_maturity_rating_overlay">隐藏年龄分级浮层</string>
+    <string name="patch_name_hide_navigation_bar_badges">隐藏导航栏角标</string>
+    <string name="patch_name_hide_navigation_bar_labels">隐藏导航栏文字标签</string>
+    <string name="patch_name_hide_premium_upsells">隐藏会员推广</string>
+    <string name="patch_name_hide_promoted_jobs">隐藏推广职位</string>
+    <string name="patch_name_hide_sponsored_messages">隐藏赞助私信</string>
+    <string name="patch_name_hide_suggested_posts">隐藏推荐帖子</string>
+    <string name="patch_name_hide_timeline_bookmarks">隐藏时间线书签按钮</string>
+    <string name="patch_name_hide_upgrade_promotions">隐藏升级推广</string>
+    <string name="patch_name_keep_feed_on_reopen">重新打开时保留信息流</string>
+    <string name="patch_name_keep_screen_awake">保持屏幕常亮</string>
+    <string name="patch_name_manual_video_quality">手动视频画质</string>
+    <string name="patch_name_material_you_theme">Material You 动态主题</string>
+    <string name="patch_name_open_links_directly">直接打开链接</string>
+    <string name="patch_name_pause_search_suggestions">暂停搜索建议记录</string>
+    <string name="patch_name_picture_in_picture">画中画</string>
+    <string name="patch_name_pitch_black_theme">纯黑主题</string>
+    <string name="patch_name_playback_speed">播放倍速</string>
+    <string name="patch_name_player_gestures">播放器手势</string>
+    <string name="patch_name_player_preference_defaults">播放器默认偏好</string>
+    <string name="patch_name_plus_ui_badge">Plus 界面徽标</string>
+    <string name="patch_name_post_menu_items">帖子菜单扩展项</string>
+    <string name="patch_name_proxy_token_requests">代理令牌请求</string>
+    <string name="patch_name_remaining_time_toggle">剩余时间切换</string>
+    <string name="patch_name_remove_premium_upsell">移除会员推广</string>
+    <string name="patch_name_remove_server_change_delay">移除切换服务器冷却</string>
+    <string name="patch_name_remove_view_count">移除浏览量计数</string>
+    <string name="patch_name_revenge_fonts">Revenge 字体</string>
+    <string name="patch_name_revenge_loader">Revenge 加载器</string>
+    <string name="patch_name_revenge_system_colors">Revenge 系统配色</string>
+    <string name="patch_name_revenge_themes">Revenge 主题</string>
+    <string name="patch_name_sanitize_share_links">净化分享链接</string>
+    <string name="patch_name_save_document_as_pdf">将文档保存为 PDF</string>
+    <string name="patch_name_screen_orientation_lock">屏幕与方向锁定</string>
+    <string name="patch_name_seek_interval">快进/快退步长</string>
+    <string name="patch_name_show_free_server_locations">显示免费服务器位置</string>
+    <string name="patch_name_show_sensitive_media">显示敏感媒体</string>
+    <string name="patch_name_skip_animated_splash">跳过启动动画</string>
+    <string name="patch_name_spoof_warp_unlimited_ui">伪装 WARP+ 无限流量界面</string>
+    <string name="patch_name_suppress_bloat_workers">屏蔽冗余后台任务</string>
+    <string name="patch_name_suppress_modals_prompts">屏蔽弹窗与提示</string>
+    <string name="patch_name_swipe_between_feeds">左右滑动切换信息流</string>
+    <string name="patch_name_tap_to_hide_in_viewers">点击隐藏查看器控件</string>
+    <string name="patch_name_unlock_advanced_settings_netshield">解锁高级设置与 NetShield</string>
+    <string name="patch_name_unlock_connection_preferences">解锁连接偏好设置</string>
+    <string name="patch_name_unlock_video_downloads">解锁视频下载</string>
+    <string name="patch_name_up_next_banner_window">下一集横幅显示窗口</string>
+    <string name="patch_name_always_show_full_captions">始终显示完整配文</string>
+    <string name="patch_desc_always_show_full_captions">自动展开信息流中被折叠的配文，无需点击“更多”。</string>
+    <string name="patch_name_disable_swipe_to_camera">禁用滑动打开相机</string>
+    <string name="patch_desc_disable_swipe_to_camera">防止在主页信息流横向滑动时意外打开相机。</string>
+    <string name="patch_name_hide_notes_tray">隐藏便签栏</string>
+    <string name="patch_desc_hide_notes_tray">隐藏私信收件箱顶部的便签栏。</string>
+    <string name="patch_name_disable_repost_button">禁用转发按钮</string>
+    <string name="patch_desc_disable_repost_button">防止在信息流帖子、Reels 和个人主页网格中意外触发转发。</string>
+    <string name="patch_name_hide_community_notes">隐藏社区注释</string>
+    <string name="patch_desc_hide_community_notes">隐藏帖子和 Reels 下方显示的社区注释。</string>
+    <string name="patch_name_remove_space_under_tab_bar">移除标签栏底部空白</string>
+    <string name="patch_desc_remove_space_under_tab_bar">移除底部导航栏下方保留的多余空白区域。</string>
+    <string name="patch_name_reels_auto_scroll">Reels 自动滚动</string>
+    <string name="patch_desc_reels_auto_scroll">在 Reels 菜单中解锁 Instagram 原生的自动滚动选项。</string>
+    <string name="patch_name_rounded_post_corners">帖子圆角</string>
+    <string name="patch_desc_rounded_post_corners">为动态帖子的照片、视频和轮播页面添加圆角效果。</string>
+    <string name="patch_name_ask_before_refresh">刷新前确认</string>
+    <string name="patch_desc_ask_before_refresh">在下拉刷新重新加载动态或列表前显示确认对话框。</string>
+    <string name="patch_name_upload_instants_from_gallery">从相册上传 Instants</string>
+    <string name="patch_desc_upload_instants_from_gallery">在 Instants（QuickSnap）相机中添加相册按钮，可直接从相册发送照片。</string>
+    <string name="patch_name_fake_location">虚拟定位</string>
+    <string name="patch_desc_fake_location">在 Instagram 内伪装 GPS 位置，可在 NexFusion 菜单中配置当前位置。</string>
+    <string name="patch_name_enable_developer_options">启用开发者选项</string>
+    <string name="patch_desc_enable_developer_options">解锁 Instagram 内置的开发者选项菜单（长按搜索标签图标即可打开）。</string>
+    <string name="patch_name_copy_profile_username">复制个人资料用户名</string>
+    <string name="patch_desc_copy_profile_username">长按个人资料页的用户名即可将其复制到剪贴板。</string>
 </resources>

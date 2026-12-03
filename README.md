@@ -6,7 +6,7 @@
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/v/release/a092devs/NexFusion-Extras?style=flat&color=1f6feb&labelColor=21262d&logo=github&label=Release" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Format-.nxb%20(Signed%20APK)-8957e5?style=flat&labelColor=21262d" alt="Format: .nxb" />
     <img src="https://img.shields.io/badge/LSPosed-API%20101%2F102-8957e5?style=flat&labelColor=21262d" alt="LSPosed API 101/102" />
-    <img src="https://img.shields.io/badge/Targets-11%20Applications-238636?style=flat&labelColor=21262d" alt="Targets: 11 Applications" />
+    <img src="https://img.shields.io/badge/Targets-18%20Applications-238636?style=flat&labelColor=21262d" alt="Targets: 18 Applications" />
     <img src="https://img.shields.io/badge/Icon-Hardware%20Silicon%20Matrix-1f6feb?style=flat&labelColor=21262d" alt="Hardware Silicon Matrix" />
     <a href="https://t.me/NexFusion"><img src="https://img.shields.io/badge/Telegram%20Channel-@NexFusion-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
     <a href="https://t.me/a092devs"><img src="https://img.shields.io/badge/Telegram-@a092devs-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Support" /></a>
@@ -113,7 +113,7 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 ### Supported Applications Matrix
 
 <details>
-<summary><b>🎥 Streaming & Video (3 Targets)</b> — <i>Prime Video, JioHotstar, CapCut</i></summary>
+<summary><b>🎥 Streaming & Video (4 Targets)</b> — <i>Prime Video, JioHotstar, CapCut, Crunchyroll</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
@@ -121,11 +121,12 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 | **Prime Video** | `com.amazon.avod.thirdpartyclient` | Skip ads (forces legacy player & returns empty ad plan), Disable AI (Alexa+ chat & companion mode), Block analytics & tracking (Amazon Minerva), Disable auto-updates, Hide device identifiers. |
 | **JioHotstar** | `in.startv.hotstar` | Premium unlock, Remove ads (live ads, SGAI prefetcher, ad-cue processing), Enable screenshots (`FLAG_SECURE` & `SurfaceView`), Force HDR10, Bypass signature check, Enable screen mirroring, Disable notification permission prompt. |
 | **CapCut** | `com.lemon.lvoverseas` | Unlock Premium (VIP/Pro subscription gates), Remove Watermark (export without watermark or outro), Bypass Signature Check (Godzilla hook detection & error toast), Neutralize Play Billing, Block Telemetry & Trackers. |
+| **Crunchyroll** | `com.crunchyroll.crunchyroid` | Onmitsu runtime suite: Picture-in-Picture, ASS subtitle style & margin override, player gestures, playback speed, auto-skip segments, seek interval, controls auto-hide timeout, Up Next banner window, player preference defaults, remaining time toggle, aspect mode cycle & persistence, screen & orientation lock, keep screen awake, hide maturity rating overlay, hide Cast, hide feed & show promos, suppress modals & prompts, allow screenshots, skip animated splash, disable background services, suppress bloat workers, proxy token requests, and offline playback loop fix. |
 
 </details>
 
 <details>
-<summary><b>📄 Productivity, Reading & Utilities (5 Targets)</b> — <i>NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM</i></summary>
+<summary><b>📄 Productivity, Reading & Utilities (7 Targets)</b> — <i>NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
@@ -135,15 +136,21 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 | **ReadEra** | `org.readera` | Remove nags (Go to Premium toolbar promo & upgrade prompts), Background listening (prevents TTS pause on background ping checks). |
 | **Adobe Scan** | `com.adobe.scan.android` | Remove Ads and Tracking (InMobi, Adobe Growth/AJO, Facebook SDK, Firebase Performance, Crashlytics), Remove Attribution, Remove Login (Adobe Auth & IMS sign-in gates), Use System Font. |
 | **1DM: Browser & Video Download** | `idm.internet.download.manager` | Remove ads and promotions (banner, interstitial, Appodeal SDK, consent gates), Remove 1DM+ promotions (Install 1DM+ banner, Shoppers Search button, offer strip, upgrade drawer row), Rename to IDM+. |
+| **Proton VPN** | `ch.protonvpn.android` | Suppress upgrade prompts, unlock NetShield UI toggles, enable Guest Mode, disable telemetry and observability background workers. |
+| **1.1.1.1** | `com.cloudflare.onedotonedotonedotone` | Spoof WARP+ Unlimited account tier in UI, disable telemetry, and optionally bypass SSL certificate pinning. |
 
 </details>
 
 <details>
-<summary><b>💬 Communication (3 Targets)</b> — <i>Truecaller, Telegram, WhatsApp</i></summary>
+<summary><b>💬 Social & Communication (7 Targets)</b> — <i>Instagram, X (Twitter), LinkedIn, Discord, Truecaller, Telegram, WhatsApp</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
 |---|---|---|
+| **Instagram** | `com.instagram.android` | **NexFusion** media downloader (posts, carousels, Reels, Stories, Highlights, profile pictures) with modern card-style Download Options UI, custom save directory, per-username subfolders, and timestamp naming; sponsored post, Reels, and Story ad removal; anonymous Story, Live, DM, and disappearing media viewing; always show full captions; disable swipe to camera; hide Notes tray; disable repost button; hide community notes; remove space under tab bar; Reels auto-scroll; rounded post corners; ask before refresh; upload Instants from gallery; fake GPS location spoofing; tracking link sanitizer; ghost mode & block screenshot detection. |
+| **X (Twitter)** | `com.twitter.android` | Promoted post and ad removal; video and GIF download unlock; sanitize share links; disable timeline auto-refresh; bypass Compose sensitive media blur; block outdated-app prompts; telemetry blocking; Premium upsell removal. |
+| **LinkedIn** | `com.linkedin.android` | Anonymous profile viewing; 1-tap media downloader for photos, carousels, and MP4 videos; sanitize copy and share links; bypass `safety/go` redirects; hide suggested posts, promoted jobs, and Premium upsell banners; feed filters; Material You dynamic palette; suppress tracking telemetry. |
+| **Discord** | `com.discord` | Revenge client mod loader (`revenge.min.js`) with non-blocking cached startup, JS-to-Native `RevengeBridge`, custom themes, custom fonts, Android 12+ Material You system colors, repackaged resource package fix, and React Native developer support. |
 | **Truecaller** | `com.truecaller` | Enable Premium, Disable ads (banner, interstitial, Ads V2), Disable telemetry, Disable update prompts, Disable call button haptics. |
 | **Telegram** | `org.telegram.messenger` | Local Premium, Disable sponsored messages, Allow content saving, Enable saving stories, Hide seen status, Hide typing status, Hide story views, Hide online status, Prevent secret media self-destruct, Boost download speed, Boost upload speed, Hide app update prompts. |
 | **WhatsApp** | `com.whatsapp` | In-app NexFusion settings, Ghost mode, Freeze last seen, Hide typing & recording, Hide read receipts, Hide status view, Hide delivered ticks, Disable view once, Anti-disappearing messages, Block incoming calls, DND mode, Download view once / status / profile photo, HD media quality, Media preview, Anti-revoke messages & statuses, Show edited message history, Delete for everyone anytime, Hide forwarded tag, Remove forward limit, Unlimited pinned chats, Show last seen and online, Translate chat & messages, Hide channels, Block status & updates ads, Anti-ban & bootloader spoofer, Spoof Play Store installer. |
