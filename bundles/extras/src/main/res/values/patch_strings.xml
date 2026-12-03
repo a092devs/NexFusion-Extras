@@ -130,6 +130,8 @@
     <string name="patch_desc_unlimited_pinned_chats">Removes the 3-chat pin limit in the chat list.</string>
     <string name="patch_name_hd_media_quality">HD media quality</string>
     <string name="patch_desc_hd_media_quality">Enables sending images and videos in high quality by default.</string>
+    <string name="patch_name_add_audio_to_sticker">Add audio to sticker</string>
+    <string name="patch_desc_add_audio_to_sticker">Enables WhatsApp\'s hidden feature to add audio and sound to stickers.</string>
     <string name="patch_name_dnd_mode">DND mode</string>
     <string name="patch_desc_dnd_mode">Blocks WhatsApp network socket connections while enabled.</string>
     <string name="patch_name_show_last_seen_and_online">Show last seen and online</string>

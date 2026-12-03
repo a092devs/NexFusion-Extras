@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wa_settings_subtitle">WhatsApp 增强与隐私设置</string>
+    <string name="wa_search_hint">搜索开关...</string>
+    <string name="wa_btn_close">关闭</string>
+    <string name="wa_btn_restart">重启 WhatsApp</string>
+    <string name="wa_toast_restarting">正在重启 WhatsApp...</string>
+
+    <string name="wa_section_general">聊天与通用</string>
+    <string name="wa_section_media">媒体与下载</string>
+    <string name="wa_section_privacy">隐私</string>
+
+    <string name="wa_title_anti_ban_spoofer">防封号与 Bootloader 伪装</string>
+    <string name="wa_desc_anti_ban_spoofer">隐藏 Root、ADB、模拟器及解锁状态</string>
+    <string name="wa_title_anti_revoke">消息防撤回</string>
+    <string name="wa_desc_anti_revoke">阻止发送方为您撤回消息</string>
+    <string name="wa_title_anti_revoke_status">动态防撤回</string>
+    <string name="wa_desc_anti_revoke_status">阻止发布者为您撤回动态</string>
+    <string name="wa_title_block_ads">屏蔽动态与更新广告</string>
+    <string name="wa_desc_block_ads">隐藏动态和更新标签页中的赞助广告</string>
+    <string name="wa_title_delete_anytime">随时为所有人撤回</string>
+    <string name="wa_desc_delete_anytime">移除为所有人删除消息的时间限制</string>
+    <string name="wa_title_show_edit_history">消息编辑历史</string>
+    <string name="wa_desc_show_edit_history">查看已编辑消息的历史版本</string>
+    <string name="wa_title_no_show_more">自动展开长消息</string>
+    <string name="wa_desc_no_show_more">自动展开被折叠的“阅读更多”长消息</string>
+    <string name="wa_title_hide_channels">隐藏频道</string>
+    <string name="wa_desc_hide_channels">隐藏更新标签页中的频道推荐与版块</string>
+    <string name="wa_title_hide_forward_tag">隐藏转发标签</string>
+    <string name="wa_desc_hide_forward_tag">转发消息时隐藏已转发标记</string>
+    <string name="wa_title_status_no_auto_skip">阻止动态自动跳过</string>
+    <string name="wa_desc_status_no_auto_skip">将动态停留在屏幕上直到您手动点击或滑动</string>
+    <string name="wa_title_remove_forward_limit">移除转发人数限制</string>
+    <string name="wa_desc_remove_forward_limit">解除同时转发给多个联系人的限制</string>
+    <string name="wa_title_show_last_seen_online">显示最后上线与在线状态</string>
+    <string name="wa_desc_show_last_seen_online">在聊天列表显示联系人的最后上线时间与在线状态</string>
+    <string name="wa_title_spoof_play_store">伪装 Play 商店安装来源</string>
+    <string name="wa_desc_spoof_play_store">将安装来源伪装为 Google Play 商店。使用风险自负，可能导致封号</string>
+    <string name="wa_title_translate_messages">翻译聊天与消息</string>
+    <string name="wa_desc_translate_messages">翻译对话与选中的消息</string>
+    <string name="wa_title_unlimited_pinned_chats">无限置顶聊天</string>
+    <string name="wa_desc_unlimited_pinned_chats">允许置顶超过 3 个对话</string>
+
+    <string name="wa_title_audio_to_sticker">为贴纸添加音频</string>
+    <string name="wa_desc_audio_to_sticker">启用 WhatsApp 隐藏的音频贴纸创建与播放功能</string>
+    <string name="wa_title_download_profile">下载头像</string>
+    <string name="wa_desc_download_profile">保存联系人与群组头像</string>
+    <string name="wa_title_download_status">下载好友动态</string>
+    <string name="wa_desc_download_status">保存图片和视频动态</string>
+    <string name="wa_title_download_view_once">下载单次查看媒体</string>
+    <string name="wa_desc_download_view_once">保存单次查看照片和视频</string>
+    <string name="wa_title_hd_media_quality">高清媒体画质</string>
+    <string name="wa_desc_hd_media_quality">以更高清晰度发送图片和视频</string>
+    <string name="wa_title_media_preview">媒体预览</string>
+    <string name="wa_desc_media_preview">在聊天气泡旁私密预览未下载媒体</string>
+
+    <string name="wa_title_anti_disappearing">防阅后即焚消息</string>
+    <string name="wa_desc_anti_disappearing">阻止限时消息过期消失</string>
+    <string name="wa_title_block_calls">拦截来电</string>
+    <string name="wa_desc_block_calls">自动拦截 WhatsApp 语音和视频来电</string>
+    <string name="wa_title_blue_on_reply">回复后发送已读回执</string>
+    <string name="wa_desc_blue_on_reply">隐藏已读回执，直到您在该对话中回复消息</string>
+    <string name="wa_title_disable_view_once">禁用单次查看</string>
+    <string name="wa_desc_disable_view_once">反复打开阅后即焚媒体</string>
+    <string name="wa_title_dnd_mode">勿扰模式</string>
+    <string name="wa_desc_dnd_mode">阻止 WhatsApp 后台消息连接</string>
+    <string name="wa_title_freeze_last_seen">冻结最后上线时间</string>
+    <string name="wa_desc_freeze_last_seen">阻止发送在线状态更新（可能导致聊天最后上线时间不刷新）</string>
+    <string name="wa_title_ghost_mode">幽灵模式</string>
+    <string name="wa_desc_ghost_mode">隐藏正在输入、已读回执、动态查看和已送达标记</string>
+    <string name="wa_title_hide_delivered">隐藏已送达标记</string>
+    <string name="wa_desc_hide_delivered">拦截发出的送达回执</string>
+    <string name="wa_title_hide_played">隐藏语音已播放回执</string>
+    <string name="wa_desc_hide_played">收听语音消息时不发送蓝色麦克风已播放标记</string>
+    <string name="wa_title_hide_read">隐藏已读回执</string>
+    <string name="wa_desc_hide_read">阅读消息时不发送蓝色已读双勾</string>
+    <string name="wa_title_hide_status_view">隐藏动态查看记录</string>
+    <string name="wa_desc_hide_status_view">静默观看好友动态</string>
+    <string name="wa_title_hide_typing">隐藏正在输入与录制</string>
+    <string name="wa_desc_hide_typing">隐藏正在输入和语音录制提示</string>
+</resources>

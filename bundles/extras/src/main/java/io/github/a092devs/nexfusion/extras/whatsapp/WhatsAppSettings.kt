@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -25,6 +26,7 @@ import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
+import io.github.a092devs.nexfusion.extras.patches.R
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
@@ -54,8 +56,11 @@ internal object WhatsAppPrefs {
 
 internal object WhatsAppSettingsInjector {
     private val installed = AtomicBoolean(false)
+    @Volatile
+    private var bundleApkPath: String? = null
 
-    fun ensureHooked(classLoader: ClassLoader) {
+    fun ensureHooked(classLoader: ClassLoader, apkPath: String? = null) {
+        if (!apkPath.isNullOrBlank()) bundleApkPath = apkPath
         if (!installed.compareAndSet(false, true)) return
         runCatching {
             val homeClass = XposedHelpers.findClassIfExists(
@@ -86,11 +91,16 @@ internal object WhatsAppSettingsInjector {
     fun showSettingsDialog(activity: Activity) {
         val ctx = activity
         val sp = WhatsAppPrefs.init(ctx)
-        val lang = ctx.resources.configuration.locales.let {
-            if (it.isEmpty) Locale.getDefault().language else it[0].language
-        }
-        val isZh = lang.equals("zh", ignoreCase = true)
-        fun tr(en: String, zh: String): String = if (isZh) zh else en
+        val localizedRes = runCatching {
+            val path = bundleApkPath ?: return@runCatching null
+            val am = android.content.res.AssetManager::class.java.getDeclaredConstructor().newInstance()
+            val addAssetPath = android.content.res.AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+            addAssetPath.invoke(am, path)
+            @Suppress("DEPRECATION")
+            Resources(am, ctx.resources.displayMetrics, ctx.resources.configuration)
+        }.getOrNull()
+        fun str(id: Int, fallback: String): String =
+            runCatching { localizedRes?.getString(id) }.getOrNull() ?: fallback
 
         val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val bgColor = if (isDark) 0xFF0B141A.toInt() else 0xFFFFFFFF.toInt()
@@ -121,28 +131,54 @@ internal object WhatsAppSettingsInjector {
             setTextColor(Color.WHITE)
         })
         header.addView(TextView(ctx).apply {
-            text = tr("WhatsApp Tweaks & Privacy", "WhatsApp 增强与隐私设置")
+            text = str(R.string.wa_settings_subtitle, "WhatsApp Tweaks & Privacy")
             textSize = 12.5f
             setTextColor(0xCCFFFFFF.toInt())
         })
         root.addView(header)
 
+        val searchWrap = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(ctx, 16f), dp(ctx, 12f), dp(ctx, 16f), dp(ctx, 4f))
+        }
+        val searchBox = android.widget.EditText(ctx).apply {
+            hint = str(R.string.wa_search_hint, "Search toggles…")
+            textSize = 14f
+            setTextColor(textPrimary)
+            setHintTextColor(textSecondary)
+            isSingleLine = true
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dp(ctx, 12f).toFloat()
+            }
+            setPadding(dp(ctx, 14f), dp(ctx, 10f), dp(ctx, 14f), dp(ctx, 10f))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        searchWrap.addView(searchBox)
+        root.addView(searchWrap)
+
         val scroll = ScrollView(ctx)
         val list = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 16f), dp(ctx, 10f), dp(ctx, 16f), dp(ctx, 16f))
+            setPadding(dp(ctx, 16f), dp(ctx, 6f), dp(ctx, 16f), dp(ctx, 16f))
         }
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
+        data class SectionEntry(val headerView: TextView, val card: LinearLayout, val rows: MutableList<Triple<View, View?, String>> = mutableListOf())
+        val sections = mutableListOf<SectionEntry>()
+        val cardToSection = mutableMapOf<LinearLayout, SectionEntry>()
+
         fun addSection(title: String): LinearLayout {
-            list.addView(TextView(ctx).apply {
+            val headerView = TextView(ctx).apply {
                 text = title.uppercase()
                 textSize = 11.5f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(accent)
                 setPadding(dp(ctx, 6f), dp(ctx, 14f), dp(ctx, 6f), dp(ctx, 6f))
-            })
+            }
+            list.addView(headerView)
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
@@ -152,6 +188,9 @@ internal object WhatsAppSettingsInjector {
                 setPadding(dp(ctx, 16f), dp(ctx, 6f), dp(ctx, 16f), dp(ctx, 6f))
             }
             list.addView(card)
+            val sec = SectionEntry(headerView, card)
+            sections += sec
+            cardToSection[card] = sec
             return card
         }
 
@@ -164,11 +203,13 @@ internal object WhatsAppSettingsInjector {
             isFirst: Boolean = false,
             onChange: (Boolean) -> Unit,
         ) {
+            var divider: View? = null
             if (!isFirst) {
-                card.addView(View(ctx).apply {
+                divider = View(ctx).apply {
                     setBackgroundColor(dividerColor)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
-                })
+                }
+                card.addView(divider)
             }
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -204,107 +245,132 @@ internal object WhatsAppSettingsInjector {
             row.addView(sw)
             row.setOnClickListener { sw.toggle() }
             card.addView(row)
+            cardToSection[card]?.rows?.add(Triple(row, divider, "$title $subtitle $key".lowercase(Locale.ROOT)))
         }
 
-        val generalCard = addSection(tr("Chats & General", "聊天与通用"))
-        addRow(generalCard, "anti_ban_spoofer", tr("Anti-ban & bootloader spoofer", "防封号与 Bootloader 伪装"), tr("Hide root, ADB, emulator & unlocked bootloader", "隐藏 Root、ADB、模拟器及解锁状态"), WhatsAppFeatureFlags.antiBanSpoofer, isFirst = true) {
+        searchBox.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val q = s?.toString()?.trim()?.lowercase(Locale.ROOT) ?: ""
+                for (sec in sections) {
+                    var visibleCount = 0
+                    for ((row, divider, text) in sec.rows) {
+                        val match = q.isEmpty() || text.contains(q)
+                        row.visibility = if (match) View.VISIBLE else View.GONE
+                        divider?.visibility = if (match && visibleCount > 0) View.VISIBLE else View.GONE
+                        if (match) visibleCount++
+                    }
+                    val secVis = if (visibleCount > 0) View.VISIBLE else View.GONE
+                    sec.headerView.visibility = secVis
+                    sec.card.visibility = secVis
+                }
+            }
+        })
+
+        val generalCard = addSection(str(R.string.wa_section_general, "Chats & General"))
+        addRow(generalCard, "anti_ban_spoofer", str(R.string.wa_title_anti_ban_spoofer, "Anti-ban & bootloader spoofer"), str(R.string.wa_desc_anti_ban_spoofer, "Hide root, ADB, emulator & unlocked bootloader"), WhatsAppFeatureFlags.antiBanSpoofer, isFirst = true) {
             WhatsAppFeatureFlags.antiBanSpoofer = it
         }
-        addRow(generalCard, "anti_revoke", tr("Anti-revoke messages", "消息防撤回"), tr("Prevent senders from deleting messages", "阻止发送方为您撤回消息"), WhatsAppFeatureFlags.antiRevoke) {
+        addRow(generalCard, "anti_revoke", str(R.string.wa_title_anti_revoke, "Anti-revoke messages"), str(R.string.wa_desc_anti_revoke, "Prevent senders from deleting messages"), WhatsAppFeatureFlags.antiRevoke) {
             WhatsAppFeatureFlags.antiRevoke = it
         }
-        addRow(generalCard, "anti_revoke_status", tr("Anti-revoke statuses", "动态防撤回"), tr("Prevent senders from deleting statuses", "阻止发布者为您撤回动态"), WhatsAppFeatureFlags.antiRevokeStatus) {
+        addRow(generalCard, "anti_revoke_status", str(R.string.wa_title_anti_revoke_status, "Anti-revoke statuses"), str(R.string.wa_desc_anti_revoke_status, "Prevent senders from deleting statuses"), WhatsAppFeatureFlags.antiRevokeStatus) {
             WhatsAppFeatureFlags.antiRevokeStatus = it
         }
-        addRow(generalCard, "block_ads", tr("Block status & updates ads", "屏蔽动态与更新广告"), tr("Hide sponsored ads in Status and Updates tab", "隐藏动态和更新标签页中的赞助广告"), WhatsAppFeatureFlags.blockAds) {
+        addRow(generalCard, "block_ads", str(R.string.wa_title_block_ads, "Block status & updates ads"), str(R.string.wa_desc_block_ads, "Hide sponsored ads in Status and Updates tab"), WhatsAppFeatureFlags.blockAds) {
             WhatsAppFeatureFlags.blockAds = it
         }
-        addRow(generalCard, "delete_anytime", tr("Delete for everyone anytime", "随时为所有人撤回"), tr("Remove the time limit for deleting messages", "移除为所有人删除消息的时间限制"), WhatsAppFeatureFlags.deleteAnytime) {
+        addRow(generalCard, "delete_anytime", str(R.string.wa_title_delete_anytime, "Delete for everyone anytime"), str(R.string.wa_desc_delete_anytime, "Remove the time limit for deleting messages"), WhatsAppFeatureFlags.deleteAnytime) {
             WhatsAppFeatureFlags.deleteAnytime = it
         }
-        addRow(generalCard, "show_edit_history", tr("Edit history", "消息编辑历史"), tr("View previous versions of edited messages", "查看已编辑消息的历史版本"), WhatsAppFeatureFlags.showEditHistory) {
+        addRow(generalCard, "show_edit_history", str(R.string.wa_title_show_edit_history, "Edit history"), str(R.string.wa_desc_show_edit_history, "View previous versions of edited messages"), WhatsAppFeatureFlags.showEditHistory) {
             WhatsAppFeatureFlags.showEditHistory = it
         }
-        addRow(generalCard, "no_show_more", tr("Expand long messages", "自动展开长消息"), tr("Automatically expand truncated Read more messages", "自动展开被折叠的“阅读更多”长消息"), WhatsAppFeatureFlags.noShowMore) {
+        addRow(generalCard, "no_show_more", str(R.string.wa_title_no_show_more, "Expand long messages"), str(R.string.wa_desc_no_show_more, "Automatically expand truncated Read more messages"), WhatsAppFeatureFlags.noShowMore) {
             WhatsAppFeatureFlags.noShowMore = it
         }
-        addRow(generalCard, "hide_channels", tr("Hide channels", "隐藏频道"), tr("Hide channel recommendations and sections in Updates", "隐藏更新标签页中的频道推荐与版块"), WhatsAppFeatureFlags.hideChannels) {
+        addRow(generalCard, "hide_channels", str(R.string.wa_title_hide_channels, "Hide channels"), str(R.string.wa_desc_hide_channels, "Hide channel recommendations and sections in Updates"), WhatsAppFeatureFlags.hideChannels) {
             WhatsAppFeatureFlags.hideChannels = it
         }
-        addRow(generalCard, "hide_forward_tag", tr("Hide forward tag", "隐藏转发标签"), tr("Hide forwarded label when forwarding messages", "转发消息时隐藏已转发标记"), WhatsAppFeatureFlags.hideForwardTag) {
+        addRow(generalCard, "hide_forward_tag", str(R.string.wa_title_hide_forward_tag, "Hide forward tag"), str(R.string.wa_desc_hide_forward_tag, "Hide forwarded label when forwarding messages"), WhatsAppFeatureFlags.hideForwardTag) {
             WhatsAppFeatureFlags.hideForwardTag = it
         }
-        addRow(generalCard, "status_no_auto_skip", tr("Keep status on screen", "阻止动态自动跳过"), tr("Keep status on screen until you tap or swipe", "将动态停留在屏幕上直到您手动点击或滑动"), WhatsAppFeatureFlags.statusNoAutoSkip) {
+        addRow(generalCard, "status_no_auto_skip", str(R.string.wa_title_status_no_auto_skip, "Keep status on screen"), str(R.string.wa_desc_status_no_auto_skip, "Keep status on screen until you tap or swipe"), WhatsAppFeatureFlags.statusNoAutoSkip) {
             WhatsAppFeatureFlags.statusNoAutoSkip = it
         }
-        addRow(generalCard, "remove_forward_limit", tr("Remove forward limit", "移除转发人数限制"), tr("Forward messages to more chats at once", "解除同时转发给多个联系人的限制"), WhatsAppFeatureFlags.removeForwardLimit) {
+        addRow(generalCard, "remove_forward_limit", str(R.string.wa_title_remove_forward_limit, "Remove forward limit"), str(R.string.wa_desc_remove_forward_limit, "Forward messages to more chats at once"), WhatsAppFeatureFlags.removeForwardLimit) {
             WhatsAppFeatureFlags.removeForwardLimit = it
         }
-        addRow(generalCard, "show_last_seen_online", tr("Show last seen & online", "显示最后上线与在线状态"), tr("Display last seen and online status on chat list", "在聊天列表显示联系人的最后上线时间与在线状态"), WhatsAppFeatureFlags.showLastSeenOnline) {
+        addRow(generalCard, "show_last_seen_online", str(R.string.wa_title_show_last_seen_online, "Show last seen & online"), str(R.string.wa_desc_show_last_seen_online, "Display last seen and online status on chat list"), WhatsAppFeatureFlags.showLastSeenOnline) {
             WhatsAppFeatureFlags.showLastSeenOnline = it
         }
-        addRow(generalCard, "spoof_play_store", tr("Spoof Play Store installer", "伪装 Play 商店安装来源"), tr("Report Google Play Store as installer source. Use at your own risk — may lead to ban", "将安装来源伪装为 Google Play 商店。使用风险自负，可能导致封号"), WhatsAppFeatureFlags.spoofPlayStore) {
+        addRow(generalCard, "spoof_play_store", str(R.string.wa_title_spoof_play_store, "Spoof Play Store installer"), str(R.string.wa_desc_spoof_play_store, "Report Google Play Store as installer source. Use at your own risk — may lead to ban"), WhatsAppFeatureFlags.spoofPlayStore) {
             WhatsAppFeatureFlags.spoofPlayStore = it
         }
-        addRow(generalCard, "translate_messages", tr("Translate chat & messages", "翻译聊天与消息"), tr("Translate chats and selected messages", "翻译对话与选中的消息"), WhatsAppFeatureFlags.translateMessages) {
+        addRow(generalCard, "translate_messages", str(R.string.wa_title_translate_messages, "Translate chat & messages"), str(R.string.wa_desc_translate_messages, "Translate chats and selected messages"), WhatsAppFeatureFlags.translateMessages) {
             WhatsAppFeatureFlags.translateMessages = it
         }
-        addRow(generalCard, "unlimited_pinned_chats", tr("Unlimited pinned chats", "无限置顶聊天"), tr("Pin more than 3 chats in the chat list", "允许置顶超过 3 个对话"), WhatsAppFeatureFlags.unlimitedPinnedChats) {
+        addRow(generalCard, "unlimited_pinned_chats", str(R.string.wa_title_unlimited_pinned_chats, "Unlimited pinned chats"), str(R.string.wa_desc_unlimited_pinned_chats, "Pin more than 3 chats in the chat list"), WhatsAppFeatureFlags.unlimitedPinnedChats) {
             WhatsAppFeatureFlags.unlimitedPinnedChats = it
         }
 
-        val mediaCard = addSection(tr("Media & Downloads", "媒体与下载"))
-        addRow(mediaCard, "download_profile", tr("Download profile photo", "下载头像"), tr("Save contact and group avatars", "保存联系人与群组头像"), WhatsAppFeatureFlags.downloadProfile, isFirst = true) {
+        val mediaCard = addSection(str(R.string.wa_section_media, "Media & Downloads"))
+        addRow(mediaCard, "audio_to_sticker", str(R.string.wa_title_audio_to_sticker, "Add audio to sticker"), str(R.string.wa_desc_audio_to_sticker, "Enable WhatsApp hidden audio sticker creation & playback"), WhatsAppFeatureFlags.audioToSticker, isFirst = true) {
+            WhatsAppFeatureFlags.audioToSticker = it
+            syncAudioToStickerProps(null)
+        }
+        addRow(mediaCard, "download_profile", str(R.string.wa_title_download_profile, "Download profile photo"), str(R.string.wa_desc_download_profile, "Save contact and group avatars"), WhatsAppFeatureFlags.downloadProfile) {
             WhatsAppFeatureFlags.downloadProfile = it
         }
-        addRow(mediaCard, "download_status", tr("Download status", "下载好友动态"), tr("Save photo and video statuses", "保存图片和视频动态"), WhatsAppFeatureFlags.downloadStatus) {
+        addRow(mediaCard, "download_status", str(R.string.wa_title_download_status, "Download status"), str(R.string.wa_desc_download_status, "Save photo and video statuses"), WhatsAppFeatureFlags.downloadStatus) {
             WhatsAppFeatureFlags.downloadStatus = it
         }
-        addRow(mediaCard, "download_view_once", tr("Download view once", "下载单次查看媒体"), tr("Save view-once photos and videos", "保存单次查看照片和视频"), WhatsAppFeatureFlags.downloadViewOnce) {
+        addRow(mediaCard, "download_view_once", str(R.string.wa_title_download_view_once, "Download view once"), str(R.string.wa_desc_download_view_once, "Save view-once photos and videos"), WhatsAppFeatureFlags.downloadViewOnce) {
             WhatsAppFeatureFlags.downloadViewOnce = it
         }
-        addRow(mediaCard, "hd_media_quality", tr("HD media quality", "高清媒体画质"), tr("Send photos and videos in higher quality", "以更高清晰度发送图片和视频"), WhatsAppFeatureFlags.hdMediaQuality) {
+        addRow(mediaCard, "hd_media_quality", str(R.string.wa_title_hd_media_quality, "HD media quality"), str(R.string.wa_desc_hd_media_quality, "Send photos and videos in higher quality"), WhatsAppFeatureFlags.hdMediaQuality) {
             WhatsAppFeatureFlags.hdMediaQuality = it
         }
-        addRow(mediaCard, "media_preview", tr("Media preview", "媒体预览"), tr("Preview un-downloaded media beside the chat bubble", "在聊天气泡旁私密预览未下载媒体"), WhatsAppFeatureFlags.mediaPreview) {
+        addRow(mediaCard, "media_preview", str(R.string.wa_title_media_preview, "Media preview"), str(R.string.wa_desc_media_preview, "Preview un-downloaded media beside the chat bubble"), WhatsAppFeatureFlags.mediaPreview) {
             WhatsAppFeatureFlags.mediaPreview = it
         }
 
-        val privacyCard = addSection(tr("Privacy", "隐私"))
-        addRow(privacyCard, "anti_disappearing", tr("Anti-disappearing messages", "防阅后即焚消息"), tr("Prevent disappearing messages from expiring", "阻止限时消息过期消失"), WhatsAppFeatureFlags.antiDisappearing, isFirst = true) {
+        val privacyCard = addSection(str(R.string.wa_section_privacy, "Privacy"))
+        addRow(privacyCard, "anti_disappearing", str(R.string.wa_title_anti_disappearing, "Anti-disappearing messages"), str(R.string.wa_desc_anti_disappearing, "Prevent disappearing messages from expiring"), WhatsAppFeatureFlags.antiDisappearing, isFirst = true) {
             WhatsAppFeatureFlags.antiDisappearing = it
         }
-        addRow(privacyCard, "block_calls", tr("Block incoming calls", "拦截来电"), tr("Block incoming WhatsApp voice & video calls", "自动拦截 WhatsApp 语音和视频来电"), WhatsAppFeatureFlags.blockCalls) {
+        addRow(privacyCard, "block_calls", str(R.string.wa_title_block_calls, "Block incoming calls"), str(R.string.wa_desc_block_calls, "Block incoming WhatsApp voice & video calls"), WhatsAppFeatureFlags.blockCalls) {
             WhatsAppFeatureFlags.blockCalls = it
         }
-        addRow(privacyCard, "blue_on_reply", tr("Blue ticks on reply", "回复后发送已读回执"), tr("Keep read receipts hidden until you send a reply", "隐藏已读回执，直到您在该对话中回复消息"), WhatsAppPrivacyState.blueOnReply) {
+        addRow(privacyCard, "blue_on_reply", str(R.string.wa_title_blue_on_reply, "Blue ticks on reply"), str(R.string.wa_desc_blue_on_reply, "Keep read receipts hidden until you send a reply"), WhatsAppPrivacyState.blueOnReply) {
             WhatsAppPrivacyState.blueOnReply = it
         }
-        addRow(privacyCard, "disable_view_once", tr("Disable view once", "禁用单次查看"), tr("Open view-once media multiple times", "反复打开阅后即焚媒体"), WhatsAppFeatureFlags.disableViewOnce) {
+        addRow(privacyCard, "disable_view_once", str(R.string.wa_title_disable_view_once, "Disable view once"), str(R.string.wa_desc_disable_view_once, "Open view-once media multiple times"), WhatsAppFeatureFlags.disableViewOnce) {
             WhatsAppFeatureFlags.disableViewOnce = it
         }
-        addRow(privacyCard, "dnd_mode", tr("DND mode", "勿扰模式"), tr("Block background WhatsApp network sync", "阻止 WhatsApp 后台消息连接"), WhatsAppFeatureFlags.dndMode) {
+        addRow(privacyCard, "dnd_mode", str(R.string.wa_title_dnd_mode, "DND mode"), str(R.string.wa_desc_dnd_mode, "Block background WhatsApp network sync"), WhatsAppFeatureFlags.dndMode) {
             WhatsAppFeatureFlags.dndMode = it
         }
-        addRow(privacyCard, "freeze_last_seen", tr("Freeze last seen", "冻结最后上线时间"), tr("Stops presence updates (may make chat last seen stale)", "阻止发送在线状态更新（可能导致聊天最后上线时间不刷新）"), WhatsAppPrivacyState.freezeLastSeen) {
+        addRow(privacyCard, "freeze_last_seen", str(R.string.wa_title_freeze_last_seen, "Freeze last seen"), str(R.string.wa_desc_freeze_last_seen, "Stops presence updates (may make chat last seen stale)"), WhatsAppPrivacyState.freezeLastSeen) {
             WhatsAppPrivacyState.freezeLastSeen = it
         }
-        addRow(privacyCard, "ghost_mode", tr("Ghost mode", "幽灵模式"), tr("Hide typing, read ticks, status views & delivery ticks", "隐藏正在输入、已读回执、动态查看和已送达标记"), WhatsAppPrivacyState.ghostMode) {
+        addRow(privacyCard, "ghost_mode", str(R.string.wa_title_ghost_mode, "Ghost mode"), str(R.string.wa_desc_ghost_mode, "Hide typing, read ticks, status views & delivery ticks"), WhatsAppPrivacyState.ghostMode) {
             WhatsAppPrivacyState.ghostMode = it
         }
-        addRow(privacyCard, "hide_delivered", tr("Hide delivered ticks", "隐藏已送达标记"), tr("Suppress outgoing delivery receipts", "拦截发出的送达回执"), WhatsAppPrivacyState.hideDelivered) {
+        addRow(privacyCard, "hide_delivered", str(R.string.wa_title_hide_delivered, "Hide delivered ticks"), str(R.string.wa_desc_hide_delivered, "Suppress outgoing delivery receipts"), WhatsAppPrivacyState.hideDelivered) {
             WhatsAppPrivacyState.hideDelivered = it
         }
-        addRow(privacyCard, "hide_played", tr("Hide played receipts", "隐藏语音已播放回执"), tr("Listen to voice notes without sending played ticks", "收听语音消息时不发送蓝色麦克风已播放标记"), WhatsAppFeatureFlags.hidePlayed) {
+        addRow(privacyCard, "hide_played", str(R.string.wa_title_hide_played, "Hide played receipts"), str(R.string.wa_desc_hide_played, "Listen to voice notes without sending played ticks"), WhatsAppFeatureFlags.hidePlayed) {
             WhatsAppFeatureFlags.hidePlayed = it
         }
-        addRow(privacyCard, "hide_read", tr("Hide read receipts", "隐藏已读回执"), tr("Read messages without sending blue ticks", "阅读消息时不发送蓝色已读双勾"), WhatsAppPrivacyState.hideRead) {
+        addRow(privacyCard, "hide_read", str(R.string.wa_title_hide_read, "Hide read receipts"), str(R.string.wa_desc_hide_read, "Read messages without sending blue ticks"), WhatsAppPrivacyState.hideRead) {
             WhatsAppPrivacyState.hideRead = it
         }
-        addRow(privacyCard, "hide_status_view", tr("Hide status view", "隐藏动态查看记录"), tr("Watch statuses silently", "静默观看好友动态"), WhatsAppPrivacyState.hideStatusView) {
+        addRow(privacyCard, "hide_status_view", str(R.string.wa_title_hide_status_view, "Hide status view"), str(R.string.wa_desc_hide_status_view, "Watch statuses silently"), WhatsAppPrivacyState.hideStatusView) {
             WhatsAppPrivacyState.hideStatusView = it
         }
-        addRow(privacyCard, "hide_typing", tr("Hide typing & recording", "隐藏正在输入与录制"), tr("Hide composing and voice recording status", "隐藏正在输入和语音录制提示"), WhatsAppPrivacyState.hideTyping) {
+        addRow(privacyCard, "hide_typing", str(R.string.wa_title_hide_typing, "Hide typing & recording"), str(R.string.wa_desc_hide_typing, "Hide composing and voice recording status"), WhatsAppPrivacyState.hideTyping) {
             WhatsAppPrivacyState.hideTyping = it
         }
 
@@ -316,7 +382,7 @@ internal object WhatsAppSettingsInjector {
             setBackgroundColor(bgColor)
         }
         val closeBtn = TextView(ctx).apply {
-            text = tr("Close", "关闭")
+            text = str(R.string.wa_btn_close, "Close")
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(textPrimary)
@@ -329,7 +395,7 @@ internal object WhatsAppSettingsInjector {
             setOnClickListener { dialog.dismiss() }
         }
         val restartBtn = TextView(ctx).apply {
-            text = tr("Restart WhatsApp", "重启 WhatsApp")
+            text = str(R.string.wa_btn_restart, "Restart WhatsApp")
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -344,7 +410,7 @@ internal object WhatsAppSettingsInjector {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { marginStart = dp(ctx, 10f) }
             setOnClickListener {
-                Toast.makeText(ctx, tr("Restarting WhatsApp...", "正在重启 WhatsApp..."), Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, str(R.string.wa_toast_restarting, "Restarting WhatsApp…"), Toast.LENGTH_SHORT).show()
                 val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

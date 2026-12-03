@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wa_settings_subtitle">WhatsApp Tweaks &amp; Privacy</string>
+    <string name="wa_search_hint">Search toggles…</string>
+    <string name="wa_btn_close">Close</string>
+    <string name="wa_btn_restart">Restart WhatsApp</string>
+    <string name="wa_toast_restarting">Restarting WhatsApp…</string>
+
+    <string name="wa_section_general">Chats &amp; General</string>
+    <string name="wa_section_media">Media &amp; Downloads</string>
+    <string name="wa_section_privacy">Privacy</string>
+
+    <string name="wa_title_anti_ban_spoofer">Anti-ban &amp; bootloader spoofer</string>
+    <string name="wa_desc_anti_ban_spoofer">Hide root, ADB, emulator &amp; unlocked bootloader</string>
+    <string name="wa_title_anti_revoke">Anti-revoke messages</string>
+    <string name="wa_desc_anti_revoke">Prevent senders from deleting messages</string>
+    <string name="wa_title_anti_revoke_status">Anti-revoke statuses</string>
+    <string name="wa_desc_anti_revoke_status">Prevent senders from deleting statuses</string>
+    <string name="wa_title_block_ads">Block status &amp; updates ads</string>
+    <string name="wa_desc_block_ads">Hide sponsored ads in Status and Updates tab</string>
+    <string name="wa_title_delete_anytime">Delete for everyone anytime</string>
+    <string name="wa_desc_delete_anytime">Remove the time limit for deleting messages</string>
+    <string name="wa_title_show_edit_history">Edit history</string>
+    <string name="wa_desc_show_edit_history">View previous versions of edited messages</string>
+    <string name="wa_title_no_show_more">Expand long messages</string>
+    <string name="wa_desc_no_show_more">Automatically expand truncated Read more messages</string>
+    <string name="wa_title_hide_channels">Hide channels</string>
+    <string name="wa_desc_hide_channels">Hide channel recommendations and sections in Updates</string>
+    <string name="wa_title_hide_forward_tag">Hide forward tag</string>
+    <string name="wa_desc_hide_forward_tag">Hide forwarded label when forwarding messages</string>
+    <string name="wa_title_status_no_auto_skip">Keep status on screen</string>
+    <string name="wa_desc_status_no_auto_skip">Keep status on screen until you tap or swipe</string>
+    <string name="wa_title_remove_forward_limit">Remove forward limit</string>
+    <string name="wa_desc_remove_forward_limit">Forward messages to more chats at once</string>
+    <string name="wa_title_show_last_seen_online">Show last seen &amp; online</string>
+    <string name="wa_desc_show_last_seen_online">Display last seen and online status on chat list</string>
+    <string name="wa_title_spoof_play_store">Spoof Play Store installer</string>
+    <string name="wa_desc_spoof_play_store">Report Google Play Store as installer source. Use at your own risk — may lead to ban</string>
+    <string name="wa_title_translate_messages">Translate chat &amp; messages</string>
+    <string name="wa_desc_translate_messages">Translate chats and selected messages</string>
+    <string name="wa_title_unlimited_pinned_chats">Unlimited pinned chats</string>
+    <string name="wa_desc_unlimited_pinned_chats">Pin more than 3 chats in the chat list</string>
+
+    <string name="wa_title_audio_to_sticker">Add audio to sticker</string>
+    <string name="wa_desc_audio_to_sticker">Enable WhatsApp hidden audio sticker creation &amp; playback</string>
+    <string name="wa_title_download_profile">Download profile photo</string>
+    <string name="wa_desc_download_profile">Save contact and group avatars</string>
+    <string name="wa_title_download_status">Download status</string>
+    <string name="wa_desc_download_status">Save photo and video statuses</string>
+    <string name="wa_title_download_view_once">Download view once</string>
+    <string name="wa_desc_download_view_once">Save view-once photos and videos</string>
+    <string name="wa_title_hd_media_quality">HD media quality</string>
+    <string name="wa_desc_hd_media_quality">Send photos and videos in higher quality</string>
+    <string name="wa_title_media_preview">Media preview</string>
+    <string name="wa_desc_media_preview">Preview un-downloaded media beside the chat bubble</string>
+
+    <string name="wa_title_anti_disappearing">Anti-disappearing messages</string>
+    <string name="wa_desc_anti_disappearing">Prevent disappearing messages from expiring</string>
+    <string name="wa_title_block_calls">Block incoming calls</string>
+    <string name="wa_desc_block_calls">Block incoming WhatsApp voice &amp; video calls</string>
+    <string name="wa_title_blue_on_reply">Blue ticks on reply</string>
+    <string name="wa_desc_blue_on_reply">Keep read receipts hidden until you send a reply</string>
+    <string name="wa_title_disable_view_once">Disable view once</string>
+    <string name="wa_desc_disable_view_once">Open view-once media multiple times</string>
+    <string name="wa_title_dnd_mode">DND mode</string>
+    <string name="wa_desc_dnd_mode">Block background WhatsApp network sync</string>
+    <string name="wa_title_freeze_last_seen">Freeze last seen</string>
+    <string name="wa_desc_freeze_last_seen">Stops presence updates (may make chat last seen stale)</string>
+    <string name="wa_title_ghost_mode">Ghost mode</string>
+    <string name="wa_desc_ghost_mode">Hide typing, read ticks, status views &amp; delivery ticks</string>
+    <string name="wa_title_hide_delivered">Hide delivered ticks</string>
+    <string name="wa_desc_hide_delivered">Suppress outgoing delivery receipts</string>
+    <string name="wa_title_hide_played">Hide played receipts</string>
+    <string name="wa_desc_hide_played">Listen to voice notes without sending played ticks</string>
+    <string name="wa_title_hide_read">Hide read receipts</string>
+    <string name="wa_desc_hide_read">Read messages without sending blue ticks</string>
+    <string name="wa_title_hide_status_view">Hide status view</string>
+    <string name="wa_desc_hide_status_view">Watch statuses silently</string>
+    <string name="wa_title_hide_typing">Hide typing &amp; recording</string>
+    <string name="wa_desc_hide_typing">Hide composing and voice recording status</string>
+</resources>

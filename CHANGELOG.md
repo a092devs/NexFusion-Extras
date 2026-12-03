@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.05
+
+- **WhatsApp:**
+  * Added **Add audio to sticker** to enable adding sound effects, voice recordings, and audio files when creating stickers.
+  * Added a search bar at the top of **NexFusion** settings to quickly filter toggles.
+  * Fixed **Show last seen & online** so status no longer appears on group or channel rows and only shows for contacts who have made their status visible.
+
 ## 1.0.04
 
 - **App Roster:**

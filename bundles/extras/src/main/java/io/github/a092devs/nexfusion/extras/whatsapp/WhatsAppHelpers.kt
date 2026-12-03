@@ -1,6 +1,7 @@
 package io.github.a092devs.nexfusion.extras.whatsapp
 
 import io.github.a092devs.nexfusion.PatchExecutor
+import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
@@ -25,13 +26,18 @@ internal object WhatsAppProps {
                 it == Int::class.javaPrimitiveType || it == Int::class.javaObjectType
             }
             if (intIdx < 0) return
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
+            val paramTypes = method.parameterTypes
+            val targets = method.declaringClass.declaredMethods.filter { m ->
+                m.returnType == Boolean::class.javaPrimitiveType && m.parameterTypes.contentEquals(paramTypes)
+            }.ifEmpty { listOf(method) }
+            val hook = object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     val propId = param.args.getOrNull(intIdx) as? Int ?: return
                     booleanOverrides[propId]?.let { param.result = it }
                 }
-            })
-        }
+            }
+            targets.forEach { XposedBridge.hookMethod(it, hook) }
+        }.onFailure { PatcherLog.error(it) { "WhatsAppProps.ensureHooked failed" } }
     }
 
     fun ensureIntHooked(patchExecutor: PatchExecutor) {
@@ -42,13 +48,18 @@ internal object WhatsAppProps {
                 it == Int::class.javaPrimitiveType || it == Int::class.javaObjectType
             }
             if (intIdx < 0) return
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
+            val paramTypes = method.parameterTypes
+            val targets = method.declaringClass.declaredMethods.filter { m ->
+                m.returnType == Int::class.javaPrimitiveType && m.parameterTypes.contentEquals(paramTypes)
+            }.ifEmpty { listOf(method) }
+            val hook = object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     val propId = param.args.getOrNull(intIdx) as? Int ?: return
                     intOverrides[propId]?.let { param.result = it }
                 }
-            })
-        }
+            }
+            targets.forEach { XposedBridge.hookMethod(it, hook) }
+        }.onFailure { PatcherLog.error(it) { "WhatsAppProps.ensureIntHooked failed" } }
     }
 }
 

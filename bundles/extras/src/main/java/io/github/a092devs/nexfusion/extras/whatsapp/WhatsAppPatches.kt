@@ -60,6 +60,7 @@ internal object WhatsAppFeatureFlags {
     @Volatile var statusNoAutoSkip = false
     @Volatile var noShowMore = false
     @Volatile var hidePlayed = false
+    @Volatile var audioToSticker = false
 }
 
 internal object WhatsAppPrivacyState {
@@ -1079,7 +1080,7 @@ private object WhatsAppBootstrap {
     private val dndHooked = AtomicBoolean(false)
 
     fun syncAndEnsureCoreHooks(patchExecutor: PatchExecutor, classLoader: ClassLoader, appContext: Context) {
-        WhatsAppSettingsInjector.ensureHooked(classLoader)
+        WhatsAppSettingsInjector.ensureHooked(classLoader, patchExecutor.bundle.apkPath)
         WhatsAppPrivacyState.ghostMode = WhatsAppPrefs.getBool(appContext, "ghost_mode", WhatsAppPrivacyState.ghostMode)
         WhatsAppPrivacyState.freezeLastSeen = WhatsAppPrefs.getBool(appContext, "freeze_last_seen", WhatsAppPrivacyState.freezeLastSeen)
         WhatsAppPrivacyState.hideTyping = WhatsAppPrefs.getBool(appContext, "hide_typing", WhatsAppPrivacyState.hideTyping)
@@ -1112,6 +1113,9 @@ private object WhatsAppBootstrap {
         WhatsAppFeatureFlags.statusNoAutoSkip = WhatsAppPrefs.getBool(appContext, "status_no_auto_skip", WhatsAppFeatureFlags.statusNoAutoSkip)
         WhatsAppFeatureFlags.noShowMore = WhatsAppPrefs.getBool(appContext, "no_show_more", WhatsAppFeatureFlags.noShowMore)
         WhatsAppFeatureFlags.hidePlayed = WhatsAppPrefs.getBool(appContext, "hide_played", WhatsAppFeatureFlags.hidePlayed)
+        WhatsAppFeatureFlags.audioToSticker = WhatsAppPrefs.getBool(appContext, "audio_to_sticker", WhatsAppFeatureFlags.audioToSticker)
+
+        syncAudioToStickerProps(patchExecutor)
 
         WhatsAppPrivacyState.ensureFreezeHooked(patchExecutor)
         WhatsAppPrivacyState.ensureTypingHooked(patchExecutor)
@@ -1588,14 +1592,26 @@ private object WhatsAppBootstrap {
                     runCatching {
                         val holder = vhField.get(param.thisObject) ?: return
                         val rowView = viewField.get(holder) as? View ?: return
-                        val waContact = param.args.firstOrNull() ?: return
-                        val jidObj = WhatsAppNodeHelper.extractJid(waContact, classLoader) ?: return
-                        val rawJid = WhatsAppNodeHelper.jidRawString(jidObj) ?: return
-                        if (WhatsAppNodeHelper.isGroupJid(rawJid) || WhatsAppNodeHelper.isStatusJid(rawJid)) return
+                        val tv = rowView.findViewById<TextView>(idLastSeenText)
+                        val waContact = param.args.firstOrNull()
+                        val jidObj = waContact?.let { WhatsAppNodeHelper.extractJid(it, classLoader) }
+                        val rawJid = WhatsAppNodeHelper.jidRawString(jidObj)
+                        val isUserChat = rawJid != null &&
+                            (rawJid.endsWith("@s.whatsapp.net") || rawJid.endsWith("@lid")) &&
+                            !rawJid.startsWith("0@") &&
+                            !WhatsAppNodeHelper.isGroupJid(rawJid) &&
+                            !WhatsAppNodeHelper.isNewsletterJid(rawJid) &&
+                            !WhatsAppNodeHelper.isStatusJid(rawJid)
+                        if (!isUserChat || waContact == null) {
+                            rowView.setTag(idJidTag, null)
+                            tv?.text = ""
+                            tv?.visibility = View.GONE
+                            return
+                        }
 
                         rowView.setTag(idJidTag, rawJid)
-                        val tv = rowView.findViewById<TextView>(idLastSeenText)
                         tv?.text = ""
+                        tv?.visibility = View.GONE
 
                         val now = SystemClock.uptimeMillis()
                         val cached = statusCache.get(rawJid)
@@ -1888,10 +1904,12 @@ private object WhatsAppBootstrap {
         if (tv == null) return
         val isOnline = !TextUtils.isEmpty(status) && status!!.trim().equals(onlineLabel, ignoreCase = true)
         if (!TextUtils.isEmpty(status)) {
+            tv.visibility = View.VISIBLE
             tv.text = status
             tv.setTextColor(if (isOnline) Color.parseColor("#25D366") else 0xFFCAC100.toInt())
         } else {
             tv.text = ""
+            tv.visibility = View.GONE
         }
     }
 }
@@ -2307,6 +2325,27 @@ val WaBlueOnReply = patch(
     WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
 }
 
+private val AUDIO_STICKER_PROP_IDS = intArrayOf(36628, 36629, 40190, 44446, 43169, 39082)
+
+internal fun syncAudioToStickerProps(patchExecutor: PatchExecutor?) {
+    if (WhatsAppFeatureFlags.audioToSticker) {
+        patchExecutor?.let { WhatsAppProps.ensureHooked(it) }
+        AUDIO_STICKER_PROP_IDS.forEach { WhatsAppProps.booleanOverrides[it] = true }
+    } else {
+        AUDIO_STICKER_PROP_IDS.forEach { WhatsAppProps.booleanOverrides.remove(it) }
+    }
+}
+
+val WaAudioToSticker = patch(
+    name = "Add audio to sticker",
+    description = "Enables WhatsApp's hidden feature to add audio and sound to stickers.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, "audio_to_sticker")
+    WhatsAppFeatureFlags.audioToSticker = WhatsAppPrefs.getBool(appContext, "audio_to_sticker", true)
+    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
+}
+
 val WhatsAppPatches = arrayOf(
     WaNexFusionSettings,
     WaAntiBanSpoofer,
@@ -2317,6 +2356,7 @@ val WhatsAppPatches = arrayOf(
     WaNoShowMore,
     WaHidePlayedReceipts,
     WaBlueOnReply,
+    WaAudioToSticker,
     WaGhostMode,
     WaFreezeLastSeen,
     WaHideTypingAndRecording,
