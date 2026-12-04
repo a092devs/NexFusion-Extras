@@ -4,6 +4,14 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.06
+
+- **Telegram:**
+  * Updated **Allow content saving** for newer Telegram versions (`13.4+`).
+  * Added **Enable news feed**.
+- **Instagram & WhatsApp:**
+  * Updated NexFusion settings and helper dialogs to size dynamically based on each device's usable screen dimensions and orientation instead of fixed sizes.
+
 ## 1.0.05
 
 - **WhatsApp:**

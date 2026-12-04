@@ -141,6 +141,12 @@ val TelegramAllowContentSavingPatch = patch(
 ) {
     runCatching {
         hookAllSafe("org.telegram.messenger.MessagesController", "isChatNoForwards", XC_MethodReplacement.returnConstant(false))
+        runCatching {
+            hookAllSafe("org.telegram.messenger.MessagesController", "isChatNoForwardsWithOverride", XC_MethodReplacement.returnConstant(false))
+        }
+        runCatching {
+            hookAllSafe("org.telegram.messenger.MessagesController", "isUserNoForwards", XC_MethodReplacement.returnConstant(false))
+        }
         hookAllSafe("org.telegram.ui.ChatActivity", "hasSelectedNoforwardsMessage", XC_MethodReplacement.returnConstant(false))
         hookAllSafe("org.telegram.messenger.MessageObject", "canForwardMessage", XC_MethodReplacement.returnConstant(true))
         PatcherLog.info { "Telegram: Allow content saving hooks registered" }
@@ -353,11 +359,30 @@ val TelegramHideUpdatePromptsPatch = patch(
     }
 }
 
+val TelegramEnableNewsFeedPatch = patch(
+    name = "Enable news feed",
+    description = "Enables the News Feed tab on Telegram 13.4 and newer.",
+    use = false,
+) {
+    runCatching {
+        runCatching {
+            hookAllSafe("org.telegram.messenger.MessagesController", "isNewsFeedAvailable", XC_MethodReplacement.returnConstant(true))
+        }
+        runCatching {
+            hookAllSafe("org.telegram.messenger.MessagesController", "isNewsFeedEnabled", XC_MethodReplacement.returnConstant(true))
+        }
+        PatcherLog.info { "Telegram: Enable news feed hooks registered" }
+    }.onFailure {
+        PatcherLog.error(it) { "Telegram: Enable news feed hook failed" }
+    }
+}
+
 val TelegramPatches = arrayOf(
     TelegramLocalPremiumPatch,
     TelegramDisableSponsoredMessagesPatch,
     TelegramAllowContentSavingPatch,
     TelegramEnableSavingStoriesPatch,
+    TelegramEnableNewsFeedPatch,
     TelegramHideSeenPatch,
     TelegramHideTypingPatch,
     TelegramHideStoryViewsPatch,

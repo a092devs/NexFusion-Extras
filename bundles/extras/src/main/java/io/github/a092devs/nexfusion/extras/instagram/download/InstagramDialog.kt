@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import io.github.a092devs.nexfusion.extras.common.DialogLayoutHelper
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
@@ -116,13 +117,13 @@ internal class InstagramDialog(
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(true)
 
-        val root = LinearLayout(activity).apply {
+        val root = DialogLayoutHelper.createMaxHeightLinearLayout(activity, 0.80f).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 setColor(surfaceBg)
                 cornerRadius = dp(20).toFloat()
             }
-            setPadding(dp(18), dp(18), dp(18), dp(14))
+            setPadding(dp(20), dp(20), dp(20), dp(16))
         }
 
         // Header
@@ -261,7 +262,7 @@ internal class InstagramDialog(
             scroll,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 1f,
             ),
         )
@@ -297,8 +298,7 @@ internal class InstagramDialog(
         dialog.setContentView(root)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            val width = (activity.resources.displayMetrics.widthPixels * 0.90f).toInt()
-            setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            DialogLayoutHelper.applyResponsiveWindowWidth(this, activity)
         }
         if (onDismiss != null) {
             dialog.setOnDismissListener { onDismiss() }
@@ -332,7 +332,7 @@ internal class InstagramDialog(
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
 
-        val root = LinearLayout(activity).apply {
+        val root = DialogLayoutHelper.createMaxHeightLinearLayout(activity, 0.80f).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(18))
             background = GradientDrawable().apply {

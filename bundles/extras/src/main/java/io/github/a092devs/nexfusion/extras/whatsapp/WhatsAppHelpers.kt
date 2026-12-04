@@ -819,8 +819,10 @@ internal object WhatsAppMediaHelper {
                 fullBtn.setImageDrawable(createFullscreenIconDrawable(context, true))
             } else {
                 (root.background as? android.graphics.drawable.GradientDrawable)?.cornerRadius = dp(20f).toFloat()
-                val dm = context.resources.displayMetrics
-                win.setLayout((dm.widthPixels * 0.92f).toInt(), (dm.heightPixels * 0.72f).toInt())
+                win.setLayout(
+                    io.github.a092devs.nexfusion.extras.common.DialogLayoutHelper.responsiveDialogWidth(context),
+                    io.github.a092devs.nexfusion.extras.common.DialogLayoutHelper.responsiveDialogMaxHeight(context, 0.75f),
+                )
                 fullBtn.setImageDrawable(createFullscreenIconDrawable(context, false))
             }
         }
@@ -1232,8 +1234,7 @@ internal class WhatsAppEditHistoryStore(context: android.content.Context) :
             dialog.setContentView(root)
             dialog.window?.apply {
                 setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-                val dm = context.resources.displayMetrics
-                setLayout((dm.widthPixels * 0.90f).toInt(), android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+                io.github.a092devs.nexfusion.extras.common.DialogLayoutHelper.applyResponsiveWindowWidth(this, context)
             }
             dialog.show()
         }

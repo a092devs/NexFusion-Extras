@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import io.github.a092devs.nexfusion.extras.common.DialogLayoutHelper
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -110,7 +111,7 @@ internal object WhatsAppSettingsInjector {
         val accent = if (isDark) 0xFF25D366.toInt() else 0xFF008069.toInt()
         val dividerColor = if (isDark) 0xFF2A3942.toInt() else 0xFFE0E4E7.toInt()
 
-        val root = LinearLayout(ctx).apply {
+        val root = DialogLayoutHelper.createMaxHeightLinearLayout(ctx, 0.80f).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 setColor(bgColor)
@@ -164,7 +165,7 @@ internal object WhatsAppSettingsInjector {
             setPadding(dp(ctx, 16f), dp(ctx, 6f), dp(ctx, 16f), dp(ctx, 16f))
         }
         scroll.addView(list)
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         data class SectionEntry(val headerView: TextView, val card: LinearLayout, val rows: MutableList<Triple<View, View?, String>> = mutableListOf())
         val sections = mutableListOf<SectionEntry>()
@@ -427,9 +428,6 @@ internal object WhatsAppSettingsInjector {
         dialog = AlertDialog.Builder(ctx).setView(root).create()
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.show()
-        val dm = ctx.resources.displayMetrics
-        val dialogW = minOf(dm.widthPixels - dp(ctx, 32f), dp(ctx, 480f))
-        val dialogH = (dm.heightPixels * 0.80f).toInt()
-        dialog.window?.setLayout(dialogW, dialogH)
+        DialogLayoutHelper.applyResponsiveWindowWidth(dialog.window, ctx)
     }
 }
