@@ -65,6 +65,7 @@ jobs:
                   notes = re.sub(r"<!--.*?-->", "", notes, flags=re.S).strip()
                   # Drop auto-generated Compatibility section so the changelog fits cleanly in one caption
                   notes = re.split(r"(?m)^#{1,6}\s+Compatibility\b", notes, maxsplit=1)[0].strip()
+                  notes = re.sub(r"(?ms)\n*---\n*📢\s*Telegram Channel:.*$", "", notes).strip()
 
                   def format_line(raw_line: str) -> str:
                       m_hdr = re.match(r"^#{1,6}\s+(.+)$", raw_line)

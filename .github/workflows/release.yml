@@ -29,6 +29,7 @@ jobs:
         runs-on: ubuntu-latest
         outputs:
             tag: ${{ steps.release.outputs.tag }}
+            notify_telegram: ${{ steps.publish_release.outputs.notify_telegram }}
 
         steps:
             - name: Checkout repository
@@ -187,7 +188,14 @@ jobs:
                     } >> release-notes.md
                   fi
 
+                  {
+                    echo ""
+                    echo "---"
+                    echo "📢 Telegram Channel: [@nexfusion](https://t.me/nexfusion)"
+                  } >> release-notes.md
+
             - name: Publish GitHub Release
+              id: publish_release
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   TAG: ${{ steps.release.outputs.tag }}
@@ -212,6 +220,7 @@ jobs:
                       --title "$TAG" \
                       --notes-file release-notes.md \
                       "${flags[@]}"
+                    echo "notify_telegram=false" >> "$GITHUB_OUTPUT"
                   else
                     if ! gh release create "$TAG" \
                       "${assets[@]}" \
@@ -225,14 +234,18 @@ jobs:
                           --title "$TAG" \
                           --notes-file release-notes.md \
                           "${flags[@]}"
+                        echo "notify_telegram=false" >> "$GITHUB_OUTPUT"
                       else
                         exit 1
                       fi
+                    else
+                      echo "notify_telegram=true" >> "$GITHUB_OUTPUT"
                     fi
                   fi
 
     telegram:
         needs: build-and-release
+        if: needs.build-and-release.outputs.notify_telegram == 'true'
         uses: ./.github/workflows/telegram-publish.yml
         with:
             tag: ${{ needs.build-and-release.outputs.tag }}
