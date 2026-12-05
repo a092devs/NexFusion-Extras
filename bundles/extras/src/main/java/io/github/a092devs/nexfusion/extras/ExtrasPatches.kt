@@ -75,6 +75,116 @@ class ExtrasPatches : PatchBundle {
                 patches = TelegramPatches,
             ),
             AppPatchInfo(
+                appName = "Telegram Web",
+                packageName = "org.telegram.messenger.web",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Telegram Beta",
+                packageName = "org.telegram.messenger.beta",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Plus Messenger",
+                packageName = "org.telegram.plus",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Cherrygram",
+                packageName = "uz.unnarsx.cherrygram",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "exteraGram",
+                packageName = "com.exteragram.messenger",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "exteraGram Beta",
+                packageName = "com.exteragram.messenger.beta",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "AyuGram",
+                packageName = "com.radolyn.ayugram",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Forkgram",
+                packageName = "org.forkgram.messenger",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "ForkClient",
+                packageName = "org.forkclient.messenger",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Nekogram",
+                packageName = "tw.nekomimi.nekogram",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "NekoX",
+                packageName = "nekox.messenger",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Nagram",
+                packageName = "xyz.nextalone.nagram",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Nagram X Fork",
+                packageName = "fork.risin42.nagramx",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Momogram",
+                packageName = "nekox.messenger.broken",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "iMe",
+                packageName = "com.iMe.android",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Nicegram",
+                packageName = "app.nicegram",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Telegraph",
+                packageName = "ir.ilmili.telegraph",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Turrit",
+                packageName = "org.telegram.group",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "OctoGram",
+                packageName = "it.octogram.android",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "OwlGram",
+                packageName = "it.owlgram.android",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "Telega",
+                packageName = "ru.dahl.messenger",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
+                appName = "X Plus",
+                packageName = "com.xplus.messenger",
+                patches = TelegramPatches,
+            ),
+            AppPatchInfo(
                 appName = "WhatsApp",
                 packageName = "com.whatsapp",
                 patches = WhatsAppPatches,

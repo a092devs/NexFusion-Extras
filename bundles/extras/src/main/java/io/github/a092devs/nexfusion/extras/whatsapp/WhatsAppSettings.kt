@@ -269,6 +269,63 @@ internal object WhatsAppSettingsInjector {
             }
         })
 
+        val themeLauncherCard = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dp(ctx, 14f).toFloat()
+            }
+            setPadding(dp(ctx, 16f), dp(ctx, 14f), dp(ctx, 16f), dp(ctx, 14f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(ctx, 8f)
+                bottomMargin = dp(ctx, 4f)
+            }
+        }
+        val themeTextCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        themeTextCol.addView(TextView(ctx).apply {
+            text = "Theme"
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(textPrimary)
+        })
+        val themeStatusText = TextView(ctx).apply {
+            WhatsAppThemeState.syncFromPrefs(ctx)
+            text = if (WhatsAppThemeState.enabled) {
+                "On · Colors, chat screen, and navigation bar"
+            } else {
+                "Off · Tap to customize colors and navigation bar"
+            }
+            textSize = 12f
+            setTextColor(textSecondary)
+        }
+        themeTextCol.addView(themeStatusText)
+        themeLauncherCard.addView(themeTextCol)
+        themeLauncherCard.addView(TextView(ctx).apply {
+            text = "›"
+            textSize = 20f
+            setTextColor(accent)
+            setPadding(dp(ctx, 8f), 0, 0, 0)
+        })
+        themeLauncherCard.setOnClickListener {
+            WhatsAppThemePicker.showThemeSettingsDialog(activity, isDark, accent) {
+                val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    ctx.startActivity(launch)
+                }
+                android.os.Process.killProcess(android.os.Process.myPid())
+                exitProcess(0)
+            }
+        }
+        list.addView(themeLauncherCard)
+
         val generalCard = addSection(str(R.string.wa_section_general, "Chats & General"))
         addRow(generalCard, "anti_ban_spoofer", str(R.string.wa_title_anti_ban_spoofer, "Anti-ban & bootloader spoofer"), str(R.string.wa_desc_anti_ban_spoofer, "Hide root, ADB, emulator & unlocked bootloader"), WhatsAppFeatureFlags.antiBanSpoofer, isFirst = true) {
             WhatsAppFeatureFlags.antiBanSpoofer = it

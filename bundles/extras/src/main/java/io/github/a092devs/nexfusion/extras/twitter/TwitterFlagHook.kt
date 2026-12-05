@@ -14,6 +14,8 @@ import io.github.a092devs.nexfusion.hookMethod
 private val FLAG_REPOSITORY_CLASSES = listOf(
     "com.x.featureswitches.FeatureSwitchesRepositoryImpl",
     "com.x.featureswitches.FakeFeatureSwitchesRepository",
+    "com.twitter.util.config.UserPreferences",
+    "com.twitter.util.config.FeatureSwitches",
 )
 
 private val neutralizedFlags = LinkedHashSet<String>()

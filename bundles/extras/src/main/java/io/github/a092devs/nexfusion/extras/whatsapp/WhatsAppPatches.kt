@@ -1223,6 +1223,7 @@ private object WhatsAppBootstrap {
         WhatsAppFeatureFlags.audioToSticker = WhatsAppPrefs.getBool(appContext, "audio_to_sticker", WhatsAppFeatureFlags.audioToSticker)
 
         syncAudioToStickerProps(patchExecutor)
+        WhatsAppThemeHooks.ensureHooked(patchExecutor, appContext)
 
         WhatsAppPrivacyState.ensureFreezeHooked(patchExecutor)
         WhatsAppPrivacyState.ensureTypingHooked(patchExecutor)
@@ -2513,6 +2514,16 @@ val WaAudioToSticker = patch(
     WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
 }
 
+val WaThemeCustomization = patch(
+    name = "Theme customization",
+    description = "Customize WhatsApp accent colors and incoming/outgoing chat bubble colors via NexFusion settings.",
+    use = false,
+) {
+    WhatsAppPrefs.markPatchEnabled(appContext, WhatsAppThemeState.KEY_ENABLED)
+    WhatsAppSettingsInjector.ensureHooked(classLoader)
+    WhatsAppThemeHooks.ensureHooked(this, appContext)
+}
+
 val WhatsAppPatches = arrayOf(
     WaNexFusionSettings,
     WaAntiBanSpoofer,
@@ -2548,4 +2559,5 @@ val WhatsAppPatches = arrayOf(
     WaBlockCalls,
     WaDndMode,
     WaShowLastSeenOnline,
+    WaThemeCustomization,
 )

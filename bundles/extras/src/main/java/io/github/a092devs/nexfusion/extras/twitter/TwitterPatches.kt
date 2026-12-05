@@ -8,7 +8,10 @@ import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.HookDsl
 import io.github.a092devs.nexfusion.IHook
 import io.github.a092devs.nexfusion.IHookCallback
+import io.github.a092devs.nexfusion.PatchExecutor
 import io.github.a092devs.nexfusion.PatcherLog
+import io.github.a092devs.nexfusion.hookMethod
+import io.github.a092devs.nexfusion.morphe.findMethodListDirect
 import io.github.a092devs.nexfusion.patch
 import java.lang.reflect.Method
 
@@ -123,11 +126,7 @@ val TwitterDisableImmersivePlayer = patch(
     neutralizeTwitterFlags("explore_relaunch_enable_immersive_player_across_twitter")
 }
 
-val TwitterSanitizeShareLinks = patch(
-    name = "Sanitize share links",
-    description = "Removes tracking query parameters (such as ?s=... and &t=...) when sharing tweets or copying links.",
-    use = false,
-) {
+private fun IHook.hookTwitterShareLinks(transform: (String) -> String) {
     runCatching {
         val clipboardManagerCls = classLoader.loadClass("android.content.ClipboardManager")
         for (m in clipboardManagerCls.declaredMethods) {
@@ -138,11 +137,12 @@ val TwitterSanitizeShareLinks = patch(
                         if (clip.itemCount > 0) {
                             val text = clip.getItemAt(0)?.text?.toString() ?: return
                             if (text.contains("twitter.com") || text.contains("x.com")) {
-                                val clean = text.replace(Regex("[?&](s|t|ref_src|ref_url|mx)=[a-zA-Z0-9_-]+"), "")
-                                    .replace("?&", "?")
-                                    .trimEnd('?', '&')
-                                if (clean != text) {
-                                    param.args[0] = android.content.ClipData.newPlainText(clip.description.label, clean)
+                                val updated = transform(text)
+                                if (updated != text) {
+                                    param.args[0] = android.content.ClipData.newPlainText(
+                                        clip.description?.label,
+                                        updated,
+                                    )
                                 }
                             }
                         }
@@ -154,23 +154,39 @@ val TwitterSanitizeShareLinks = patch(
     runCatching {
         val intentCls = android.content.Intent::class.java
         for (m in intentCls.declaredMethods) {
-            if (m.name == "putExtra" && m.parameterTypes.getOrNull(0) == String::class.java && m.parameterTypes.getOrNull(1) == String::class.java) {
+            if (m.name == "putExtra" &&
+                m.parameterTypes.getOrNull(0) == String::class.java &&
+                (m.parameterTypes.getOrNull(1) == String::class.java ||
+                    m.parameterTypes.getOrNull(1) == CharSequence::class.java)
+            ) {
                 XposedBridge.hookMethod(m, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val key = param.args[0] as? String ?: return
                         if (key == android.content.Intent.EXTRA_TEXT) {
-                            val text = param.args[1] as? String ?: return
+                            val text = param.args[1]?.toString() ?: return
                             if (text.contains("twitter.com") || text.contains("x.com")) {
-                                val clean = text.replace(Regex("[?&](s|t|ref_src|ref_url|mx)=[a-zA-Z0-9_-]+"), "")
-                                    .replace("?&", "?")
-                                    .trimEnd('?', '&')
-                                param.args[1] = clean
+                                val updated = transform(text)
+                                if (updated != text) {
+                                    param.args[1] = updated
+                                }
                             }
                         }
                     }
                 })
             }
         }
+    }
+}
+
+val TwitterSanitizeShareLinks = patch(
+    name = "Sanitize share links",
+    description = "Removes tracking query parameters (such as ?s=... and &t=...) when sharing tweets or copying links.",
+    use = false,
+) {
+    hookTwitterShareLinks { text ->
+        text.replace(Regex("[?&](s|t|ref_src|ref_url|mx)=[a-zA-Z0-9_-]+"), "")
+            .replace("?&", "?")
+            .trimEnd('?', '&')
     }
 }
 
@@ -211,53 +227,11 @@ val TwitterCustomSharingDomain = patch(
     description = "Rewrites shared x.com and twitter.com links to fxtwitter.com for rich video and photo embeds in Discord and Telegram.",
     use = false,
 ) {
-    runCatching {
-        val clipboardManagerCls = classLoader.loadClass("android.content.ClipboardManager")
-        for (m in clipboardManagerCls.declaredMethods) {
-            if (m.name == "setPrimaryClip") {
-                XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val clip = param.args.firstOrNull() as? android.content.ClipData ?: return
-                        if (clip.itemCount > 0) {
-                            val text = clip.getItemAt(0)?.text?.toString() ?: return
-                            if (text.contains("twitter.com") || text.contains("x.com")) {
-                                val rewritten = text
-                                    .replace("https://twitter.com", "https://fxtwitter.com")
-                                    .replace("https://www.twitter.com", "https://fxtwitter.com")
-                                    .replace("https://x.com", "https://fxtwitter.com")
-                                    .replace("https://www.x.com", "https://fxtwitter.com")
-                                if (rewritten != text) {
-                                    param.args[0] = android.content.ClipData.newPlainText(clip.description.label, rewritten)
-                                }
-                            }
-                        }
-                    }
-                })
-            }
-        }
-    }
-    runCatching {
-        val intentCls = android.content.Intent::class.java
-        for (m in intentCls.declaredMethods) {
-            if (m.name == "putExtra" && m.parameterTypes.getOrNull(0) == String::class.java && m.parameterTypes.getOrNull(1) == String::class.java) {
-                XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val key = param.args[0] as? String ?: return
-                        if (key == android.content.Intent.EXTRA_TEXT) {
-                            val text = param.args[1] as? String ?: return
-                            if (text.contains("twitter.com") || text.contains("x.com")) {
-                                val rewritten = text
-                                    .replace("https://twitter.com", "https://fxtwitter.com")
-                                    .replace("https://www.twitter.com", "https://fxtwitter.com")
-                                    .replace("https://x.com", "https://fxtwitter.com")
-                                    .replace("https://www.x.com", "https://fxtwitter.com")
-                                param.args[1] = rewritten
-                            }
-                        }
-                    }
-                })
-            }
-        }
+    hookTwitterShareLinks { text ->
+        text.replace("https://twitter.com", "https://fxtwitter.com")
+            .replace("https://www.twitter.com", "https://fxtwitter.com")
+            .replace("https://x.com", "https://fxtwitter.com")
+            .replace("https://www.x.com", "https://fxtwitter.com")
     }
 }
 
@@ -452,15 +426,27 @@ private fun IHook.installVideoDownloadUnlock() {
         }
     }
     // X 12.37+ subscription check (overriding boolean accessors while inside download flow)
-    for (methodName in listOf("c", "f", "h", "i", "l", "m", "n", "o", "p")) {
-        hookMethodsIfExists(
-            "com.x.subscriptions.r",
-            methodName,
-            "subscriptions 12.37+ premium check ($methodName)",
-            shape = { it.isEmpty() },
-        ) {
-            after = { param ->
-                if (param.result == false && TwitterDownloadGate.isInsideSite()) param.result = true
+    for (subClass in listOf("com.x.subscriptions.p", "com.x.subscriptions.r", "com.x.subscriptions.s", "com.x.subscriptions.t")) {
+        for (methodName in listOf("c", "f", "g", "h", "i", "l", "m", "n", "o", "p")) {
+            hookMethodsIfExists(
+                subClass,
+                methodName,
+                "subscriptions premium check ($subClass.$methodName)",
+                shape = { it.isEmpty() },
+            ) {
+                after = { param ->
+                    if (param.result == false && TwitterDownloadGate.isInsideSite()) param.result = true
+                }
+            }
+        }
+    }
+
+    // Legacy / shared MediaEntity downloadability flag
+    hookAllConstructorsIfExists("com.twitter.model.core.entity.MediaEntity", "MediaEntity isDownloadable") {
+        after = { param ->
+            val media = param.thisObject
+            if (media != null) {
+                runCatching { XposedHelpers.setBooleanField(media, "allowDownloadStatus", true) }
             }
         }
     }
@@ -576,13 +562,36 @@ private const val SEARCH_PERSIST_DESCRIPTOR =
     "Lcom/x/repositories/search/p;->c:(Lcom/x/models/search/r;" +
         "Lkotlin/coroutines/jvm/internal/SuspendLambda;)Ljava/lang/Object;"
 
-private fun IHook.installSearchSuggestionsPauser() {
+private val searchPersistMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            usingStrings("search_recent_v3")
+            returnType = "java.lang.Object"
+        }
+    }
+}
+
+private fun PatchExecutor.installSearchSuggestionsPauser() {
     // Upstream returns kotlin.Unit at method entry of the persist call, so search still completes
     // without writing the suggestion store.
     val unit = appUnit()
     if (unit == null) {
         PatcherLog.info { "NexFusion: kotlin.Unit unavailable; search suggestions cannot be paused" }
-    } else {
+        return
+    }
+    val hookedDynamic = runCatching {
+        val methods = ::searchPersistMethods.dexMethodList
+        if (methods.isEmpty()) return@runCatching false
+        methods.forEach { dm ->
+            dm.hookMethod(object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    param.result = unit
+                }
+            })
+        }
+        true
+    }.getOrDefault(false)
+    if (!hookedDynamic) {
         hookCatching(SEARCH_PERSIST_DESCRIPTOR) {
             before = { param -> param.result = unit }
         }

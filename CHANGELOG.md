@@ -4,6 +4,15 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.08
+
+- **WhatsApp**
+  * Added custom theming inside NexFusion settings (colors, chat screen, AMOLED black, customizable floating glass nav bar, and theme import/export).
+- **Telegram**
+  * Added support for 22 more Telegram clients, an in-app NexFusion settings menu, better Local Premium support, anti-disappearing messages/media, screenshot notification blocking, and faded display for deleted messages.
+- **X (Twitter)**
+  * Improved share-link cleaning/rewriting, search suggestion pausing, and video download compatibility.
+
 ## 1.0.07
 
 - **WhatsApp**
