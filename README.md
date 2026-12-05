@@ -11,6 +11,7 @@
     <a href="https://t.me/NexFusion"><img src="https://img.shields.io/badge/Telegram%20Channel-@NexFusion-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
     <a href="https://t.me/a092devs"><img src="https://img.shields.io/badge/Telegram-@a092devs-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Support" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-d29922?style=flat&labelColor=21262d" alt="GPL-3.0" /></a>
+    <a href="https://scorecard.dev/viewer/?uri=github.com/a092devs/NexFusion-Extras"><img src="https://api.scorecard.dev/projects/github.com/a092devs/NexFusion-Extras/badge" alt="OpenSSF Scorecard" /></a>
   </p>
   <p>
     <a href="#-getting-started">🚀 Getting Started</a> •
