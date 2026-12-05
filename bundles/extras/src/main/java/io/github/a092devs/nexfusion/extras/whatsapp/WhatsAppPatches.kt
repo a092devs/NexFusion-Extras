@@ -56,7 +56,6 @@ internal object WhatsAppFeatureFlags {
     @Volatile var blockCalls = false
     @Volatile var spoofPlayStore = false
     @Volatile var hideChannels = false
-    @Volatile var blockAds = false
     @Volatile var statusNoAutoSkip = false
     @Volatile var noShowMore = false
     @Volatile var hidePlayed = false
@@ -78,9 +77,21 @@ internal object WhatsAppPrivacyState {
     private val receiptHooked = AtomicBoolean(false)
     private val stanzaHooked = AtomicBoolean(false)
     private val blueOnReplyHooked = AtomicBoolean(false)
-    private val bypassBlueOnReply = ThreadLocal.withInitial { false }
+    private val allowReadForJidUntilMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val pendingReadJobs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<Pair<Any, java.lang.reflect.Method>>>()
     private val replyFlushExecutor = Executors.newSingleThreadExecutor()
+
+    private fun isReadAllowedForJid(rawJid: String?): Boolean {
+        if (rawJid.isNullOrBlank()) return false
+        val now = System.currentTimeMillis()
+        val bare = rawJid.substringBefore('/')
+        val user = bare.substringBefore('@')
+        val until = allowReadForJidUntilMs[bare] ?: allowReadForJidUntilMs[user] ?: return false
+        if (until > now) return true
+        allowReadForJidUntilMs.remove(bare)
+        allowReadForJidUntilMs.remove(user)
+        return false
+    }
 
     fun ensureFreezeHooked(patchExecutor: PatchExecutor) {
         if (!freezeHooked.compareAndSet(false, true)) return
@@ -115,18 +126,19 @@ internal object WhatsAppPrivacyState {
                 val jobMethod = with(patchExecutor) { ::wa_sendReadReceiptJobMethod.method }.apply { isAccessible = true }
                 XposedBridge.hookMethod(jobMethod, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (bypassBlueOnReply.get() == true) return
                         val job = param.thisObject ?: return
                         if (!jobClass.isInstance(job)) return
                         val lid = runCatching { XposedHelpers.getObjectField(job, "jid") as? String }.getOrNull() ?: return
                         if (lid.isEmpty() || lid.contains("lid_me") || lid.contains("status_me")) return
+                        if (isReadAllowedForJid(lid)) return
                         val isStatus = WhatsAppNodeHelper.isStatusJid(lid)
                         if (isStatus && (ghostMode || hideStatusView)) {
                             param.result = null
                         } else if (!isStatus && (ghostMode || hideRead || blueOnReply)) {
-                            if (blueOnReply) {
+                            if (blueOnReply && !ghostMode && !hideRead) {
                                 if (pendingReadJobs.size > 64) pendingReadJobs.clear()
-                                val list = pendingReadJobs.getOrPut(lid) { java.util.concurrent.CopyOnWriteArrayList() }
+                                val key = lid.substringBefore('/')
+                                val list = pendingReadJobs.getOrPut(key) { java.util.concurrent.CopyOnWriteArrayList() }
                                 if (list.size < 20) list.add(job to jobMethod)
                             }
                             param.result = null
@@ -142,31 +154,48 @@ internal object WhatsAppPrivacyState {
                     "insertWithOnConflict",
                     object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
-                            if (!blueOnReply || pendingReadJobs.isEmpty()) return
+                            if (!blueOnReply || ghostMode || hideRead || pendingReadJobs.isEmpty()) return
                             val table = param.args.getOrNull(0) as? String ?: return
                             if (table != "message") return
                             val cv = param.args.getOrNull(2) as? android.content.ContentValues ?: return
                             if (cv.getAsInteger("from_me") != 1) return
-                            val jid = cv.getAsString("key_remote_jid")
-                            val jobs = if (!jid.isNullOrBlank()) {
-                                pendingReadJobs.remove(jid)
-                            } else null
-                            val toFlush = if (jobs != null && jobs.isNotEmpty()) {
-                                jobs.toList()
-                            } else {
-                                // Fallback: flush the most recent pending chat's queued jobs when replying
-                                val firstKey = pendingReadJobs.keys.firstOrNull() ?: return
-                                pendingReadJobs.remove(firstKey)?.toList().orEmpty()
+
+                            var jid = cv.getAsString("key_remote_jid")
+                            if (jid.isNullOrBlank()) {
+                                val db = param.thisObject as? android.database.sqlite.SQLiteDatabase
+                                val chatRowId = cv.getAsLong("chat_row_id")
+                                if (db != null && chatRowId != null && chatRowId > 0L) {
+                                    jid = runCatching {
+                                        db.rawQuery(
+                                            "SELECT j.raw_string FROM chat c JOIN jid j ON c.jid_row_id = j._id WHERE c._id = ? LIMIT 1",
+                                            arrayOf(chatRowId.toString()),
+                                        ).use { cursor ->
+                                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                                        }
+                                    }.getOrNull()
+                                }
                             }
+
+                            val bare = jid?.substringBefore('/')?.takeIf { it.isNotBlank() }
+                            val user = bare?.substringBefore('@')
+                            val matchedKey = when {
+                                bare != null && pendingReadJobs.containsKey(bare) -> bare
+                                user != null -> pendingReadJobs.keys.firstOrNull { it.substringBefore('@') == user }
+                                else -> pendingReadJobs.keys.firstOrNull()
+                            } ?: return
+
+                            val toFlush = pendingReadJobs.remove(matchedKey)?.toList().orEmpty()
                             if (toFlush.isEmpty()) return
+
+                            val until = System.currentTimeMillis() + 6000L
+                            allowReadForJidUntilMs[matchedKey] = until
+                            allowReadForJidUntilMs[matchedKey.substringBefore('@')] = until
+                            if (bare != null) allowReadForJidUntilMs[bare] = until
+                            if (user != null) allowReadForJidUntilMs[user] = until
+
                             replyFlushExecutor.execute {
-                                bypassBlueOnReply.set(true)
-                                try {
-                                    for ((job, method) in toFlush) {
-                                        runCatching { method.invoke(job) }
-                                    }
-                                } finally {
-                                    bypassBlueOnReply.set(false)
+                                for ((job, method) in toFlush) {
+                                    runCatching { method.invoke(job) }
                                 }
                             }
                         }
@@ -178,11 +207,11 @@ internal object WhatsAppPrivacyState {
             runCatching {
                 XposedBridge.hookMethod(with(patchExecutor) { ::wa_receiptMethod.method }, object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
-                        if (bypassBlueOnReply.get() == true) return
                         val node = param.result ?: return
                         val type = WhatsAppNodeHelper.getAttributeValue(node, "type")
                         val toRaw = WhatsAppNodeHelper.getAttributeValue(node, "to")
                         if (WhatsAppNodeHelper.isStatusJid(toRaw)) return
+                        if (isReadAllowedForJid(toRaw)) return
                         if (type == "read" && (ghostMode || hideRead || blueOnReply)) {
                             WhatsAppNodeHelper.setAttributeValue(node, "type", "inactive")
                         }
@@ -1216,7 +1245,6 @@ private object WhatsAppBootstrap {
         WhatsAppFeatureFlags.blockCalls = WhatsAppPrefs.getBool(appContext, "block_calls", WhatsAppFeatureFlags.blockCalls)
         WhatsAppFeatureFlags.spoofPlayStore = WhatsAppPrefs.getBool(appContext, "spoof_play_store", WhatsAppFeatureFlags.spoofPlayStore)
         WhatsAppFeatureFlags.hideChannels = WhatsAppPrefs.getBool(appContext, "hide_channels", WhatsAppFeatureFlags.hideChannels)
-        WhatsAppFeatureFlags.blockAds = WhatsAppPrefs.getBool(appContext, "block_ads", WhatsAppFeatureFlags.blockAds)
         WhatsAppFeatureFlags.statusNoAutoSkip = WhatsAppPrefs.getBool(appContext, "status_no_auto_skip", WhatsAppFeatureFlags.statusNoAutoSkip)
         WhatsAppFeatureFlags.noShowMore = WhatsAppPrefs.getBool(appContext, "no_show_more", WhatsAppFeatureFlags.noShowMore)
         WhatsAppFeatureFlags.hidePlayed = WhatsAppPrefs.getBool(appContext, "hide_played", WhatsAppFeatureFlags.hidePlayed)
@@ -1955,9 +1983,7 @@ private object WhatsAppBootstrap {
                             hide = true
                         }
                     }
-                    if (!hide && containsAdSignal(row) && WhatsAppFeatureFlags.blockAds) {
-                        hide = true
-                    } else if (!hide) {
+                    if (!hide) {
                         fun containsExact(v: View, targets: Set<String>): Boolean {
                             if (v is TextView) {
                                 val t = v.text?.toString()?.trim()?.lowercase().orEmpty()
@@ -1974,11 +2000,6 @@ private object WhatsAppBootstrap {
                         }
                     }
                 }
-                if (!hide && WhatsAppFeatureFlags.blockAds) {
-                    if (adIds.any { row.findViewById<View>(it) != null } || containsAdSignal(row)) {
-                        hide = true
-                    }
-                }
                 collapseRow(row, hide)
             }
 
@@ -1993,53 +2014,6 @@ private object WhatsAppBootstrap {
                     }
                 })
             }
-
-            // 3. Auto-skip sponsored ads inside StatusPlaybackActivity
-            val tagAdHooked = 0x4E465341 // 'NFSA'
-            val clickHandlerId = res.getIdentifier("click_handler", "id", pkg)
-            var lastSkipAt = 0L
-            fun checkAndSkipStatusAd(act: Activity, decor: View) {
-                if (!WhatsAppFeatureFlags.blockAds) return
-                val now = SystemClock.uptimeMillis()
-                if (now - lastSkipAt < 400L) return
-                val isAd = adIds.any { decor.findViewById<View>(it)?.isShown == true } || containsAdSignal(decor)
-                if (isAd) {
-                    lastSkipAt = now
-                    val target = (if (clickHandlerId > 0) decor.findViewById<View>(clickHandlerId) else null) ?: decor
-                    val x = target.width * 0.88f
-                    val y = target.height * 0.50f
-                    if (x > 0f && y > 0f) {
-                        val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
-                        val up = android.view.MotionEvent.obtain(now, now + 20L, android.view.MotionEvent.ACTION_UP, x, y, 0)
-                        target.dispatchTouchEvent(down)
-                        target.dispatchTouchEvent(up)
-                        down.recycle()
-                        up.recycle()
-                    } else {
-                        act.finish()
-                    }
-                }
-            }
-            XposedBridge.hookAllMethods(Activity::class.java, "onResume", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    if (!WhatsAppFeatureFlags.blockAds) return
-                    val act = param.thisObject as? Activity ?: return
-                    if (!act.javaClass.name.contains("StatusPlaybackActivity")) return
-                    val decor = act.window?.decorView ?: return
-                    decor.postDelayed({ checkAndSkipStatusAd(act, decor) }, 150L)
-                    if (decor.getTag(tagAdHooked) == null) {
-                        decor.setTag(tagAdHooked, true)
-                        var lastCheck = 0L
-                        decor.viewTreeObserver.addOnGlobalLayoutListener {
-                            if (!WhatsAppFeatureFlags.blockAds) return@addOnGlobalLayoutListener
-                            val now = SystemClock.uptimeMillis()
-                            if (now - lastCheck < 250L) return@addOnGlobalLayoutListener
-                            lastCheck = now
-                            checkAndSkipStatusAd(act, decor)
-                        }
-                    }
-                }
-            })
         }.onFailure { PatcherLog.error(it) { "WhatsApp: UpdatesFilter RecyclerView hook failed" } }
     }
 
@@ -2443,16 +2417,6 @@ val WaHideChannels = patch(
     WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
 }
 
-val WaBlockAds = patch(
-    name = "Block status & updates ads",
-    description = "Hides sponsored ads in WhatsApp Status and the Updates tab.",
-    use = false,
-) {
-    WhatsAppPrefs.markPatchEnabled(appContext, "block_ads")
-    WhatsAppFeatureFlags.blockAds = WhatsAppPrefs.getBool(appContext, "block_ads", true)
-    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
-}
-
 val WaStatusNoAutoSkip = patch(
     name = "Keep status on screen",
     description = "Prevents statuses from auto-advancing until you tap or swipe.",
@@ -2529,7 +2493,6 @@ val WhatsAppPatches = arrayOf(
     WaAntiBanSpoofer,
     WaSpoofPlayStore,
     WaHideChannels,
-    WaBlockAds,
     WaStatusNoAutoSkip,
     WaNoShowMore,
     WaHidePlayedReceipts,

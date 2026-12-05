@@ -336,9 +336,6 @@ internal object WhatsAppSettingsInjector {
         addRow(generalCard, "anti_revoke_status", str(R.string.wa_title_anti_revoke_status, "Anti-revoke statuses"), str(R.string.wa_desc_anti_revoke_status, "Prevent senders from deleting statuses"), WhatsAppFeatureFlags.antiRevokeStatus) {
             WhatsAppFeatureFlags.antiRevokeStatus = it
         }
-        addRow(generalCard, "block_ads", str(R.string.wa_title_block_ads, "Block status & updates ads"), str(R.string.wa_desc_block_ads, "Hide sponsored ads in Status and Updates tab"), WhatsAppFeatureFlags.blockAds) {
-            WhatsAppFeatureFlags.blockAds = it
-        }
         addRow(generalCard, "delete_anytime", str(R.string.wa_title_delete_anytime, "Delete for everyone anytime"), str(R.string.wa_desc_delete_anytime, "Remove the time limit for deleting messages"), WhatsAppFeatureFlags.deleteAnytime) {
             WhatsAppFeatureFlags.deleteAnytime = it
         }

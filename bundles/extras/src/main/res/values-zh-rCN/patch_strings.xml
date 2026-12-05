@@ -162,8 +162,6 @@
     <string name="patch_desc_spoof_play_store_installer">将侧载安装的 WhatsApp 安装来源伪装为 Google Play 商店（com.android.vending）。使用风险自负，可能导致封号。</string>
     <string name="patch_name_hide_channels">隐藏频道</string>
     <string name="patch_desc_hide_channels">隐藏更新标签页中的频道推荐与频道版块。</string>
-    <string name="patch_name_block_status_and_updates_ads">屏蔽动态与更新广告</string>
-    <string name="patch_desc_block_status_and_updates_ads">隐藏 WhatsApp 动态和更新标签页中的赞助广告。</string>
     <string name="patch_name_keep_status_on_screen">阻止动态自动跳过</string>
     <string name="patch_desc_keep_status_on_screen">防止动态自动切换到下一条，直到您手动点击或滑动。</string>
     <string name="patch_name_expand_long_messages">自动展开长消息</string>

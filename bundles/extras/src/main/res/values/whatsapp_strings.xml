@@ -16,8 +16,6 @@
     <string name="wa_desc_anti_revoke">Prevent senders from deleting messages</string>
     <string name="wa_title_anti_revoke_status">Anti-revoke statuses</string>
     <string name="wa_desc_anti_revoke_status">Prevent senders from deleting statuses</string>
-    <string name="wa_title_block_ads">Block status &amp; updates ads</string>
-    <string name="wa_desc_block_ads">Hide sponsored ads in Status and Updates tab</string>
     <string name="wa_title_delete_anytime">Delete for everyone anytime</string>
     <string name="wa_desc_delete_anytime">Remove the time limit for deleting messages</string>
     <string name="wa_title_show_edit_history">Edit history</string>

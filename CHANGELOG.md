@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.10
+
+- **WhatsApp**
+  * Fixed **Blue ticks on reply** on newer WhatsApp versions.
+  * Removed the non-working *Block status & updates ads* option from NexFusion and in-app settings.
+
 ## 1.0.09
 
 - **WhatsApp**

@@ -16,8 +16,6 @@
     <string name="wa_desc_anti_revoke">阻止发送方为您撤回消息</string>
     <string name="wa_title_anti_revoke_status">动态防撤回</string>
     <string name="wa_desc_anti_revoke_status">阻止发布者为您撤回动态</string>
-    <string name="wa_title_block_ads">屏蔽动态与更新广告</string>
-    <string name="wa_desc_block_ads">隐藏动态和更新标签页中的赞助广告</string>
     <string name="wa_title_delete_anytime">随时为所有人撤回</string>
     <string name="wa_desc_delete_anytime">移除为所有人删除消息的时间限制</string>
     <string name="wa_title_show_edit_history">消息编辑历史</string>
