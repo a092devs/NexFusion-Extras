@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.AssetManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -17,13 +18,20 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.NinePatchDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
@@ -64,8 +72,13 @@ internal object WhatsAppThemeState {
     const val KEY_FLOATING_OPACITY = "theme_floating_opacity" // % 0..100
     const val KEY_FLOATING_BORDER_WIDTH = "theme_floating_border_width" // dp 0..4
     const val KEY_FLOATING_PADDING_V = "theme_floating_padding_v" // dp 0..16
+    const val KEY_FLOATING_PADDING_H = "theme_floating_padding_h" // dp 0..24
+    const val KEY_FLOATING_ICON_SIZE = "theme_floating_icon_size" // dp 18..32
+    const val KEY_FLOATING_TEXT_SIZE = "theme_floating_text_size" // sp 9..15
     const val KEY_FLOATING_SHADOW = "theme_floating_shadow"
     const val KEY_FLOATING_ICONS_ONLY = "theme_floating_icons_only"
+    const val KEY_FLOATING_HAPTICS = "theme_floating_haptics"
+    const val KEY_THEME_PRESET = "theme_preset" // custom, ios, miuix, material
     const val KEY_GLASS_NAV = "theme_glass_nav"
     const val KEY_AMOLED_DARK = "theme_amoled_dark"
     const val KEY_TRANSPARENT_BARS = "theme_transparent_bars"
@@ -78,6 +91,8 @@ internal object WhatsAppThemeState {
     const val KEY_FLOATING_BG = "theme_floating_bg_color"
     const val KEY_FLOATING_BORDER = "theme_floating_border_color"
     const val KEY_NAV_INDICATOR = "theme_nav_indicator_color"
+    const val KEY_NAV_SELECTED = "theme_nav_selected_color"
+    const val KEY_NAV_UNSELECTED = "theme_nav_unselected_color"
     const val KEY_BUBBLE_OUT = "theme_bubble_outgoing_color"
     const val KEY_BUBBLE_IN = "theme_bubble_incoming_color"
     const val KEY_CHAT_HEADER = "theme_chat_header_color"
@@ -96,8 +111,13 @@ internal object WhatsAppThemeState {
     @Volatile var floatingOpacityPct = 85
     @Volatile var floatingBorderWidthDp = 1
     @Volatile var floatingPaddingVDp = 4
+    @Volatile var floatingPaddingHDp = 4
+    @Volatile var floatingIconSizeDp = 0 // 0 = WhatsApp default
+    @Volatile var floatingTextSizeSp = 0 // 0 = WhatsApp default
     @Volatile var floatingShadow = true
     @Volatile var floatingIconsOnly = false
+    @Volatile var floatingHaptics = true
+    @Volatile var themePreset = "custom"
     @Volatile var glassNavigation = false
     @Volatile var amoledDark = false
     @Volatile var transparentSystemBars = false
@@ -110,6 +130,8 @@ internal object WhatsAppThemeState {
     @Volatile var floatingBgColor: Int? = null
     @Volatile var floatingBorderColor: Int? = null
     @Volatile var navIndicatorColor: Int? = null
+    @Volatile var navSelectedColor: Int? = null
+    @Volatile var navUnselectedColor: Int? = null
     @Volatile var outgoingBubbleColor: Int? = null
     @Volatile var incomingBubbleColor: Int? = null
     @Volatile var chatHeaderColor: Int? = null
@@ -124,14 +146,19 @@ internal object WhatsAppThemeState {
         enabled = if (sp.contains(KEY_ENABLED)) sp.getBoolean(KEY_ENABLED, false) else false
         floatingBar = sp.getBoolean(KEY_FLOATING_BAR, false)
         floatingShape = sp.getString(KEY_FLOATING_SHAPE, "pill") ?: "pill"
-        floatingRadiusDp = sp.getInt(KEY_FLOATING_RADIUS, 28).coerceIn(0, 36)
-        floatingSideMarginDp = sp.getInt(KEY_FLOATING_SIDE_MARGIN, 12).coerceIn(0, 32)
-        floatingBottomMarginDp = sp.getInt(KEY_FLOATING_BOTTOM_MARGIN, 14).coerceIn(0, 36)
+        floatingRadiusDp = sp.getInt(KEY_FLOATING_RADIUS, 36).coerceIn(0, 60)
+        floatingSideMarginDp = sp.getInt(KEY_FLOATING_SIDE_MARGIN, 12).coerceIn(0, 48)
+        floatingBottomMarginDp = sp.getInt(KEY_FLOATING_BOTTOM_MARGIN, 14).coerceIn(0, 48)
         floatingOpacityPct = sp.getInt(KEY_FLOATING_OPACITY, 85).coerceIn(0, 100)
         floatingBorderWidthDp = sp.getInt(KEY_FLOATING_BORDER_WIDTH, 1).coerceIn(0, 4)
-        floatingPaddingVDp = sp.getInt(KEY_FLOATING_PADDING_V, 4).coerceIn(0, 16)
+        floatingPaddingVDp = sp.getInt(KEY_FLOATING_PADDING_V, 4).coerceIn(0, 24)
+        floatingPaddingHDp = sp.getInt(KEY_FLOATING_PADDING_H, 4).coerceIn(0, 32)
+        floatingIconSizeDp = sp.getInt(KEY_FLOATING_ICON_SIZE, 0).let { if (it == 0) 0 else it.coerceIn(18, 34) }
+        floatingTextSizeSp = sp.getInt(KEY_FLOATING_TEXT_SIZE, 0).let { if (it == 0) 0 else it.coerceIn(9, 15) }
         floatingShadow = sp.getBoolean(KEY_FLOATING_SHADOW, true)
         floatingIconsOnly = sp.getBoolean(KEY_FLOATING_ICONS_ONLY, false)
+        floatingHaptics = sp.getBoolean(KEY_FLOATING_HAPTICS, true)
+        themePreset = sp.getString(KEY_THEME_PRESET, "custom") ?: "custom"
         glassNavigation = sp.getBoolean(KEY_GLASS_NAV, false)
         amoledDark = sp.getBoolean(KEY_AMOLED_DARK, false)
         transparentSystemBars = sp.getBoolean(KEY_TRANSPARENT_BARS, false)
@@ -144,6 +171,8 @@ internal object WhatsAppThemeState {
         floatingBgColor = parseColorSafe(sp.getString(KEY_FLOATING_BG, null))
         floatingBorderColor = parseColorSafe(sp.getString(KEY_FLOATING_BORDER, null))
         navIndicatorColor = parseColorSafe(sp.getString(KEY_NAV_INDICATOR, null))
+        navSelectedColor = parseColorSafe(sp.getString(KEY_NAV_SELECTED, null))
+        navUnselectedColor = parseColorSafe(sp.getString(KEY_NAV_UNSELECTED, null))
         outgoingBubbleColor = parseColorSafe(sp.getString(KEY_BUBBLE_OUT, null))
         incomingBubbleColor = parseColorSafe(sp.getString(KEY_BUBBLE_IN, null))
         chatHeaderColor = parseColorSafe(sp.getString(KEY_CHAT_HEADER, null))
@@ -204,8 +233,13 @@ internal object WhatsAppThemeState {
         obj.put(KEY_FLOATING_OPACITY, floatingOpacityPct)
         obj.put(KEY_FLOATING_BORDER_WIDTH, floatingBorderWidthDp)
         obj.put(KEY_FLOATING_PADDING_V, floatingPaddingVDp)
+        obj.put(KEY_FLOATING_PADDING_H, floatingPaddingHDp)
+        obj.put(KEY_FLOATING_ICON_SIZE, floatingIconSizeDp)
+        obj.put(KEY_FLOATING_TEXT_SIZE, floatingTextSizeSp)
         obj.put(KEY_FLOATING_SHADOW, floatingShadow)
         obj.put(KEY_FLOATING_ICONS_ONLY, floatingIconsOnly)
+        obj.put(KEY_FLOATING_HAPTICS, floatingHaptics)
+        obj.put(KEY_THEME_PRESET, themePreset)
         obj.put(KEY_GLASS_NAV, glassNavigation)
         obj.put(KEY_AMOLED_DARK, amoledDark)
         obj.put(KEY_TRANSPARENT_BARS, transparentSystemBars)
@@ -219,6 +253,8 @@ internal object WhatsAppThemeState {
             KEY_FLOATING_BG to floatingBgColor,
             KEY_FLOATING_BORDER to floatingBorderColor,
             KEY_NAV_INDICATOR to navIndicatorColor,
+            KEY_NAV_SELECTED to navSelectedColor,
+            KEY_NAV_UNSELECTED to navUnselectedColor,
             KEY_BUBBLE_OUT to outgoingBubbleColor,
             KEY_BUBBLE_IN to incomingBubbleColor,
             KEY_CHAT_HEADER to chatHeaderColor,
@@ -246,21 +282,26 @@ internal object WhatsAppThemeState {
                 ed.putString(KEY_FLOATING_SHAPE, s)
             }
         }
-        if (obj.has(KEY_FLOATING_RADIUS)) ed.putInt(KEY_FLOATING_RADIUS, obj.optInt(KEY_FLOATING_RADIUS, 28).coerceIn(0, 36))
-        if (obj.has(KEY_FLOATING_SIDE_MARGIN)) ed.putInt(KEY_FLOATING_SIDE_MARGIN, obj.optInt(KEY_FLOATING_SIDE_MARGIN, 12).coerceIn(0, 32))
-        if (obj.has(KEY_FLOATING_BOTTOM_MARGIN)) ed.putInt(KEY_FLOATING_BOTTOM_MARGIN, obj.optInt(KEY_FLOATING_BOTTOM_MARGIN, 14).coerceIn(0, 36))
+        if (obj.has(KEY_FLOATING_RADIUS)) ed.putInt(KEY_FLOATING_RADIUS, obj.optInt(KEY_FLOATING_RADIUS, 36).coerceIn(0, 60))
+        if (obj.has(KEY_FLOATING_SIDE_MARGIN)) ed.putInt(KEY_FLOATING_SIDE_MARGIN, obj.optInt(KEY_FLOATING_SIDE_MARGIN, 12).coerceIn(0, 48))
+        if (obj.has(KEY_FLOATING_BOTTOM_MARGIN)) ed.putInt(KEY_FLOATING_BOTTOM_MARGIN, obj.optInt(KEY_FLOATING_BOTTOM_MARGIN, 14).coerceIn(0, 48))
         if (obj.has(KEY_FLOATING_OPACITY)) ed.putInt(KEY_FLOATING_OPACITY, obj.optInt(KEY_FLOATING_OPACITY, 85).coerceIn(0, 100))
         if (obj.has(KEY_FLOATING_BORDER_WIDTH)) ed.putInt(KEY_FLOATING_BORDER_WIDTH, obj.optInt(KEY_FLOATING_BORDER_WIDTH, 1).coerceIn(0, 4))
-        if (obj.has(KEY_FLOATING_PADDING_V)) ed.putInt(KEY_FLOATING_PADDING_V, obj.optInt(KEY_FLOATING_PADDING_V, 4).coerceIn(0, 16))
+        if (obj.has(KEY_FLOATING_PADDING_V)) ed.putInt(KEY_FLOATING_PADDING_V, obj.optInt(KEY_FLOATING_PADDING_V, 4).coerceIn(0, 24))
+        if (obj.has(KEY_FLOATING_PADDING_H)) ed.putInt(KEY_FLOATING_PADDING_H, obj.optInt(KEY_FLOATING_PADDING_H, 4).coerceIn(0, 32))
+        if (obj.has(KEY_FLOATING_ICON_SIZE)) ed.putInt(KEY_FLOATING_ICON_SIZE, obj.optInt(KEY_FLOATING_ICON_SIZE, 0).let { if (it <= 0) 0 else it.coerceIn(18, 34) })
+        if (obj.has(KEY_FLOATING_TEXT_SIZE)) ed.putInt(KEY_FLOATING_TEXT_SIZE, obj.optInt(KEY_FLOATING_TEXT_SIZE, 0).let { if (it <= 0) 0 else it.coerceIn(9, 15) })
         if (obj.has(KEY_FLOATING_SHADOW)) ed.putBoolean(KEY_FLOATING_SHADOW, obj.optBoolean(KEY_FLOATING_SHADOW, true))
         if (obj.has(KEY_FLOATING_ICONS_ONLY)) ed.putBoolean(KEY_FLOATING_ICONS_ONLY, obj.optBoolean(KEY_FLOATING_ICONS_ONLY, false))
+        if (obj.has(KEY_FLOATING_HAPTICS)) ed.putBoolean(KEY_FLOATING_HAPTICS, obj.optBoolean(KEY_FLOATING_HAPTICS, true))
+        if (obj.has(KEY_THEME_PRESET)) ed.putString(KEY_THEME_PRESET, obj.optString(KEY_THEME_PRESET, "custom"))
         if (obj.has(KEY_GLASS_NAV)) ed.putBoolean(KEY_GLASS_NAV, obj.optBoolean(KEY_GLASS_NAV, false))
         if (obj.has(KEY_AMOLED_DARK)) ed.putBoolean(KEY_AMOLED_DARK, obj.optBoolean(KEY_AMOLED_DARK, false))
         if (obj.has(KEY_TRANSPARENT_BARS)) ed.putBoolean(KEY_TRANSPARENT_BARS, obj.optBoolean(KEY_TRANSPARENT_BARS, false))
 
         val colorKeys = listOf(
             KEY_ACCENT, KEY_TOOLBAR, KEY_BG, KEY_TEXT_PRIMARY, KEY_TEXT_SECONDARY,
-            KEY_FLOATING_BG, KEY_FLOATING_BORDER, KEY_NAV_INDICATOR,
+            KEY_FLOATING_BG, KEY_FLOATING_BORDER, KEY_NAV_INDICATOR, KEY_NAV_SELECTED, KEY_NAV_UNSELECTED,
             KEY_BUBBLE_OUT, KEY_BUBBLE_IN, KEY_CHAT_HEADER, KEY_CHAT_HEADER_TEXT,
             KEY_CHAT_BG, KEY_CHAT_INPUT, KEY_STATUS_BAR, KEY_NAV_BAR,
         )
@@ -274,9 +315,9 @@ internal object WhatsAppThemeState {
     }
 
     fun effectiveRadiusDp(): Int = when (floatingShape) {
-        "pill" -> 30
-        "squircle" -> 18
-        "rounded" -> 12
+        "pill" -> 42
+        "squircle" -> 22
+        "rounded" -> 14
         "sharp" -> 0
         else -> floatingRadiusDp
     }
@@ -300,12 +341,196 @@ private val bubbleDrawableMethods = findMethodListDirect {
     }
 }
 
+private val bubbleDirectionDrawableMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            usingStrings(listOf("Unreachable code: direction="), StringMatchType.Contains)
+            returnType = "android.graphics.drawable.Drawable"
+        }
+    }
+}
+
+internal object WhatsAppColorMapper {
+    // WhatsApp brand green / accent RGBs (24-bit, alpha-independent)
+    private val accentRgbs = hashSetOf(
+        0x00A884, 0x1DA457, 0x21C063, 0x1DAA61, 0x25D366,
+        0x1B864B, 0x144D37, 0x1B8755, 0x15603E, 0x103529,
+        0xD9FDD3,
+    )
+
+    // WhatsApp dark canvas & surface RGBs
+    private val darkCanvasRgbs = hashSetOf(
+        0x0B141A, 0x111B21, 0x0A1014, 0x10161A, 0x12181C,
+    )
+    private val darkElevatedRgbs = hashSetOf(
+        0x20272B, 0x202C33, 0x1F2C34, 0x182229,
+    )
+
+    // WhatsApp light/dark primary text RGBs
+    private val primaryTextRgbs = hashSetOf(
+        0xEAEDEE, 0xF7F8FA, 0xE9EDEF,
+    )
+
+    @Volatile private var cachedKey: String = ""
+    private val resolvedCache = ConcurrentHashMap<Int, Int>()
+
+    private fun currentConfigKey(isNight: Boolean): String = buildString {
+        append(if (WhatsAppThemeState.enabled) '1' else '0')
+        append(if (isNight) 'N' else 'D')
+        append(if (WhatsAppThemeState.amoledDark) 'A' else '0')
+        append(WhatsAppThemeState.accentColor ?: 0)
+        append(':')
+        append(WhatsAppThemeState.backgroundColor ?: 0)
+        append(':')
+        append(WhatsAppThemeState.primaryTextColor ?: 0)
+    }
+
+    fun mapColor(color: Int, isNight: Boolean): Int {
+        if (!WhatsAppThemeState.enabled || color == 0) return color
+        val key = currentConfigKey(isNight)
+        if (key != cachedKey) {
+            cachedKey = key
+            resolvedCache.clear()
+        }
+        resolvedCache[color]?.let { return it }
+
+        val alpha = color and 0xFF000000.toInt()
+        val rgb = color and 0x00FFFFFF
+        val mapped = when {
+            rgb in accentRgbs -> {
+                val accent = WhatsAppThemeState.accentColor
+                if (accent == null) {
+                    color
+                } else {
+                    val targetHsv = FloatArray(3)
+                    val origHsv = FloatArray(3)
+                    Color.colorToHSV(accent, targetHsv)
+                    Color.colorToHSV(color, origHsv)
+                    val out = if (origHsv[2] in 0.30f..0.75f) {
+                        accent
+                    } else {
+                        Color.HSVToColor(floatArrayOf(targetHsv[0], targetHsv[1], origHsv[2]))
+                    }
+                    alpha or (out and 0x00FFFFFF)
+                }
+            }
+            rgb in darkCanvasRgbs && isNight -> {
+                val customBg = WhatsAppThemeState.backgroundColor
+                when {
+                    customBg != null -> alpha or (customBg and 0x00FFFFFF)
+                    WhatsAppThemeState.amoledDark -> alpha // pure #000000 with original alpha
+                    else -> color
+                }
+            }
+            rgb in darkElevatedRgbs && isNight -> {
+                val customBg = WhatsAppThemeState.backgroundColor
+                when {
+                    customBg != null -> alpha or (liftDarkColor(customBg, 0x0E) and 0x00FFFFFF)
+                    WhatsAppThemeState.amoledDark -> alpha or 0x0C0C0C
+                    else -> color
+                }
+            }
+            rgb in primaryTextRgbs -> {
+                val pt = WhatsAppThemeState.primaryTextColor
+                if (pt != null) alpha or (pt and 0x00FFFFFF) else color
+            }
+            else -> color
+        }
+        resolvedCache[color] = mapped
+        return mapped
+    }
+
+    private fun liftDarkColor(color: Int, delta: Int): Int {
+        val r = (Color.red(color) + delta).coerceIn(0, 255)
+        val g = (Color.green(color) + delta).coerceIn(0, 255)
+        val b = (Color.blue(color) + delta).coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
+    fun recolorDrawable(drawable: Drawable?, isNight: Boolean) {
+        if (drawable == null || !WhatsAppThemeState.enabled) return
+        when (drawable) {
+            is ColorDrawable -> {
+                val orig = drawable.color
+                val mapped = mapColor(orig, isNight)
+                if (mapped != orig) drawable.color = mapped
+            }
+            is GradientDrawable -> {
+                val colors = drawable.colors
+                if (colors != null) {
+                    var changed = false
+                    for (i in colors.indices) {
+                        val mapped = mapColor(colors[i], isNight)
+                        if (mapped != colors[i]) {
+                            colors[i] = mapped
+                            changed = true
+                        }
+                    }
+                    if (changed) drawable.colors = colors
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    drawable.color?.let { csl ->
+                        recolorColorStateList(csl, isNight)
+                    }
+                }
+            }
+            is ShapeDrawable -> {
+                val orig = drawable.paint.color
+                val mapped = mapColor(orig, isNight)
+                if (mapped != orig) drawable.paint.color = mapped
+            }
+            is DrawableWrapper -> recolorDrawable(drawable.drawable, isNight)
+            is LayerDrawable -> {
+                for (i in 0 until drawable.numberOfLayers) {
+                    recolorDrawable(drawable.getDrawable(i), isNight)
+                }
+            }
+            is StateListDrawable -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    for (i in 0 until drawable.stateCount) {
+                        recolorDrawable(drawable.getStateDrawable(i), isNight)
+                    }
+                }
+            }
+            is InsetDrawable -> recolorDrawable(drawable.drawable, isNight)
+            is NinePatchDrawable -> {
+                val field = runCatching {
+                    NinePatchDrawable::class.java.getDeclaredField("mTintFilter").apply { isAccessible = true }
+                }.getOrNull()
+                val filter = runCatching { field?.get(drawable) as? PorterDuffColorFilter }.getOrNull()
+                if (filter != null) {
+                    val colorField = runCatching {
+                        PorterDuffColorFilter::class.java.getDeclaredField("mColor").apply { isAccessible = true }
+                    }.getOrNull()
+                    val orig = runCatching { colorField?.getInt(filter) }.getOrNull()
+                    if (orig != null) {
+                        val mapped = mapColor(orig, isNight)
+                        if (mapped != orig) drawable.setTintList(ColorStateList.valueOf(mapped))
+                    }
+                }
+            }
+        }
+    }
+
+    fun recolorColorStateList(csl: ColorStateList, isNight: Boolean) {
+        val mColorsField = runCatching {
+            ColorStateList::class.java.getDeclaredField("mColors").apply { isAccessible = true }
+        }.getOrNull() ?: return
+        val mColors = runCatching { mColorsField.get(csl) as? IntArray }.getOrNull() ?: return
+        for (i in mColors.indices) {
+            mColors[i] = mapColor(mColors[i], isNight)
+        }
+    }
+}
+
 internal object WhatsAppThemeHooks {
     private val installed = AtomicBoolean(false)
     // 0=none, 1=accent, 2=surface/background, 3=text_primary, 4=text_secondary
     private val resourceKindCache = ConcurrentHashMap<Int, Int>()
     private val baseBottomPadding = Collections.synchronizedMap(WeakHashMap<ViewGroup, Int>())
-    private val paddingGuarded = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
+    private val processedDrawables = Collections.synchronizedMap(WeakHashMap<Any, Boolean>())
+    @Volatile private var currentActivityIsConversation = false
+    @Volatile private var lastKnownNightMode = false
 
     private val excludedAccentTokens = listOf(
         "white", "black", "transparent", "gray", "grey",
@@ -357,11 +582,15 @@ internal object WhatsAppThemeHooks {
         return kind
     }
 
+    private val paddingGuarded = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
+
     fun ensureHooked(hook: PatchExecutor, context: Context) {
         WhatsAppThemeState.syncFromPrefs(context)
         if (!installed.compareAndSet(false, true)) return
+        lastKnownNightMode = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
 
-        // 1. Resource colors (accent, background/AMOLED, primary & secondary text)
+        // 1. Resource colors (name-based + WhatsPosed-style AssetManager/ResourcesImpl/Paint value-based)
         runCatching {
             val resHook = object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
@@ -369,6 +598,9 @@ internal object WhatsAppThemeHooks {
                     val res = param.thisObject as? Resources ?: return
                     val resId = param.args.getOrNull(0) as? Int ?: return
                     val orig = param.result as? Int ?: return
+                    val isNight = (res.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
+                    lastKnownNightMode = isNight
                     val alpha = orig and 0xFF000000.toInt()
                     when (classifyResource(res, resId)) {
                         1 -> {
@@ -379,10 +611,8 @@ internal object WhatsAppThemeHooks {
                             val customBg = WhatsAppThemeState.backgroundColor
                             if (customBg != null) {
                                 param.result = alpha or (customBg and 0x00FFFFFF)
-                            } else if (WhatsAppThemeState.amoledDark) {
-                                val isNight = (res.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                                    Configuration.UI_MODE_NIGHT_YES
-                                if (isNight) param.result = alpha
+                            } else if (WhatsAppThemeState.amoledDark && isNight) {
+                                param.result = alpha
                             }
                         }
                         3 -> {
@@ -393,6 +623,10 @@ internal object WhatsAppThemeHooks {
                             val st = WhatsAppThemeState.secondaryTextColor ?: return
                             param.result = alpha or (st and 0x00FFFFFF)
                         }
+                        else -> {
+                            val mapped = WhatsAppColorMapper.mapColor(orig, isNight)
+                            if (mapped != orig) param.result = mapped
+                        }
                     }
                 }
             }
@@ -401,26 +635,73 @@ internal object WhatsAppThemeHooks {
             PatcherLog.error(it) { "WhatsApp: Resource color hook failed" }
         }
 
-        // 2. Chat bubble colors
+        // 1b. AssetManager.getResourceValue + ResourcesImpl.loadDrawable / loadColorStateList + Paint.setColor
         runCatching {
-            with(hook) {
-                val methods = ::bubbleDrawableMethods.dexMethodList
-                if (methods.isEmpty()) return@runCatching
-                val bubbleHook = object : XC_MethodHook() {
+            XposedBridge.hookAllMethods(AssetManager::class.java, "getResourceValue", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!WhatsAppThemeState.enabled) return
+                    val tv = param.args.getOrNull(2) as? TypedValue ?: return
+                    if (tv.type in TypedValue.TYPE_FIRST_INT..TypedValue.TYPE_LAST_INT && tv.data != 0) {
+                        val mapped = WhatsAppColorMapper.mapColor(tv.data, lastKnownNightMode)
+                        if (mapped != tv.data) tv.data = mapped
+                    }
+                }
+            })
+
+            val resImplClass = runCatching {
+                Class.forName("android.content.res.ResourcesImpl", false, context.classLoader)
+            }.getOrNull()
+            if (resImplClass != null) {
+                XposedBridge.hookAllMethods(resImplClass, "loadDrawable", object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         if (!WhatsAppThemeState.enabled) return
                         val drawable = param.result as? Drawable ?: return
-                        val isOutgoing = (param.args.getOrNull(0) as? Int) == 3
-                        val targetColor = if (isOutgoing) {
-                            WhatsAppThemeState.outgoingBubbleColor
-                        } else {
-                            WhatsAppThemeState.incomingBubbleColor
-                        } ?: return
-                        drawable.colorFilter = PorterDuffColorFilter(targetColor, PorterDuff.Mode.SRC_IN)
+                        if (processedDrawables.put(drawable, true) != null) return
+                        WhatsAppColorMapper.recolorDrawable(drawable, lastKnownNightMode)
                     }
-                }
-                methods.forEach { it.hookMethod(bubbleHook) }
+                })
+                XposedBridge.hookAllMethods(resImplClass, "loadColorStateList", object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        if (!WhatsAppThemeState.enabled) return
+                        val csl = param.result as? ColorStateList ?: return
+                        if (processedDrawables.put(csl, true) != null) return
+                        WhatsAppColorMapper.recolorColorStateList(csl, lastKnownNightMode)
+                    }
+                })
             }
+
+            XposedBridge.hookAllMethods(Paint::class.java, "setColor", object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!WhatsAppThemeState.enabled || currentActivityIsConversation) return
+                    val orig = param.args.getOrNull(0) as? Int ?: return
+                    val mapped = WhatsAppColorMapper.mapColor(orig, lastKnownNightMode)
+                    if (mapped != orig) param.args[0] = mapped
+                }
+            })
+        }.onFailure {
+            PatcherLog.info(it) { "WhatsApp: Extended color hooks partially skipped" }
+        }
+
+        // 2. Chat bubble colors (balloon_incoming_normal + WhatsPosed direction drawable hook)
+        runCatching {
+            val bubbleHookPos0 = object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!WhatsAppThemeState.enabled) return
+                    val drawable = param.result as? Drawable ?: return
+                    val isOutgoing = (param.args.getOrNull(0) as? Int) == 3
+                    val targetColor = if (isOutgoing) {
+                        WhatsAppThemeState.outgoingBubbleColor
+                    } else {
+                        WhatsAppThemeState.incomingBubbleColor
+                    } ?: return
+                    drawable.colorFilter = PorterDuffColorFilter(targetColor, PorterDuff.Mode.SRC_IN)
+                }
+            }
+            with(hook) {
+                ::bubbleDrawableMethods.dexMethodList.forEach { it.hookMethod(bubbleHookPos0) }
+                ::bubbleDirectionDrawableMethods.dexMethodList.forEach { it.hookMethod(bubbleHookPos0) }
+            }
+            Unit
         }.onFailure {
             PatcherLog.info(it) { "WhatsApp: Chat bubble color hook skipped on this build" }
         }
@@ -488,9 +769,20 @@ internal object WhatsAppThemeHooks {
         runCatching {
             XposedBridge.hookAllMethods(Activity::class.java, "onCreate", object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
-                    if (!WhatsAppThemeState.enabled) return
                     val activity = param.thisObject as? Activity ?: return
+                    currentActivityIsConversation = activity.javaClass.simpleName.contains("Conversation", ignoreCase = true)
+                    lastKnownNightMode = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
+                    if (!WhatsAppThemeState.enabled) return
                     applyActivityWindowTheme(activity)
+                }
+            })
+            XposedBridge.hookAllMethods(Activity::class.java, "onResume", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    currentActivityIsConversation = activity.javaClass.simpleName.contains("Conversation", ignoreCase = true)
+                    lastKnownNightMode = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
                 }
             })
         }.onFailure {
@@ -586,27 +878,34 @@ internal object WhatsAppThemeHooks {
 
     private fun hideBarLabelsIfRequested(bar: ViewGroup) {
         if (!WhatsAppThemeState.floatingIconsOnly) return
+        runCatching {
+            bar.javaClass.getMethod("setLabelVisibilityMode", Int::class.javaPrimitiveType)
+                .invoke(bar, 2) // NavigationBarView.LABEL_VISIBILITY_UNLABELED
+        }
+
         val menuGroup = (0 until bar.childCount)
             .map { bar.getChildAt(it) }
             .firstOrNull { it is ViewGroup && it.childCount >= 2 } as? ViewGroup ?: bar
 
         for (i in 0 until menuGroup.childCount) {
             val item = menuGroup.getChildAt(i) as? ViewGroup ?: continue
-            item.setPaddingRelative(item.paddingStart, 0, item.paddingEnd, 0)
-            if (item is LinearLayout) item.gravity = Gravity.CENTER
+            if (item.paddingTop != 0 || item.paddingBottom != 0) {
+                item.setPaddingRelative(item.paddingStart, 0, item.paddingEnd, 0)
+            }
+            if (item is LinearLayout && item.gravity != Gravity.CENTER) item.gravity = Gravity.CENTER
 
             fun walkItem(v: View) {
                 val entry = if (v.id != View.NO_ID) {
                     runCatching { v.resources.getResourceEntryName(v.id) }.getOrNull().orEmpty()
                 } else ""
                 if (v is TextView && (entry.contains("label", ignoreCase = true) || entry.contains("title", ignoreCase = true))) {
-                    v.visibility = View.GONE
+                    if (v.visibility != View.GONE) v.visibility = View.GONE
                     (v.parent as? View)?.let { p ->
                         if (p !== item && p is ViewGroup) {
                             val pEntry = if (p.id != View.NO_ID) {
                                 runCatching { p.resources.getResourceEntryName(p.id) }.getOrNull().orEmpty()
                             } else ""
-                            if (pEntry.contains("label", ignoreCase = true)) {
+                            if (pEntry.contains("label", ignoreCase = true) && p.visibility != View.GONE) {
                                 p.visibility = View.GONE
                             }
                         }
@@ -615,21 +914,23 @@ internal object WhatsAppThemeHooks {
                 }
                 if (entry.contains("icon", ignoreCase = true) || v is android.widget.ImageView) {
                     val lp = v.layoutParams
-                    if (lp is FrameLayout.LayoutParams) {
+                    var changed = false
+                    if (lp is FrameLayout.LayoutParams && (lp.gravity != Gravity.CENTER || lp.topMargin != 0 || lp.bottomMargin != 0)) {
                         lp.gravity = Gravity.CENTER
                         lp.topMargin = 0
                         lp.bottomMargin = 0
-                        v.layoutParams = lp
-                    } else if (lp is LinearLayout.LayoutParams) {
+                        changed = true
+                    } else if (lp is LinearLayout.LayoutParams && (lp.gravity != Gravity.CENTER || lp.topMargin != 0 || lp.bottomMargin != 0)) {
                         lp.gravity = Gravity.CENTER
                         lp.topMargin = 0
                         lp.bottomMargin = 0
-                        v.layoutParams = lp
-                    } else if (lp is ViewGroup.MarginLayoutParams) {
+                        changed = true
+                    } else if (lp is ViewGroup.MarginLayoutParams && (lp.topMargin != 0 || lp.bottomMargin != 0)) {
                         lp.topMargin = 0
                         lp.bottomMargin = 0
-                        v.layoutParams = lp
+                        changed = true
                     }
+                    if (changed) v.layoutParams = lp
                 }
                 if (v is ViewGroup) {
                     for (j in 0 until v.childCount) walkItem(v.getChildAt(j))
@@ -695,6 +996,18 @@ internal object WhatsAppThemeHooks {
             stripBottomInset(bar)
             installPaddingGuard(bar)
 
+            if (WhatsAppThemeState.glassNavigation) {
+                val baseColor = WhatsAppThemeState.floatingBgColor ?: resolveBarColor(bar)
+                WhatsAppLiquidDock.attach(
+                    rootView = rootView,
+                    container = container,
+                    bar = bar,
+                    isLight = isLightColor(baseColor),
+                    tintColor = baseColor or (0xFF shl 24),
+                    accentColor = WhatsAppThemeState.navIndicatorColor ?: WhatsAppThemeState.accentColor,
+                )
+            }
+
             container.post {
                 val barHeight = container.height
                 if (barHeight > 0) {
@@ -744,7 +1057,9 @@ internal object WhatsAppThemeHooks {
             }
         }
 
+        val isPill = isFloating && WhatsAppThemeState.floatingShape == "pill"
         val radiusPx = if (isFloating) dp(bar.context, WhatsAppThemeState.effectiveRadiusDp().toFloat()).toFloat() else 0f
+        fun resolveRadius(height: Float): Float = if (isPill && height > 0f) height * 0.5f else radiusPx
         if (WhatsAppThemeState.glassNavigation) {
             val sheenMax = ((if (isLight) 0x60 else 0x2E) * opacityFraction).toInt().coerceIn(0, 255)
             val sheenMin = ((if (isLight) 0x20 else 0x08) * opacityFraction).toInt().coerceIn(0, 255)
@@ -760,24 +1075,26 @@ internal object WhatsAppThemeHooks {
                 }
                 override fun draw(canvas: Canvas) {
                     val r = RectF(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat())
+                    val rad = resolveRadius(r.height())
                     bgPaint.color = bgColor
-                    canvas.drawRoundRect(r, radiusPx, radiusPx, bgPaint)
+                    canvas.drawRoundRect(r, rad, rad, bgPaint)
                     if (sheenMax > 0) {
                         sheenPaint.shader = LinearGradient(
                             0f, 0f, 0f, r.bottom,
                             topSheen, bottomSheen, Shader.TileMode.CLAMP,
                         )
-                        canvas.drawRoundRect(r, radiusPx, radiusPx, sheenPaint)
+                        canvas.drawRoundRect(r, rad, rad, sheenPaint)
                     }
                     if (borderWidthPx > 0) {
                         val inset = borderWidthPx / 2f
                         val sr = RectF(inset, inset, r.right - inset, r.bottom - inset)
-                        canvas.drawRoundRect(sr, radiusPx, radiusPx, strokePaint)
+                        canvas.drawRoundRect(sr, rad, rad, strokePaint)
                     }
                 }
                 override fun getOutline(outline: Outline) {
-                    if (radiusPx > 0f) {
-                        outline.setRoundRect(bounds, radiusPx)
+                    val rad = resolveRadius(bounds.height().toFloat())
+                    if (rad > 0f) {
+                        outline.setRoundRect(bounds, rad)
                     } else {
                         outline.setRect(bounds)
                     }
@@ -790,49 +1107,164 @@ internal object WhatsAppThemeHooks {
             bar.background = glassDrawable
             applyGlassBackdropBlur(bar, opacityFraction > 0.02f)
         } else {
-            bar.background = GradientDrawable().apply {
+            val gd = object : GradientDrawable() {
+                override fun onBoundsChange(r: Rect) {
+                    super.onBoundsChange(r)
+                    cornerRadius = resolveRadius(r.height().toFloat())
+                }
+            }.apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = radiusPx
                 setColor(bgColor)
                 if (borderWidthPx > 0) setStroke(borderWidthPx, strokeColor)
             }
+            bar.background = gd
             applyGlassBackdropBlur(bar, false)
         }
 
-        // Optional custom active tab indicator color (uses WhatsApp's native Material indicator)
-        WhatsAppThemeState.navIndicatorColor?.let { indColor ->
-            runCatching {
-                val setter = bar.javaClass.getMethod("setItemActiveIndicatorColor", ColorStateList::class.java)
-                setter.invoke(bar, ColorStateList.valueOf(indColor))
+        // Active tab pill styling: iOS liquid glass pill when glassNavigation is on,
+        // or custom active indicator color when specified
+        if (WhatsAppThemeState.glassNavigation) {
+            applyFluidGlassTabPills(bar, isLight)
+        } else {
+            WhatsAppThemeState.navIndicatorColor?.let { indColor ->
+                runCatching {
+                    val setter = bar.javaClass.getMethod("setItemActiveIndicatorColor", ColorStateList::class.java)
+                    setter.invoke(bar, ColorStateList.valueOf(indColor))
+                }
             }
         }
 
         val padV = dp(bar.context, WhatsAppThemeState.floatingPaddingVDp.toFloat())
+        val padH = dp(bar.context, WhatsAppThemeState.floatingPaddingHDp.toFloat())
         if (isFloating) {
-            bar.setPaddingRelative(bar.paddingStart, padV, bar.paddingEnd, padV)
+            bar.setPaddingRelative(padH, padV, padH, padV)
             bar.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    if (radiusPx > 0f) {
-                        outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                    val rad = resolveRadius(view.height.toFloat())
+                    if (rad > 0f) {
+                        outline.setRoundRect(0, 0, view.width, view.height, rad)
                     } else {
                         outline.setRect(0, 0, view.width, view.height)
                     }
                 }
             }
-            bar.clipToOutline = radiusPx > 0f
+            bar.clipToOutline = isPill || radiusPx > 0f
             bar.elevation = if (WhatsAppThemeState.floatingShadow && opacityFraction > 0.05f) {
                 dp(bar.context, 8f).toFloat()
             } else {
                 0f
             }
         }
+        applyBarItemTypographyAndSize(bar, isLight)
         hideBarLabelsIfRequested(bar)
+    }
+
+    private fun applyBarItemTypographyAndSize(bar: ViewGroup, isLight: Boolean) {
+        if (WhatsAppThemeState.floatingIconSizeDp > 0) {
+            val iconPx = dp(bar.context, WhatsAppThemeState.floatingIconSizeDp.toFloat())
+            runCatching {
+                bar.javaClass.getMethod("setItemIconSize", Int::class.javaPrimitiveType).invoke(bar, iconPx)
+            }
+        }
+        val sel = WhatsAppThemeState.navSelectedColor ?: WhatsAppThemeState.accentColor
+        val unsel = WhatsAppThemeState.navUnselectedColor
+        if (sel != null || unsel != null) {
+            val active = sel ?: if (isLight) Color.BLACK else Color.WHITE
+            val inactive = unsel ?: if (isLight) 0xA822262E.toInt() else 0xB8E4E9F2.toInt()
+            val csl = ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_selected),
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf(),
+                ),
+                intArrayOf(active, active, inactive),
+            )
+            runCatching {
+                bar.javaClass.getMethod("setItemIconTintList", ColorStateList::class.java).invoke(bar, csl)
+                bar.javaClass.getMethod("setItemTextColor", ColorStateList::class.java).invoke(bar, csl)
+            }
+        }
+        if (WhatsAppThemeState.floatingTextSizeSp > 0) {
+            val textSp = WhatsAppThemeState.floatingTextSizeSp.toFloat()
+            fun walk(v: View) {
+                if (v is TextView) {
+                    v.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+                } else if (v is ViewGroup) {
+                    for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                }
+            }
+            walk(bar)
+        }
+    }
+
+    private fun applyFluidGlassTabPills(bar: ViewGroup, isLight: Boolean) {
+        runCatching {
+            bar.javaClass.getMethod("setItemActiveIndicatorEnabled", Boolean::class.javaPrimitiveType)
+                .invoke(bar, false)
+        }
+        val activeColor = WhatsAppThemeState.navSelectedColor
+            ?: WhatsAppThemeState.accentColor
+            ?: if (isLight) Color.BLACK else Color.WHITE
+        val inactiveColor = WhatsAppThemeState.navUnselectedColor
+            ?: if (isLight) 0xA822262E.toInt() else 0xB8E4E9F2.toInt()
+        val csl = ColorStateList(
+            arrayOf(
+                intArrayOf(android.R.attr.state_selected),
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(),
+            ),
+            intArrayOf(activeColor, activeColor, inactiveColor),
+        )
+        runCatching {
+            bar.javaClass.getMethod("setItemIconTintList", ColorStateList::class.java).invoke(bar, csl)
+            bar.javaClass.getMethod("setItemTextColor", ColorStateList::class.java).invoke(bar, csl)
+        }
+
+        val menuGroup = (0 until bar.childCount)
+            .map { bar.getChildAt(it) }
+            .firstOrNull { it is ViewGroup && it.childCount >= 2 } as? ViewGroup ?: bar
+        // When LiquidDock is active, it renders the single continuous gliding pill,
+        // so clear static tab backgrounds and ripples to avoid disconnected highlights.
+        if (WhatsAppThemeState.floatingBar) {
+            for (i in 0 until menuGroup.childCount) {
+                val tab = menuGroup.getChildAt(i)
+                tab.background = null
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    tab.foreground = null
+                }
+            }
+            return
+        }
+        val pillFill = WhatsAppThemeState.navIndicatorColor
+            ?: if (isLight) Color.argb(46, 255, 255, 255) else Color.argb(42, 255, 255, 255)
+        val pillStroke = if (isLight) Color.argb(90, 255, 255, 255) else Color.argb(65, 255, 255, 255)
+        val insetH = dp(bar.context, 3f)
+        val insetV = dp(bar.context, 2f)
+        val strokePx = dp(bar.context, 1f).coerceAtLeast(1)
+        for (i in 0 until menuGroup.childCount) {
+            val tab = menuGroup.getChildAt(i)
+            val activeShape = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 10000f
+                setColor(pillFill)
+                setStroke(strokePx, pillStroke)
+            }
+            val activeInset = InsetDrawable(activeShape, insetH, insetV, insetH, insetV)
+            val sld = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_selected), activeInset)
+                addState(intArrayOf(android.R.attr.state_checked), activeInset)
+                addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+            }
+            tab.background = sld
+        }
     }
 
     private fun stripBottomInset(bar: ViewGroup) {
         val padV = dp(bar.context, WhatsAppThemeState.floatingPaddingVDp.toFloat())
-        if (bar.paddingTop != padV || bar.paddingBottom != padV) {
-            bar.setPaddingRelative(bar.paddingStart, padV, bar.paddingEnd, padV)
+        val padH = dp(bar.context, WhatsAppThemeState.floatingPaddingHDp.toFloat())
+        if (bar.paddingTop != padV || bar.paddingBottom != padV || bar.paddingStart != padH || bar.paddingEnd != padH) {
+            bar.setPaddingRelative(padH, padV, padH, padV)
         }
     }
 
@@ -840,6 +1272,8 @@ internal object WhatsAppThemeHooks {
         if (paddingGuarded.put(bar, true) != null) return
         bar.setOnApplyWindowInsetsListener { view, insets ->
             stripBottomInset(view as ViewGroup)
+            hideBarLabelsIfRequested(view)
+            WhatsAppLiquidDock.syncLayout(view)
             insets
         }
         bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -849,6 +1283,9 @@ internal object WhatsAppThemeHooks {
                 params.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 bar.layoutParams = params
             }
+            bar.invalidateOutline()
+            hideBarLabelsIfRequested(bar)
+            WhatsAppLiquidDock.syncLayout(bar)
         }
     }
 
@@ -1512,6 +1949,83 @@ internal object WhatsAppThemePicker {
             },
         )
 
+        // Theme style preset chips (WhatsPosed-inspired)
+        addDivider(generalThemeCard)
+        val presetWrap = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(activity, 10f), 0, dp(activity, 10f))
+        }
+        presetWrap.addView(TextView(activity).apply {
+            text = "Theme style preset"
+            textSize = 14.5f
+            setTextColor(textPrimary)
+            setPadding(0, 0, 0, dp(activity, 8f))
+        })
+        val presetScroll = HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false }
+        val presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val presets = listOf("custom" to "Custom", "ios" to "iOS Liquid", "miuix" to "MIUIX", "material" to "Material")
+        val presetButtons = mutableListOf<Pair<String, TextView>>()
+        fun stylePresetButtons() {
+            presetButtons.forEach { (id, btn) ->
+                val selected = WhatsAppThemeState.themePreset == id
+                btn.background = GradientDrawable().apply {
+                    setColor(if (selected) accent else bgColor)
+                    cornerRadius = dp(activity, 14f).toFloat()
+                    setStroke(dp(activity, 1f), if (selected) accent else dividerColor)
+                }
+                btn.setTextColor(if (selected) Color.WHITE else textPrimary)
+            }
+        }
+        presets.forEach { (id, label) ->
+            val btn = TextView(activity).apply {
+                text = label
+                textSize = 11.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(activity, 10f), dp(activity, 6f), dp(activity, 10f), dp(activity, 6f))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = dp(activity, 6f) }
+                setOnClickListener {
+                    if (!WhatsAppThemeState.enabled) return@setOnClickListener
+                    val ed = sp.edit().putString(WhatsAppThemeState.KEY_THEME_PRESET, id)
+                    when (id) {
+                        "ios" -> ed
+                            .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
+                            .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
+                            .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
+                            .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 78)
+                            .putString(WhatsAppThemeState.KEY_ACCENT, if (isDark) "#30D158" else "#25D366")
+                            .putString(WhatsAppThemeState.KEY_BUBBLE_OUT, if (isDark) "#005C4B" else "#D9FDD3")
+                        "miuix" -> ed
+                            .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
+                            .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
+                            .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
+                            .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 86)
+                            .putString(WhatsAppThemeState.KEY_ACCENT, if (isDark) "#4DA6FF" else "#0D84FF")
+                            .putString(WhatsAppThemeState.KEY_BUBBLE_OUT, if (isDark) "#134886" else "#DCEBFF")
+                        "material" -> ed
+                            .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
+                            .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, false)
+                            .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
+                            .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 92)
+                    }
+                    ed.apply()
+                    WhatsAppThemeState.syncFromPrefs(activity)
+                    stylePresetButtons()
+                    refreshCallbacks.forEach { it() }
+                }
+            }
+            presetButtons += id to btn
+            presetRow.addView(btn)
+        }
+        stylePresetButtons()
+        refreshCallbacks += { stylePresetButtons() }
+        presetScroll.addView(presetRow)
+        presetWrap.addView(presetScroll)
+        dependentRows += presetWrap
+        generalThemeCard.addView(presetWrap)
+
         fun addActionRow(card: LinearLayout, title: String, subtitle: String, onClick: () -> Unit) {
             addDivider(card)
             val row = LinearLayout(activity).apply {
@@ -1583,22 +2097,22 @@ internal object WhatsAppThemePicker {
         )
         addSwitchRow(
             navCard,
-            "Drop shadow",
-            "Show shadow under the floating bar",
-            { WhatsAppThemeState.floatingShadow },
-            {
-                sp.edit().putBoolean(WhatsAppThemeState.KEY_FLOATING_SHADOW, it).apply()
-                WhatsAppThemeState.floatingShadow = it
-            },
-        )
-        addSwitchRow(
-            navCard,
             "Hide labels",
             "Show icons only in the bottom bar",
             { WhatsAppThemeState.floatingIconsOnly },
             {
                 sp.edit().putBoolean(WhatsAppThemeState.KEY_FLOATING_ICONS_ONLY, it).apply()
                 WhatsAppThemeState.floatingIconsOnly = it
+            },
+        )
+        addSwitchRow(
+            navCard,
+            "Swipe vibration",
+            "Haptic feedback while sliding across tabs",
+            { WhatsAppThemeState.floatingHaptics },
+            {
+                sp.edit().putBoolean(WhatsAppThemeState.KEY_FLOATING_HAPTICS, it).apply()
+                WhatsAppThemeState.floatingHaptics = it
             },
         )
 
@@ -1649,9 +2163,9 @@ internal object WhatsAppThemePicker {
                     sp.edit().putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, id).apply()
                     WhatsAppThemeState.floatingShape = id
                     val mappedRadius = when (id) {
-                        "pill" -> 30
-                        "squircle" -> 18
-                        "rounded" -> 12
+                        "pill" -> 42
+                        "squircle" -> 22
+                        "rounded" -> 14
                         "sharp" -> 0
                         else -> WhatsAppThemeState.floatingRadiusDp
                     }
@@ -1677,7 +2191,7 @@ internal object WhatsAppThemePicker {
             "Corner roundness",
             "dp",
             0,
-            36,
+            60,
             { WhatsAppThemeState.floatingRadiusDp },
             {
                 sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_RADIUS, it)
@@ -1692,7 +2206,7 @@ internal object WhatsAppThemePicker {
             "Side spacing",
             "dp",
             0,
-            32,
+            48,
             { WhatsAppThemeState.floatingSideMarginDp },
             {
                 sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_SIDE_MARGIN, it).apply()
@@ -1704,7 +2218,7 @@ internal object WhatsAppThemePicker {
             "Bottom spacing",
             "dp",
             0,
-            36,
+            48,
             { WhatsAppThemeState.floatingBottomMarginDp },
             {
                 sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_BOTTOM_MARGIN, it).apply()
@@ -1740,13 +2254,53 @@ internal object WhatsAppThemePicker {
             "Height padding",
             "dp",
             0,
-            16,
+            24,
             { WhatsAppThemeState.floatingPaddingVDp },
             {
                 sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_PADDING_V, it).apply()
                 WhatsAppThemeState.floatingPaddingVDp = it
             },
         )
+        addSliderRow(
+            navCard,
+            "Horizontal padding",
+            "dp",
+            0,
+            32,
+            { WhatsAppThemeState.floatingPaddingHDp },
+            {
+                sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_PADDING_H, it).apply()
+                WhatsAppThemeState.floatingPaddingHDp = it
+            },
+        )
+        addSliderRow(
+            navCard,
+            "Icon size (0 = default)",
+            "dp",
+            0,
+            34,
+            { WhatsAppThemeState.floatingIconSizeDp },
+            {
+                val v = if (it in 1..17) 18 else it
+                sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_ICON_SIZE, v).apply()
+                WhatsAppThemeState.floatingIconSizeDp = v
+            },
+        )
+        addSliderRow(
+            navCard,
+            "Label text size (0 = default)",
+            "sp",
+            0,
+            15,
+            { WhatsAppThemeState.floatingTextSizeSp },
+            {
+                val v = if (it in 1..8) 9 else it
+                sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_TEXT_SIZE, v).apply()
+                WhatsAppThemeState.floatingTextSizeSp = v
+            },
+        )
+        addColorEntry(navCard, "Selected tab color", WhatsAppThemeState.KEY_NAV_SELECTED, { WhatsAppThemeState.navSelectedColor }, { WhatsAppThemeState.navSelectedColor = it })
+        addColorEntry(navCard, "Unselected tab color", WhatsAppThemeState.KEY_NAV_UNSELECTED, { WhatsAppThemeState.navUnselectedColor }, { WhatsAppThemeState.navUnselectedColor = it })
 
         // 3. Chat Screen (Private & Group)
         val chatCard = addSectionCard("Chat Screen")

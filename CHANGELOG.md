@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.09
+
+- **WhatsApp**
+  * Added an iOS-style Liquid Glass floating navigation bar with smooth tap/drag tab switching, uniform pill sizing, and a swipe vibration toggle.
+  * Added **iOS Liquid**, **MIUIX**, and **Material** theme presets, improved AMOLED dark and chat bubble coloring, and added customizable bar padding, icon/text sizes, and tab colors.
+
 ## 1.0.08
 
 - **WhatsApp**
