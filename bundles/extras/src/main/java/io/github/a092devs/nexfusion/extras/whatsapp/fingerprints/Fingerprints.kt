@@ -378,3 +378,11 @@ val wa_callReceivedMethod = findMethodDirect {
         matcher { usingStrings(listOf("Voip/call/received"), StringMatchType.Contains) }
     }.first()
 }
+
+val wa_statusKeyClass = findClassDirect {
+    findClass {
+        matcher {
+            usingStrings(listOf("Key(id=", "senderJid"), StringMatchType.Contains)
+        }
+    }.first()
+}

@@ -337,7 +337,7 @@ private object WhatsAppMenuDownloadHelper {
         return null
     }
 
-    private fun findVisibleStatusPage(activity: Activity): Any? {
+    fun findVisibleStatusPage(activity: Activity): Any? {
         val decor = activity.window?.decorView ?: return lastActivePage.get()?.get()
         val snapshot = synchronized(statusPages) { statusPages.toList() }
         var bestPage: Any? = null
@@ -483,11 +483,68 @@ private object WhatsAppConversationActions {
         return sSnapshotted.put(keyId, text) != text
     }
 
+    fun extractStatusKeyId(obj: Any?, statusKeyCls: Class<*>?): String? {
+        if (obj == null) return null
+        if (obj is Collection<*>) {
+            for (item in obj) {
+                extractStatusKeyId(item, statusKeyCls)?.let { return it }
+            }
+            return null
+        }
+        if (obj is Array<*>) {
+            for (item in obj) {
+                extractStatusKeyId(item, statusKeyCls)?.let { return it }
+            }
+            return null
+        }
+        val keyCls = statusKeyCls
+        val targets = ArrayList<Any>(4)
+        if (keyCls == null || keyCls.isInstance(obj)) {
+            targets.add(obj)
+        }
+        var cur: Class<*>? = obj.javaClass
+        while (cur != null && cur != Any::class.java && !cur.name.startsWith("android.")) {
+            for (f in cur.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                if (keyCls != null && !keyCls.isAssignableFrom(f.type)) continue
+                f.isAccessible = true
+                runCatching { f.get(obj) }.getOrNull()?.let { targets.add(it) }
+            }
+            cur = cur.superclass
+        }
+        for (target in targets) {
+            val s = runCatching { target.toString() }.getOrNull().orEmpty()
+            val idx = s.indexOf("Key(id=")
+            if (idx >= 0) {
+                val start = idx + 7
+                val end = s.indexOfAny(charArrayOf(',', ')'), start)
+                if (end > start) {
+                    val parsed = s.substring(start, end).trim()
+                    if (parsed.isNotBlank()) return parsed
+                }
+            }
+            if (keyCls != null && keyCls.isInstance(target)) {
+                for (name in arrayOf("id", "keyId", "messageId", "A01", "A00")) {
+                    val f = runCatching { target.javaClass.getDeclaredField(name) }.getOrNull() ?: continue
+                    if (f.type == String::class.java) {
+                        f.isAccessible = true
+                        val v = runCatching { f.get(target) as? String }.getOrNull()
+                        if (!v.isNullOrBlank()) return v
+                    }
+                }
+            }
+        }
+        return null
+    }
+
     fun findFMessageInArgs(args: Array<Any?>?, fmClass: Class<*>?): Any? {
         if (args == null || fmClass == null) return null
         for (c in args) {
             if (c == null) continue
             if (fmClass.isInstance(c)) return c
+            if (c is Collection<*>) {
+                c.firstOrNull { it != null && fmClass.isInstance(it) }?.let { return it }
+            }
             var cur: Class<*>? = c.javaClass
             while (cur != null && cur != Any::class.java && !cur.name.startsWith("android.")) {
                 for (f in cur.declaredFields) {
@@ -588,6 +645,48 @@ private object WhatsAppConversationActions {
                 },
             )
         }.onFailure { PatcherLog.error(it) { "WhatsApp: ListView.setAdapter hook failed" } }
+
+        // RecyclerView support for Conversation rows (modern WhatsApp builds use RecyclerView)
+        runCatching {
+            val rvClass = XposedHelpers.findClassIfExists("androidx.recyclerview.widget.RecyclerView", patchExecutor.classLoader)
+            val hookedRvAdapters = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Class<*>, Boolean>())
+
+            fun hookRvAdapter(adapter: Any) {
+                val cls = adapter.javaClass
+                if (!hookedRvAdapters.add(cls)) return
+                XposedBridge.hookAllMethods(cls, "onBindViewHolder", object : XC_MethodHook() {
+                    override fun afterHookedMethod(p: MethodHookParam) {
+                        val vh = p.args.getOrNull(0) ?: return
+                        val row = runCatching {
+                            XposedHelpers.getObjectField(vh, "itemView") as? ViewGroup
+                        }.getOrNull() ?: return
+                        val pos = p.args.getOrNull(1) as? Int ?: -1
+                        val listAdapter = p.thisObject as? android.widget.ListAdapter
+                        val item = (if (listAdapter != null && pos >= 0) runCatching { listAdapter.getItem(pos) }.getOrNull() else null)
+                            ?: findFMessageInArgs(arrayOf(row, vh), fmessageClass)
+                            ?: return
+                        handleEditRow(row, item)
+                        handleRevokedRow(row, item)
+                        handlePreviewRow(row, item)
+                    }
+                })
+            }
+
+            if (rvClass != null) {
+                XposedBridge.hookAllMethods(rvClass, "setAdapter", object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val rv = param.thisObject as? View ?: return
+                        val hostAct = unwrapActivity(rv.context)
+                        val tracked = currentConv.get()
+                        val inConv = (hostAct != null && hostAct.javaClass.simpleName.contains("Conversation")) ||
+                            (tracked != null && tracked.javaClass.simpleName.contains("Conversation"))
+                        if (!inConv) return
+                        val adapter = param.args.getOrNull(0) ?: return
+                        hookRvAdapter(adapter)
+                    }
+                })
+            }
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: RecyclerView.setAdapter hook failed" } }
 
         // Add "Translate Chat" to Conversation 3-dots menu
         XposedBridge.hookAllMethods(MenuInflater::class.java, "inflate", object : XC_MethodHook() {
@@ -741,16 +840,24 @@ private object WhatsAppConversationActions {
         val dateTv = if (dateId > 0) row.findViewById<TextView>(dateId) else null
         if (dateTv == null) return
 
-        val keyId = extractMsgKey(item)
-        val isRev = WhatsAppFeatureFlags.antiRevoke && isRevoked(ctx, keyId)
+        val rawKey = extractMsgKey(item)
+        val origKey = if (rawKey.isNotBlank()) resolveOriginalMsgKey(item, rawKey) else ""
+        val isRev = WhatsAppFeatureFlags.antiRevoke &&
+            (isRevoked(ctx, rawKey) || (origKey.isNotBlank() && isRevoked(ctx, origKey)))
         if (isRev) {
-            if (dateTv.getTag(TAG_REVOKED_ORIG_TEXT) == null) {
-                dateTv.setTag(TAG_REVOKED_ORIG_TEXT, dateTv.text?.toString().orEmpty())
-                dateTv.setTag(TAG_REVOKED_ORIG_COLOR, dateTv.currentTextColor)
+            val currentText = dateTv.text?.toString().orEmpty()
+            if (dateTv.getTag(TAG_REVOKED_ORIG_TEXT) == null ||
+                (!currentText.startsWith("\uD83D\uDEAB") && currentText.isNotBlank())
+            ) {
+                val clean = if (currentText.startsWith("\uD83D\uDEAB")) currentText.removePrefix("\uD83D\uDEAB").trim() else currentText
+                dateTv.setTag(TAG_REVOKED_ORIG_TEXT, clean)
+                if (dateTv.getTag(TAG_REVOKED_ORIG_COLOR) == null) {
+                    dateTv.setTag(TAG_REVOKED_ORIG_COLOR, dateTv.currentTextColor)
+                }
             }
-            val orig = dateTv.getTag(TAG_REVOKED_ORIG_TEXT) as? String ?: dateTv.text?.toString().orEmpty()
-            if (!orig.startsWith("\uD83D\uDEAB")) {
-                dateTv.text = "\uD83D\uDEAB $orig"
+            val orig = dateTv.getTag(TAG_REVOKED_ORIG_TEXT) as? String ?: ""
+            if (!currentText.startsWith("\uD83D\uDEAB")) {
+                dateTv.text = if (orig.isNotBlank()) "\uD83D\uDEAB $orig" else "\uD83D\uDEAB"
             }
             dateTv.setTextColor(0xFFEF4444.toInt())
         } else {
@@ -1196,6 +1303,7 @@ private object WhatsAppBootstrap {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     if (!WhatsAppFeatureFlags.antiRevoke) return
                     val msg = WhatsAppConversationActions.findFMessageInArgs(param.args, fmCls)
+                        ?: param.thisObject?.let { WhatsAppConversationActions.findFMessageInArgs(arrayOf(it), fmCls) }
                     if (msg != null) {
                         WhatsAppConversationActions.markRevoked(appContext, WhatsAppConversationActions.extractMsgKey(msg))
                     }
@@ -1208,6 +1316,7 @@ private object WhatsAppBootstrap {
     fun ensureAntiRevokeStatusHooked(patchExecutor: PatchExecutor, appContext: Context) {
         if (!antiRevokeStatusHooked.compareAndSet(false, true)) return
         val fmCls = runCatching { with(patchExecutor) { ::wa_fmessageClass.clazz } }.getOrNull()
+        val statusKeyCls = runCatching { with(patchExecutor) { ::wa_statusKeyClass.clazz } }.getOrNull()
         runCatching {
             val cls = with(patchExecutor) { ::wa_antiRevokeFStatusClass.clazz }
             for (m in cls.declaredMethods) {
@@ -1216,8 +1325,13 @@ private object WhatsAppBootstrap {
                         override fun beforeHookedMethod(param: MethodHookParam) {
                             if (!WhatsAppFeatureFlags.antiRevokeStatus) return
                             val msg = WhatsAppConversationActions.findFMessageInArgs(param.args, fmCls)
-                            if (msg != null) {
-                                WhatsAppConversationActions.markRevoked(appContext, WhatsAppConversationActions.extractMsgKey(msg))
+                            val key = if (msg != null) {
+                                WhatsAppConversationActions.extractMsgKey(msg)
+                            } else {
+                                WhatsAppConversationActions.extractStatusKeyId(param.args, statusKeyCls)
+                            }
+                            if (!key.isNullOrBlank()) {
+                                WhatsAppConversationActions.markRevoked(appContext, key)
                             }
                             param.result = null
                         }
@@ -1233,15 +1347,31 @@ private object WhatsAppBootstrap {
             val tagHooked = 0x4E465352 // 'NFSR'
 
             fun checkRevokedStatusUi(act: Activity, decor: View) {
-                val msg = WhatsAppConversationActions.findFMessageInArgs(arrayOf(act), fmCls) ?: return
-                val key = WhatsAppConversationActions.extractMsgKey(msg)
-                if (!WhatsAppConversationActions.isRevoked(appContext, key)) return
+                val activePage = WhatsAppMenuDownloadHelper.findVisibleStatusPage(act)
+                val candidates = listOfNotNull(activePage, act)
+                var key = ""
+                for (c in candidates) {
+                    val msg = WhatsAppConversationActions.findFMessageInArgs(arrayOf(c), fmCls)
+                    if (msg != null) {
+                        val k = WhatsAppConversationActions.extractMsgKey(msg)
+                        if (k.isNotBlank()) {
+                            key = k
+                            break
+                        }
+                    }
+                    val sk = WhatsAppConversationActions.extractStatusKeyId(c, statusKeyCls)
+                    if (!sk.isNullOrBlank()) {
+                        key = sk
+                        break
+                    }
+                }
+                if (key.isBlank() || !WhatsAppConversationActions.isRevoked(appContext, key)) return
                 val tv = (if (dateId > 0) decor.findViewById<TextView>(dateId) else null)
                     ?: (if (dateTimeId > 0) decor.findViewById<TextView>(dateTimeId) else null)
                     ?: return
                 val txt = tv.text?.toString().orEmpty()
                 if (!txt.startsWith("\uD83D\uDEAB")) {
-                    tv.text = "\uD83D\uDEAB $txt"
+                    tv.text = if (txt.isNotBlank()) "\uD83D\uDEAB $txt" else "\uD83D\uDEAB"
                     tv.setTextColor(0xFFEF4444.toInt())
                 }
             }
@@ -1537,21 +1667,11 @@ private object WhatsAppBootstrap {
             val statusUserInstance = AtomicReference<Any?>(null)
             val presenceInstance = AtomicReference<Any?>(null)
 
-            XposedBridge.hookAllConstructors(getStatusUser.declaringClass, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    statusUserInstance.set(param.thisObject)
-                }
-            })
-            XposedBridge.hookAllConstructors(sendPresenceMethod.declaringClass, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    presenceInstance.set(param.thisObject)
-                }
-            })
-
             val idLastSeenText = 0x7FFF0002
             val idJidTag = 0x7FFF0004
-            val statusCache = LruCache<String, Pair<String?, Long>>(256)
+            val statusCache = LruCache<String, Pair<String, Long>>(256)
             val inFlightJids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val pendingRows = java.util.Collections.synchronizedMap(java.util.WeakHashMap<View, Triple<TextView?, String, Any>>())
             val executor = Executors.newFixedThreadPool(6)
             val mainHandler = Handler(Looper.getMainLooper())
 
@@ -1565,6 +1685,108 @@ private object WhatsAppBootstrap {
                     }?.let { f -> f.isAccessible = true; f.get(resObj) as? String }
                 }
             }
+
+            fun requestAndBindStatus(rowView: View, tv: TextView?, waContact: Any, rawJid: String, retryAttempt: Int = 0) {
+                if (rowView.getTag(idJidTag) != rawJid) return
+                val statusInst = statusUserInstance.get()
+                val presence = presenceInstance.get()
+                if (statusInst == null || presence == null) {
+                    pendingRows[rowView] = Triple(tv, rawJid, waContact)
+                    if (retryAttempt < 4) {
+                        mainHandler.postDelayed({ requestAndBindStatus(rowView, tv, waContact, rawJid, retryAttempt + 1) }, 350L)
+                    }
+                    return
+                }
+                pendingRows.remove(rowView)
+
+                val now = SystemClock.uptimeMillis()
+                val cached = statusCache.get(rawJid)
+                if (cached != null && cached.second > now) {
+                    applyStatusTextUi(cached.first, tv, onlineLabel)
+                    return
+                }
+
+                val immediateStatus = runCatching { readStatusText(statusInst, waContact) }.getOrNull()
+                if (!immediateStatus.isNullOrBlank()) {
+                    statusCache.put(rawJid, immediateStatus to (now + 15_000L))
+                    applyStatusTextUi(immediateStatus, tv, onlineLabel)
+                }
+
+                val jidObj = WhatsAppNodeHelper.extractJid(waContact, classLoader) ?: return
+                val tokenDb = fieldTokenDb?.get(presence) ?: return
+                val tokenArgType = tokenConstructor?.parameterTypes?.firstOrNull()
+
+                if (!inFlightJids.add(rawJid)) return
+                executor.execute {
+                    try {
+                        runCatching {
+                            val tokenData = if (tcTokenMethod.parameterTypes.firstOrNull()?.isInstance(jidObj) == true) {
+                                tcTokenMethod.invoke(tokenDb, jidObj)
+                            } else null
+                            val tokenArg = if (tokenData == null || tokenArgType == null) null else {
+                                tokenData.javaClass.declaredFields.firstOrNull {
+                                    tokenArgType.isAssignableFrom(it.type)
+                                }?.let { f -> f.isAccessible = true; f.get(tokenData) }
+                            }
+                            val tokenObj = tokenConstructor?.newInstance(tokenArg)
+                            sendPresenceMethod.invoke(null, jidObj, null, tokenObj, presence)
+
+                            val statusText = readStatusText(statusInst, waContact)
+                            if (!statusText.isNullOrBlank()) {
+                                mainHandler.post {
+                                    if (rowView.getTag(idJidTag) == rawJid) {
+                                        statusCache.put(rawJid, statusText to (SystemClock.uptimeMillis() + 15_000L))
+                                        applyStatusTextUi(statusText, tv, onlineLabel)
+                                    }
+                                }
+                            } else {
+                                // Server presence response arrives asynchronously; poll local cache progressively
+                                for (delayMs in longArrayOf(300L, 900L, 2000L)) {
+                                    mainHandler.postDelayed({
+                                        if (rowView.getTag(idJidTag) != rawJid) return@postDelayed
+                                        val existing = statusCache.get(rawJid)
+                                        if (existing != null && existing.second > SystemClock.uptimeMillis()) {
+                                            applyStatusTextUi(existing.first, tv, onlineLabel)
+                                            return@postDelayed
+                                        }
+                                        val refreshed = runCatching { readStatusText(statusInst, waContact) }.getOrNull()
+                                        if (!refreshed.isNullOrBlank()) {
+                                            statusCache.put(rawJid, refreshed to (SystemClock.uptimeMillis() + 15_000L))
+                                            applyStatusTextUi(refreshed, tv, onlineLabel)
+                                        }
+                                    }, delayMs)
+                                }
+                            }
+                        }
+                    } finally {
+                        inFlightJids.remove(rawJid)
+                    }
+                }
+            }
+
+            fun flushPendingRows() {
+                if (statusUserInstance.get() == null || presenceInstance.get() == null) return
+                val snapshot = synchronized(pendingRows) { pendingRows.entries.map { it.key to it.value } }
+                if (snapshot.isEmpty()) return
+                mainHandler.post {
+                    for ((rowView, entry) in snapshot) {
+                        requestAndBindStatus(rowView, entry.first, entry.third, entry.second, 0)
+                    }
+                }
+            }
+
+            XposedBridge.hookAllConstructors(getStatusUser.declaringClass, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    statusUserInstance.set(param.thisObject)
+                    flushPendingRows()
+                }
+            })
+            XposedBridge.hookAllConstructors(sendPresenceMethod.declaringClass, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    presenceInstance.set(param.thisObject)
+                    flushPendingRows()
+                }
+            })
 
             XposedBridge.hookAllConstructors(viewHolderClass, object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
@@ -1604,6 +1826,7 @@ private object WhatsAppBootstrap {
                             !WhatsAppNodeHelper.isStatusJid(rawJid)
                         if (!isUserChat || waContact == null) {
                             rowView.setTag(idJidTag, null)
+                            pendingRows.remove(rowView)
                             tv?.text = ""
                             tv?.visibility = View.GONE
                             return
@@ -1612,63 +1835,7 @@ private object WhatsAppBootstrap {
                         rowView.setTag(idJidTag, rawJid)
                         tv?.text = ""
                         tv?.visibility = View.GONE
-
-                        val now = SystemClock.uptimeMillis()
-                        val cached = statusCache.get(rawJid)
-                        if (cached != null && cached.second > now) {
-                            applyStatusTextUi(cached.first, tv, onlineLabel)
-                            return
-                        }
-
-                        val presence = presenceInstance.get() ?: return
-                        val tokenDb = fieldTokenDb?.get(presence) ?: return
-                        val statusInst = statusUserInstance.get() ?: return
-                        val tokenArgType = tokenConstructor?.parameterTypes?.firstOrNull()
-
-                        // Show any locally known status immediately without waiting for network
-                        val immediateStatus = runCatching { readStatusText(statusInst, waContact) }.getOrNull()
-                        if (!immediateStatus.isNullOrBlank()) {
-                            statusCache.put(rawJid, immediateStatus to (now + 15_000L))
-                            applyStatusTextUi(immediateStatus, tv, onlineLabel)
-                        }
-
-                        if (!inFlightJids.add(rawJid)) return
-                        executor.execute {
-                            try {
-                                runCatching {
-                                    val tokenData = if (tcTokenMethod.parameterTypes.firstOrNull()?.isInstance(jidObj) == true) {
-                                        tcTokenMethod.invoke(tokenDb, jidObj)
-                                    } else null
-                                    val tokenArg = if (tokenData == null || tokenArgType == null) null else {
-                                        tokenData.javaClass.declaredFields.firstOrNull {
-                                            tokenArgType.isAssignableFrom(it.type)
-                                        }?.let { f -> f.isAccessible = true; f.get(tokenData) }
-                                    }
-                                    val tokenObj = tokenConstructor?.newInstance(tokenArg)
-                                    sendPresenceMethod.invoke(null, jidObj, null, tokenObj, presence)
-
-                                    val statusText = readStatusText(statusInst, waContact)
-                                    mainHandler.post {
-                                        if (rowView.getTag(idJidTag) == rawJid) {
-                                            statusCache.put(rawJid, statusText to (SystemClock.uptimeMillis() + 15_000L))
-                                            applyStatusTextUi(statusText, tv, onlineLabel)
-                                        }
-                                    }
-                                    if (statusText.isNullOrBlank()) {
-                                        mainHandler.postDelayed({
-                                            if (rowView.getTag(idJidTag) != rawJid) return@postDelayed
-                                            val refreshed = runCatching { readStatusText(statusInst, waContact) }.getOrNull()
-                                            if (!refreshed.isNullOrBlank()) {
-                                                statusCache.put(rawJid, refreshed to (SystemClock.uptimeMillis() + 15_000L))
-                                                applyStatusTextUi(refreshed, tv, onlineLabel)
-                                            }
-                                        }, 350L)
-                                    }
-                                }
-                            } finally {
-                                inFlightJids.remove(rawJid)
-                            }
-                        }
+                        requestAndBindStatus(rowView, tv, waContact, rawJid, 0)
                     }
                 }
             })

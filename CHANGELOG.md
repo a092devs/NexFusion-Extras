@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.07
+
+- **WhatsApp**
+  * **Anti-revoke messages & statuses**: Fixed the deleted (`🚫`) indicator not appearing on deleted messages and statuses.
+  * **Show last seen & online**: Fixed last seen and online status taking too long to appear on top chats or only showing after scrolling.
+
 ## 1.0.06
 
 - **Telegram:**
