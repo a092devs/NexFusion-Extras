@@ -860,13 +860,16 @@ internal object WhatsAppThemeHooks {
         return lastFrame
     }
 
-    private fun applyGlassBackdropBlur(view: View, enabled: Boolean) {
+    private fun applyGlassBackdropBlur(view: View, blurFraction: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         runCatching {
             val renderNode = XposedHelpers.callMethod(view, "getRenderNode") ?: return
             val density = view.resources.displayMetrics.density
+            val clamped = blurFraction.coerceIn(0f, 1f)
+            val enabled = clamped > 0.01f && clamped < 0.99f
             val effect = if (enabled) {
-                RenderEffect.createBlurEffect(18f * density, 18f * density, Shader.TileMode.CLAMP)
+                val radius = (18f * density * clamped).coerceAtLeast(1f)
+                RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
             } else {
                 null
             }
@@ -1041,7 +1044,12 @@ internal object WhatsAppThemeHooks {
         val bgColor = (baseColor and 0x00FFFFFF) or (alpha shl 24)
         val isLight = isLightColor(baseColor)
         val borderWidthPx = dp(bar.context, WhatsAppThemeState.floatingBorderWidthDp.toFloat())
-        val strokeAlpha = if (WhatsAppThemeState.glassNavigation) 110 else 65
+        val baseStrokeAlpha = if (WhatsAppThemeState.glassNavigation) 110 else 65
+        val strokeAlpha = if (opacityFraction <= 0.01f) {
+            0
+        } else {
+            (baseStrokeAlpha * (0.25f + 0.75f * opacityFraction)).toInt().coerceIn(0, 255)
+        }
         val strokeColor = WhatsAppThemeState.floatingBorderColor
             ?: if (WhatsAppThemeState.glassNavigation || !isLight) {
                 Color.argb(strokeAlpha, 255, 255, 255)
@@ -1105,7 +1113,7 @@ internal object WhatsAppThemeHooks {
                 override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
             }
             bar.background = glassDrawable
-            applyGlassBackdropBlur(bar, opacityFraction > 0.02f)
+            applyGlassBackdropBlur(bar, opacityFraction)
         } else {
             val gd = object : GradientDrawable() {
                 override fun onBoundsChange(r: Rect) {
@@ -1119,7 +1127,7 @@ internal object WhatsAppThemeHooks {
                 if (borderWidthPx > 0) setStroke(borderWidthPx, strokeColor)
             }
             bar.background = gd
-            applyGlassBackdropBlur(bar, false)
+            applyGlassBackdropBlur(bar, 0f)
         }
 
         // Active tab pill styling: iOS liquid glass pill when glassNavigation is on,

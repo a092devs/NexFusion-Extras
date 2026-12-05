@@ -43,7 +43,7 @@ object InstagramRequestFilter {
                 host.contains("graph.facebook.com") ||
                 path.contains("/logging_client_events") -> Rule.ANALYTICS
 
-            path.contains("/api/v2/media/seen/") -> Rule.STORY_SEEN
+            path.contains("media/seen/") || path.endsWith("/media/seen") -> Rule.STORY_SEEN
 
             path.contains("/heartbeat_and_get_viewer_count/") -> Rule.LIVE_VIEWER
 

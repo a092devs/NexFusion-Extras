@@ -404,7 +404,7 @@ internal object WhatsAppSettingsInjector {
         addRow(privacyCard, "disable_view_once", str(R.string.wa_title_disable_view_once, "Disable view once"), str(R.string.wa_desc_disable_view_once, "Open view-once media multiple times"), WhatsAppFeatureFlags.disableViewOnce) {
             WhatsAppFeatureFlags.disableViewOnce = it
         }
-        addRow(privacyCard, "dnd_mode", str(R.string.wa_title_dnd_mode, "DND mode"), str(R.string.wa_desc_dnd_mode, "Block background WhatsApp network sync"), WhatsAppFeatureFlags.dndMode) {
+        addRow(privacyCard, "dnd_mode", str(R.string.wa_title_dnd_mode, "DND mode"), str(R.string.wa_desc_dnd_mode, "Offline mode: blocks all WhatsApp sending & receiving"), WhatsAppFeatureFlags.dndMode) {
             WhatsAppFeatureFlags.dndMode = it
         }
         addRow(privacyCard, "freeze_last_seen", str(R.string.wa_title_freeze_last_seen, "Freeze last seen"), str(R.string.wa_desc_freeze_last_seen, "Stops presence updates (may make chat last seen stale)"), WhatsAppPrivacyState.freezeLastSeen) {

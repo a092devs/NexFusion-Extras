@@ -582,7 +582,7 @@ private object TelegramBootstrap {
 
 val TelegramNexFusionSettingsPatch = patch(
     name = "NexFusion settings",
-    description = "Adds a NexFusion settings button inside Telegram to toggle privacy, recovery, and speed features.",
+    description = "Adds a NexFusion settings menu inside the app to toggle features and restart quickly.",
     use = true,
 ) {
     TelegramBootstrap.ensureAllHooks(this, classLoader, appContext)

@@ -149,7 +149,7 @@
     <string name="patch_name_extended_status_video_length">Extended status video length</string>
     <string name="patch_desc_extended_status_video_length">Increases the maximum video duration limit when posting WhatsApp statuses.</string>
     <string name="patch_name_nexfusion_settings">NexFusion settings</string>
-    <string name="patch_desc_nexfusion_settings">Adds a NexFusion settings menu inside WhatsApp to toggle features and restart quickly.</string>
+    <string name="patch_desc_nexfusion_settings">Adds a NexFusion settings menu inside the app to toggle features and restart quickly.</string>
     <string name="patch_name_anti_ban_and_bootloader_spoofer">Anti-ban &amp; bootloader spoofer</string>
     <string name="patch_desc_anti_ban_and_bootloader_spoofer">Hides root, ADB, custom ROM, emulator, and unlocked bootloader properties from WhatsApp.</string>
     <string name="patch_name_show_edited_message_history">Show edited message history</string>

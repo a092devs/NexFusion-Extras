@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.11
+
+- **WhatsApp**: Fixed blue ticks on emoji reactions and voice notes, scaled frosted theme blur with opacity, and clarified DND mode offline behavior.
+- **Instagram**: Fixed anonymous story viewing.
+- **Proton VPN**: Fixed connection issues and updated promotion hiding for `5.22.3.0`.
+- **Telegram**: Fixed settings description wording.
+
 ## 1.0.10
 
 - **WhatsApp**

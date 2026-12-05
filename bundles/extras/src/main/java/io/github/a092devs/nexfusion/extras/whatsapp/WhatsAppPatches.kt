@@ -156,48 +156,62 @@ internal object WhatsAppPrivacyState {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             if (!blueOnReply || ghostMode || hideRead || pendingReadJobs.isEmpty()) return
                             val table = param.args.getOrNull(0) as? String ?: return
-                            if (table != "message") return
                             val cv = param.args.getOrNull(2) as? android.content.ContentValues ?: return
-                            if (cv.getAsInteger("from_me") != 1) return
+                            val db = param.thisObject as? android.database.sqlite.SQLiteDatabase
+                            var jid: String? = null
+                            var chatRowId: Long? = null
 
-                            var jid = cv.getAsString("key_remote_jid")
-                            if (jid.isNullOrBlank()) {
-                                val db = param.thisObject as? android.database.sqlite.SQLiteDatabase
-                                val chatRowId = cv.getAsLong("chat_row_id")
-                                if (db != null && chatRowId != null && chatRowId > 0L) {
-                                    jid = runCatching {
-                                        db.rawQuery(
-                                            "SELECT j.raw_string FROM chat c JOIN jid j ON c.jid_row_id = j._id WHERE c._id = ? LIMIT 1",
-                                            arrayOf(chatRowId.toString()),
-                                        ).use { cursor ->
-                                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                            when (table) {
+                                "message" -> {
+                                    if (cv.getAsInteger("from_me") != 1) return
+                                    jid = cv.getAsString("key_remote_jid")
+                                    chatRowId = cv.getAsLong("chat_row_id")
+                                }
+                                "message_add_on" -> {
+                                    if (cv.getAsInteger("from_me") != 1) return
+                                    chatRowId = cv.getAsLong("chat_row_id")?.takeIf { it > 0L }
+                                    if (chatRowId == null && db != null) {
+                                        val parentId = cv.getAsLong("parent_message_row_id")
+                                        if (parentId != null && parentId > 0L) {
+                                            chatRowId = runCatching {
+                                                db.rawQuery(
+                                                    "SELECT chat_row_id FROM message WHERE _id = ? LIMIT 1",
+                                                    arrayOf(parentId.toString()),
+                                                ).use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+                                            }.getOrNull()
                                         }
-                                    }.getOrNull()
+                                    }
                                 }
+                                "message_add_on_reaction" -> {
+                                    val addOnId = cv.getAsLong("message_add_on_row_id") ?: return
+                                    if (db != null && addOnId > 0L) {
+                                        val info = runCatching {
+                                            db.rawQuery(
+                                                "SELECT a.from_me, COALESCE(NULLIF(a.chat_row_id, 0), m.chat_row_id) FROM message_add_on a LEFT JOIN message m ON a.parent_message_row_id = m._id WHERE a._id = ? LIMIT 1",
+                                                arrayOf(addOnId.toString()),
+                                            ).use { c ->
+                                                if (c.moveToFirst()) c.getInt(0) to c.getLong(1) else null
+                                            }
+                                        }.getOrNull() ?: return
+                                        if (info.first != 1) return
+                                        chatRowId = info.second.takeIf { it > 0L }
+                                    }
+                                }
+                                else -> return
                             }
 
-                            val bare = jid?.substringBefore('/')?.takeIf { it.isNotBlank() }
-                            val user = bare?.substringBefore('@')
-                            val matchedKey = when {
-                                bare != null && pendingReadJobs.containsKey(bare) -> bare
-                                user != null -> pendingReadJobs.keys.firstOrNull { it.substringBefore('@') == user }
-                                else -> pendingReadJobs.keys.firstOrNull()
-                            } ?: return
-
-                            val toFlush = pendingReadJobs.remove(matchedKey)?.toList().orEmpty()
-                            if (toFlush.isEmpty()) return
-
-                            val until = System.currentTimeMillis() + 6000L
-                            allowReadForJidUntilMs[matchedKey] = until
-                            allowReadForJidUntilMs[matchedKey.substringBefore('@')] = until
-                            if (bare != null) allowReadForJidUntilMs[bare] = until
-                            if (user != null) allowReadForJidUntilMs[user] = until
-
-                            replyFlushExecutor.execute {
-                                for ((job, method) in toFlush) {
-                                    runCatching { method.invoke(job) }
-                                }
+                            if (jid.isNullOrBlank() && db != null && chatRowId != null && chatRowId > 0L) {
+                                jid = runCatching {
+                                    db.rawQuery(
+                                        "SELECT j.raw_string FROM chat c JOIN jid j ON c.jid_row_id = j._id WHERE c._id = ? LIMIT 1",
+                                        arrayOf(chatRowId.toString()),
+                                    ).use { cursor ->
+                                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                                    }
+                                }.getOrNull()
                             }
+
+                            flushPendingReadForJid(jid)
                         }
                     },
                 )
@@ -211,6 +225,10 @@ internal object WhatsAppPrivacyState {
                         val type = WhatsAppNodeHelper.getAttributeValue(node, "type")
                         val toRaw = WhatsAppNodeHelper.getAttributeValue(node, "to")
                         if (WhatsAppNodeHelper.isStatusJid(toRaw)) return
+                        if (type == "played" && !WhatsAppFeatureFlags.hidePlayed && !ghostMode && blueOnReply && !hideRead && pendingReadJobs.isNotEmpty()) {
+                            flushPendingReadForJid(toRaw)
+                            return
+                        }
                         if (isReadAllowedForJid(toRaw)) return
                         if (type == "read" && (ghostMode || hideRead || blueOnReply)) {
                             WhatsAppNodeHelper.setAttributeValue(node, "type", "inactive")
@@ -218,6 +236,34 @@ internal object WhatsAppPrivacyState {
                     }
                 })
             }.onFailure { PatcherLog.error(it) { "WhatsApp: Receipt hook failed" } }
+        }
+    }
+
+    fun hasPendingReadJobs(): Boolean = pendingReadJobs.isNotEmpty()
+
+    fun flushPendingReadForJid(jid: String?) {
+        if (pendingReadJobs.isEmpty()) return
+        val bare = jid?.substringBefore('/')?.takeIf { it.isNotBlank() }
+        val user = bare?.substringBefore('@')
+        val matchedKey = when {
+            bare != null && pendingReadJobs.containsKey(bare) -> bare
+            user != null -> pendingReadJobs.keys.firstOrNull { it.substringBefore('@') == user }
+            else -> pendingReadJobs.keys.firstOrNull()
+        } ?: return
+
+        val toFlush = pendingReadJobs.remove(matchedKey)?.toList().orEmpty()
+        if (toFlush.isEmpty()) return
+
+        val until = System.currentTimeMillis() + 6000L
+        allowReadForJidUntilMs[matchedKey] = until
+        allowReadForJidUntilMs[matchedKey.substringBefore('@')] = until
+        if (bare != null) allowReadForJidUntilMs[bare] = until
+        if (user != null) allowReadForJidUntilMs[user] = until
+
+        replyFlushExecutor.execute {
+            for ((job, method) in toFlush) {
+                runCatching { method.invoke(job) }
+            }
         }
     }
 
@@ -2036,6 +2082,19 @@ private object WhatsAppBootstrap {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     if (WhatsAppFeatureFlags.hidePlayed || WhatsAppPrivacyState.ghostMode) {
                         param.result = null
+                    } else if (WhatsAppPrivacyState.blueOnReply && !WhatsAppPrivacyState.hideRead && WhatsAppPrivacyState.hasPendingReadJobs()) {
+                        val job = param.thisObject
+                        val jid = job?.let {
+                            runCatching { XposedHelpers.getObjectField(it, "jid") as? String }.getOrNull()
+                                ?: WhatsAppNodeHelper.jidRawString(runCatching { XposedHelpers.getObjectField(it, "remoteJid") }.getOrNull())
+                                ?: it.javaClass.declaredFields.firstNotNullOfOrNull { f ->
+                                    if (f.type == String::class.java) {
+                                        f.isAccessible = true
+                                        (f.get(it) as? String)?.takeIf { s -> s.contains("@") }
+                                    } else null
+                                }
+                        }
+                        WhatsAppPrivacyState.flushPendingReadForJid(jid)
                     }
                 }
             })
@@ -2058,7 +2117,7 @@ private object WhatsAppBootstrap {
 
 val WaNexFusionSettings = patch(
     name = "NexFusion settings",
-    description = "Adds a NexFusion settings menu inside WhatsApp to toggle features and restart quickly.",
+    description = "Adds a NexFusion settings menu inside the app to toggle features and restart quickly.",
     use = false,
 ) {
     WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)

@@ -149,7 +149,7 @@
     <string name="patch_name_extended_status_video_length">延长动态视频时长</string>
     <string name="patch_desc_extended_status_video_length">提高发布 WhatsApp 视频动态时的最大时长限制。</string>
     <string name="patch_name_nexfusion_settings">NexFusion 设置</string>
-    <string name="patch_desc_nexfusion_settings">在 WhatsApp 内添加 NexFusion 设置菜单，支持快速切换功能与重启应用。</string>
+    <string name="patch_desc_nexfusion_settings">在应用内添加 NexFusion 设置菜单，支持快速切换功能与重启应用。</string>
     <string name="patch_name_anti_ban_and_bootloader_spoofer">防封号与 Bootloader 伪装</string>
     <string name="patch_desc_anti_ban_and_bootloader_spoofer">向 WhatsApp 隐藏 Root、ADB、第三方 ROM、模拟器及 Bootloader 解锁状态。</string>
     <string name="patch_name_show_edited_message_history">显示已编辑消息历史</string>

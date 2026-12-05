@@ -36,6 +36,7 @@ import io.github.a092devs.nexfusion.scopedHook
 import io.github.a092devs.nexfusion.patch
 import org.luckypray.dexkit.query.enums.StringMatchType
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
@@ -143,13 +144,39 @@ val HideSuggestedPosts = igPatch(
     PatcherLog.info { "NexFusion Instagram: suggestion endpoints are blocked through the Tigon filter" }
 }
 
+internal val ig_storySeenSendMethod = findMethodDirect {
+    val request = findMethod {
+        matcher {
+            usingStrings(listOf("media/seen/?reel=%s&live_vod=0"), StringMatchType.Contains)
+        }
+    }.first()
+    val batchClass = request.declaredClassName
+    val storeClass = findClass {
+        matcher { usingStrings(listOf("PendingReelSeenStateStore.deserializeFromDisk"), StringMatchType.Contains) }
+    }.first()
+    storeClass.methods.first { m ->
+        !Modifier.isStatic(m.modifiers) &&
+            m.returnTypeName == "void" &&
+            m.paramCount == 1 &&
+            m.paramTypeNames[0] == batchClass &&
+            m.invokes.any { it.descriptor == request.descriptor }
+    }
+}
+
 val ViewStoriesAnonymously = igPatch(
     name = "View stories anonymously",
     description = "Prevents sending story seen receipts so you do not appear in story viewer lists.",
 ) {
     InstagramRequestFilter.enable(InstagramRequestFilter.Rule.STORY_SEEN)
     InstagramRequestFilter.ensureHooks(classLoader)
-    PatcherLog.info { "NexFusion Instagram: story seen receipts are blocked through the Tigon filter" }
+    runCatching {
+        XposedBridge.hookMethod(::ig_storySeenSendMethod.method, object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = null
+            }
+        })
+    }.onFailure { PatcherLog.error(it) { "NexFusion Instagram: PendingReelSeenStateStore send hook failed, relying on Tigon filter" } }
+    PatcherLog.info { "NexFusion Instagram: story seen receipts are blocked" }
 }
 
 val ViewLiveAnonymously = igPatch(
