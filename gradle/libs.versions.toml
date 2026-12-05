@@ -2,7 +2,7 @@
 # NexFusion patcher API the bundles compile against.
 patcher = "2.1.2"
 nexfusionBuildLogic = "1.0.0"
-agp = "9.2.1"
+agp = "9.5.3"
 dexkit = "2.3.0"
 xposed = "82"
 libxposed = "102.0.0"
