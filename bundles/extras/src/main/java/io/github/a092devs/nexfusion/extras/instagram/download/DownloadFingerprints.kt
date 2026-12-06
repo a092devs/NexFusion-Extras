@@ -14,13 +14,7 @@ import org.luckypray.dexkit.result.FieldData
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Modifier
 
-// Ported from crimera/piko (GPL-3.0). This repository shipped these finders in its Piko bundle
-// until 2.6.0 replaced it with the HushGram ports; they are restored here with the download
-// implementation they belong to (see the download/ package and the NOTICE).
-//
-// The download menu anchors of Instagram: the post overflow menu, the bottom sheet menus of reels
-// and feed posts, the story menu and its rows, the highlight long-press menu, the profile picture
-// buttons, the download dialog, and the Media getters the media URLs are read with.
+// Ported from crimera/piko (GPL-3.0).
 
 internal const val USER_SESSION_CLASS = "com.instagram.common.session.UserSession"
 internal const val MEDIA_CLASS = "com.instagram.feed.media.Media"

@@ -19,12 +19,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
-// Ported from heyymichii/michii-patches (GPL-3.0):
-// - extensions/extension/src/main/java/app/linkedin/extension/MessagingPatch.java
-// - extensions/extension/src/main/java/app/linkedin/extension/DoubleTapPatch.java
-// - extensions/extension/src/main/java/app/linkedin/extension/HideAdsPatch.java and SduiComponentFilter.java
-// - extensions/extension/src/main/java/app/linkedin/extension/MaterialYou.java
-// - patches/src/main/kotlin/app/linkedin/patches/{messaging,feed,ads,theme}/
+// Ported from heyymichii/michii-patches (GPL-3.0).
 
 val HideSponsoredMessages = patch(
     name = "Hide sponsored messages",

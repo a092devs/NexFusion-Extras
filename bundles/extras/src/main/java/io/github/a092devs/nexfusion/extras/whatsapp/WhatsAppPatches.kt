@@ -41,7 +41,6 @@ internal object WhatsAppFeatureFlags {
     @Volatile var downloadProfile = false
     @Volatile var mediaPreview = false
     @Volatile var showLastSeenOnline = false
-    @Volatile var dndMode = false
     @Volatile var antiRevoke = false
     @Volatile var antiRevokeStatus = false
     @Volatile var antiDisappearing = false
@@ -128,7 +127,11 @@ internal object WhatsAppPrivacyState {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val job = param.thisObject ?: return
                         if (!jobClass.isInstance(job)) return
-                        val lid = runCatching { XposedHelpers.getObjectField(job, "jid") as? String }.getOrNull() ?: return
+                        val lid = runCatching {
+                            WhatsAppNodeHelper.jidRawString(XposedHelpers.getObjectField(job, "jid"))
+                        }.getOrNull() ?: runCatching {
+                            WhatsAppNodeHelper.jidRawString(XposedHelpers.getObjectField(job, "chatJid"))
+                        }.getOrNull() ?: return
                         if (lid.isEmpty() || lid.contains("lid_me") || lid.contains("status_me")) return
                         if (isReadAllowedForJid(lid)) return
                         val isStatus = WhatsAppNodeHelper.isStatusJid(lid)
@@ -272,12 +275,17 @@ internal object WhatsAppPrivacyState {
         runCatching {
             XposedBridge.hookMethod(with(patchExecutor) { ::wa_stanzaWriterMethod.method }, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!ghostMode && !hideDelivered) return
                     val node = param.args.getOrNull(0) ?: return
                     if (WhatsAppNodeHelper.getTag(node) != "receipt") return
-                    if (!WhatsAppNodeHelper.revealsDelivery(node)) return
                     val toRaw = WhatsAppNodeHelper.getAttributeValue(node, "to") ?: return
                     if (WhatsAppNodeHelper.isStatusJid(toRaw) || WhatsAppNodeHelper.isNewsletterJid(toRaw)) return
+                    val type = WhatsAppNodeHelper.getAttributeValue(node, "type")
+                    if (type == "played" && (WhatsAppFeatureFlags.hidePlayed || ghostMode)) {
+                        param.result = null
+                        return
+                    }
+                    if (!ghostMode && !hideDelivered) return
+                    if (!WhatsAppNodeHelper.revealsDelivery(node)) return
                     param.result = null
                 }
             })
@@ -1259,7 +1267,6 @@ private object WhatsAppBootstrap {
     private val updatesFilterHooked = AtomicBoolean(false)
     private val statusNoAutoSkipHooked = AtomicBoolean(false)
     private val hidePlayedHooked = AtomicBoolean(false)
-    private val dndHooked = AtomicBoolean(false)
 
     fun syncAndEnsureCoreHooks(patchExecutor: PatchExecutor, classLoader: ClassLoader, appContext: Context) {
         WhatsAppSettingsInjector.ensureHooked(classLoader, patchExecutor.bundle.apkPath)
@@ -1276,7 +1283,6 @@ private object WhatsAppBootstrap {
         WhatsAppFeatureFlags.downloadProfile = WhatsAppPrefs.getBool(appContext, "download_profile", WhatsAppFeatureFlags.downloadProfile)
         WhatsAppFeatureFlags.mediaPreview = WhatsAppPrefs.getBool(appContext, "media_preview", WhatsAppFeatureFlags.mediaPreview)
         WhatsAppFeatureFlags.showLastSeenOnline = WhatsAppPrefs.getBool(appContext, "show_last_seen_online", WhatsAppFeatureFlags.showLastSeenOnline)
-        WhatsAppFeatureFlags.dndMode = WhatsAppPrefs.getBool(appContext, "dnd_mode", WhatsAppFeatureFlags.dndMode)
         WhatsAppFeatureFlags.antiRevoke = WhatsAppPrefs.getBool(appContext, "anti_revoke", WhatsAppFeatureFlags.antiRevoke)
         WhatsAppFeatureFlags.antiRevokeStatus = WhatsAppPrefs.getBool(appContext, "anti_revoke_status", WhatsAppFeatureFlags.antiRevokeStatus)
         WhatsAppFeatureFlags.antiDisappearing = WhatsAppPrefs.getBool(appContext, "anti_disappearing", WhatsAppFeatureFlags.antiDisappearing)
@@ -1304,7 +1310,6 @@ private object WhatsAppBootstrap {
         WhatsAppPrivacyState.ensureReadHooks(patchExecutor)
         WhatsAppPrivacyState.ensureStanzaHooked(patchExecutor)
         ensureViewOnceHooked(patchExecutor)
-        ensureDndHooked(patchExecutor)
         ensureAntiRevokeHooked(patchExecutor, appContext)
         ensureAntiRevokeStatusHooked(patchExecutor, appContext)
         ensureAntiDisappearingHooked(patchExecutor)
@@ -1357,17 +1362,6 @@ private object WhatsAppBootstrap {
                 }
             }
         }.onFailure { PatcherLog.error(it) { "WhatsApp: DisableViewOnce failed" } }
-    }
-
-    fun ensureDndHooked(patchExecutor: PatchExecutor) {
-        if (!dndHooked.compareAndSet(false, true)) return
-        runCatching {
-            XposedBridge.hookMethod(with(patchExecutor) { ::wa_dndModeMethod.method }, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (WhatsAppFeatureFlags.dndMode) param.result = null
-                }
-            })
-        }.onFailure { PatcherLog.error(it) { "WhatsApp: DndMode failed" } }
     }
 
     fun ensureAntiRevokeHooked(patchExecutor: PatchExecutor, appContext: Context) {
@@ -2098,7 +2092,17 @@ private object WhatsAppBootstrap {
                     }
                 }
             })
-        }.onFailure { PatcherLog.error(it) { "WhatsApp: HidePlayed failed" } }
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: HidePlayed job failed" } }
+        runCatching {
+            val m = with(patchExecutor) { ::wa_senderPlayedBusinessMethod.method }
+            XposedBridge.hookMethod(m, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (WhatsAppFeatureFlags.hidePlayed || WhatsAppPrivacyState.ghostMode) {
+                        param.result = null
+                    }
+                }
+            })
+        }.onFailure { PatcherLog.error(it) { "WhatsApp: HidePlayed business hook failed" } }
     }
 
     private fun applyStatusTextUi(status: String?, tv: TextView?, onlineLabel: String) {
@@ -2436,16 +2440,6 @@ val WaBlockCalls = patch(
     }.onFailure { PatcherLog.error(it) { "WhatsApp: BlockCalls failed" } }
 }
 
-val WaDndMode = patch(
-    name = "DND mode",
-    description = "Blocks WhatsApp's background message handler so you appear completely offline inside the app.",
-    use = false,
-) {
-    WhatsAppPrefs.markPatchEnabled(appContext, "dnd_mode")
-    WhatsAppFeatureFlags.dndMode = WhatsAppPrefs.getBool(appContext, "dnd_mode", true)
-    WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)
-}
-
 val WaShowLastSeenOnline = patch(
     name = "Show last seen and online",
     description = "Displays each contact's last seen timestamp and online indicator on the conversation list.",
@@ -2579,7 +2573,6 @@ val WhatsAppPatches = arrayOf(
     WaUnlimitedPinnedChats,
     WaHdMediaQuality,
     WaBlockCalls,
-    WaDndMode,
     WaShowLastSeenOnline,
     WaThemeCustomization,
 )

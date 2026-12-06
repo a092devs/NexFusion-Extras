@@ -42,7 +42,7 @@ internal object TelegramPrefs {
     @Volatile private var prefs: SharedPreferences? = null
 
     fun init(context: Context): SharedPreferences {
-        return prefs ?: context.applicationContext
+        return prefs ?: (context.applicationContext ?: context)
             .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .also { prefs = it }
     }

@@ -6,7 +6,7 @@
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/v/release/a092devs/NexFusion-Extras?style=flat&color=1f6feb&labelColor=21262d&logo=github&label=Release" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Format-.nxb%20(Signed%20APK)-8957e5?style=flat&labelColor=21262d" alt="Format: .nxb" />
     <img src="https://img.shields.io/badge/LSPosed-API%20101%2F102-8957e5?style=flat&labelColor=21262d" alt="LSPosed API 101/102" />
-    <img src="https://img.shields.io/badge/Targets-18%20Applications-238636?style=flat&labelColor=21262d" alt="Targets: 18 Applications" />
+    <img src="https://img.shields.io/badge/Targets-19%20Applications-238636?style=flat&labelColor=21262d" alt="Targets: 19 Applications" />
     <img src="https://img.shields.io/badge/Icon-Hardware%20Silicon%20Matrix-1f6feb?style=flat&labelColor=21262d" alt="Hardware Silicon Matrix" />
     <a href="https://t.me/NexFusion"><img src="https://img.shields.io/badge/Telegram%20Channel-@NexFusion-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
     <a href="https://t.me/a092devs"><img src="https://img.shields.io/badge/Telegram-@a092devs-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Support" /></a>
@@ -143,7 +143,7 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 </details>
 
 <details>
-<summary><b>💬 Social & Communication (7 Targets)</b> — <i>Instagram, X (Twitter), LinkedIn, Discord, Truecaller, Telegram, WhatsApp</i></summary>
+<summary><b>💬 Social & Communication (8 Targets)</b> — <i>Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram, WhatsApp</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
@@ -151,6 +151,7 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 | **Instagram** | `com.instagram.android` | **NexFusion** media downloader (posts, carousels, Reels, Stories, Highlights, profile pictures) with modern card-style Download Options UI, custom save directory, per-username subfolders, and timestamp naming; sponsored post, Reels, and Story ad removal; anonymous Story, Live, DM, and disappearing media viewing; always show full captions; disable swipe to camera; hide Notes tray; disable repost button; hide community notes; remove space under tab bar; Reels auto-scroll; rounded post corners; ask before refresh; upload Instants from gallery; fake GPS location spoofing; tracking link sanitizer; ghost mode & block screenshot detection. |
 | **X (Twitter)** | `com.twitter.android` | Promoted post and ad removal; video and GIF download unlock; sanitize share links; disable timeline auto-refresh; bypass Compose sensitive media blur; block outdated-app prompts; telemetry blocking; Premium upsell removal. |
 | **LinkedIn** | `com.linkedin.android` | Anonymous profile viewing; 1-tap media downloader for photos, carousels, and MP4 videos; sanitize copy and share links; bypass `safety/go` redirects; hide suggested posts, promoted jobs, and Premium upsell banners; feed filters; Material You dynamic palette; suppress tracking telemetry. |
+| **Pinterest** | `com.pinterest` | Download highest-quality images and videos (closeup action button & overflow menu); remove sponsored pins and collapse ad views; sanitize shared & copied links; neutralize advertising ID; disable AppsFlyer tracking; suppress email confirmation dialogs; hide comments; hide search history. |
 | **Discord** | `com.discord` | Revenge client mod loader (`revenge.min.js`) with non-blocking cached startup, JS-to-Native `RevengeBridge`, custom themes, custom fonts, Android 12+ Material You system colors, repackaged resource package fix, and React Native developer support. |
 | **Truecaller** | `com.truecaller` | Enable Premium, Disable ads (banner, interstitial, Ads V2), Disable telemetry, Disable update prompts, Disable call button haptics. |
 | **Telegram** | `org.telegram.messenger` | Local Premium, Disable sponsored messages, Allow content saving, Enable saving stories, Hide seen status, Hide typing status, Hide story views, Hide online status, Prevent secret media self-destruct, Boost download speed, Boost upload speed, Hide app update prompts. |

@@ -6,10 +6,7 @@ import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.patch
 import java.lang.reflect.Modifier
 
-// Ported from rushiranpise/morphe-patches (GPL-3.0):
-// - Spoof WARP+ Unlimited UI via AccountData constructor and field interception
-// - Disable telemetry via AnalyticsService and Firebase dispatch suppression
-// - Disable SSL pinning via OkHttp CertificatePinner bypass
+// Ported from rushiranpise/morphe-patches (GPL-3.0).
 
 val CloudflareWarpUnlockWarpPlus = patch(
     name = "Spoof WARP+ Unlimited UI",

@@ -895,7 +895,7 @@ internal object WhatsAppMediaHelper {
 }
 
 internal class WhatsAppEditHistoryStore(context: android.content.Context) :
-    android.database.sqlite.SQLiteOpenHelper(context.applicationContext, "nf_wa_edits.db", null, 2) {
+    android.database.sqlite.SQLiteOpenHelper(context.applicationContext ?: context, "nf_wa_edits.db", null, 2) {
 
     override fun onCreate(db: android.database.sqlite.SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS edits (id INTEGER PRIMARY KEY AUTOINCREMENT, msg_key TEXT, body TEXT, ts INTEGER)")

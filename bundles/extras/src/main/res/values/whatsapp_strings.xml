@@ -60,8 +60,6 @@
     <string name="wa_desc_blue_on_reply">Keep read receipts hidden until you send a reply</string>
     <string name="wa_title_disable_view_once">Disable view once</string>
     <string name="wa_desc_disable_view_once">Open view-once media multiple times</string>
-    <string name="wa_title_dnd_mode">DND mode</string>
-    <string name="wa_desc_dnd_mode">Block background WhatsApp network sync</string>
     <string name="wa_title_freeze_last_seen">Freeze last seen</string>
     <string name="wa_desc_freeze_last_seen">Stops presence updates (may make chat last seen stale)</string>
     <string name="wa_title_ghost_mode">Ghost mode</string>

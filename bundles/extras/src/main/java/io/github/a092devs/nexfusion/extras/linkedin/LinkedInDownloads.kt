@@ -27,12 +27,7 @@ import io.github.a092devs.nexfusion.patch
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-// Ported from heyymichii/michii-patches (GPL-3.0):
-// - extensions/extension/src/main/java/app/linkedin/extension/DownloadMediaPatch.java
-// - extensions/extension/src/main/java/app/linkedin/extension/Downloads.java
-// - extensions/extension/src/main/java/app/linkedin/extension/MediaItem.java
-// - extensions/extension/src/main/java/app/linkedin/extension/SduiMediaDownload.java
-// - patches/src/main/kotlin/app/linkedin/patches/download/DownloadMediaPatch.kt
+// Ported from heyymichii/michii-patches (GPL-3.0).
 
 val DownloadMedia = patch(
     name = "Download media",

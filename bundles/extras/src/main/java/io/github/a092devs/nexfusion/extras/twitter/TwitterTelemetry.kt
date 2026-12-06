@@ -8,11 +8,7 @@ import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.hookMethod
 import java.util.concurrent.locks.ReentrantLock
 
-// Ported from kveld9/kveld-extra-morphe-patches (GPL-3.0), TwitterBlockTelemetryPatch.kt (the
-// bytecode side). Upstream replaces the tracker URL string literals in place and drops the
-// Firebase Performance getInstance null checks; this port filters the URLs at the network layer and
-// stubs the same measurement and trace entry points at runtime. The upstream manifest purge
-// (permission strips, component disables, Sentry metadata removal) has no runtime equivalent.
+// Ported from kveld9/kveld-extra-morphe-patches (GPL-3.0).
 
 internal fun IHook.installTelemetryFilters() {
     installOkhttpFilters()

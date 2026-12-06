@@ -132,8 +132,6 @@
     <string name="patch_desc_hd_media_quality">默认以高清画质发送图片和视频。</string>
     <string name="patch_name_add_audio_to_sticker">为贴纸添加音频</string>
     <string name="patch_desc_add_audio_to_sticker">启用 WhatsApp 隐藏的为贴纸添加音频与声音功能。</string>
-    <string name="patch_name_dnd_mode">勿扰模式</string>
-    <string name="patch_desc_dnd_mode">开启后拦截 WhatsApp 的网络连接。</string>
     <string name="patch_name_show_last_seen_and_online">显示最后上线与在线状态</string>
     <string name="patch_desc_show_last_seen_and_online">在聊天列表页面显示联系人的最后上线时间与在线指示点。</string>
     <string name="patch_name_download_view_once">下载单次查看媒体</string>

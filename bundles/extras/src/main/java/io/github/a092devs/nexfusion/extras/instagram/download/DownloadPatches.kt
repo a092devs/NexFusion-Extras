@@ -48,11 +48,7 @@ import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
-// Restored from this repository's Piko bundle: the Instagram download patches as they shipped
-// until release 2.6.0 replaced that bundle's Instagram side with the HushGram ports (recovered
-// from commit 5d4f3b7^; originally ported from crimera/piko (GPL-3.0) — see the NOTICE). Only the
-// package, the imports and the main handler's initialization changed (the handler is lazy now, so
-// the unit test JVM can load this file); the menus, the media reading and the saving are unchanged.
+// Ported from crimera/piko (GPL-3.0).
 
 private const val DOWNLOAD_OPTION = "NEXFUSION_DOWNLOAD"
 private const val DOWNLOAD_LABEL = "NexFusion"

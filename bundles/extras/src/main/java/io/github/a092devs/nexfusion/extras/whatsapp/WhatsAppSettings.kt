@@ -37,7 +37,7 @@ internal object WhatsAppPrefs {
     @Volatile private var prefs: SharedPreferences? = null
 
     fun init(context: Context): SharedPreferences {
-        return prefs ?: context.applicationContext
+        return prefs ?: (context.applicationContext ?: context)
             .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .also { prefs = it }
     }
@@ -64,24 +64,26 @@ internal object WhatsAppSettingsInjector {
         if (!apkPath.isNullOrBlank()) bundleApkPath = apkPath
         if (!installed.compareAndSet(false, true)) return
         runCatching {
-            val homeClass = XposedHelpers.findClassIfExists(
-                "com.whatsapp.home.ui.HomeActivity",
-                classLoader,
-            ) ?: XposedHelpers.findClassIfExists("com.whatsapp.HomeActivity", classLoader)
-            if (homeClass != null) {
-                XposedBridge.hookAllMethods(homeClass, "onCreateOptionsMenu", object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        val activity = param.thisObject as? Activity ?: return
-                        val menu = param.args.firstOrNull() as? Menu ?: return
-                        if (menu.findItem(0x7F901001) != null) return
-                        val item = menu.add(0, 0x7F901001, 9999, "NexFusion")
-                        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-                        item.setOnMenuItemClickListener {
-                            showSettingsDialog(activity)
-                            true
-                        }
+            val homeClasses = listOfNotNull(
+                XposedHelpers.findClassIfExists("com.whatsapp.home.ui.HomeActivity", classLoader),
+                XposedHelpers.findClassIfExists("com.whatsapp.HomeActivity", classLoader),
+            ).distinct()
+            val menuHook = object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    val menu = param.args.firstOrNull() as? Menu ?: return
+                    if (menu.findItem(0x7F901001) != null) return
+                    val item = menu.add(0, 0x7F901001, 9999, "NexFusion")
+                    item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                    item.setOnMenuItemClickListener {
+                        showSettingsDialog(activity)
+                        true
                     }
-                })
+                }
+            }
+            for (homeClass in homeClasses) {
+                XposedBridge.hookAllMethods(homeClass, "onCreateOptionsMenu", menuHook)
+                XposedBridge.hookAllMethods(homeClass, "onPrepareOptionsMenu", menuHook)
             }
         }.onFailure { PatcherLog.error(it) { "WhatsApp: Settings injection failed" } }
     }
@@ -403,9 +405,6 @@ internal object WhatsAppSettingsInjector {
         }
         addRow(privacyCard, "disable_view_once", str(R.string.wa_title_disable_view_once, "Disable view once"), str(R.string.wa_desc_disable_view_once, "Open view-once media multiple times"), WhatsAppFeatureFlags.disableViewOnce) {
             WhatsAppFeatureFlags.disableViewOnce = it
-        }
-        addRow(privacyCard, "dnd_mode", str(R.string.wa_title_dnd_mode, "DND mode"), str(R.string.wa_desc_dnd_mode, "Offline mode: blocks all WhatsApp sending & receiving"), WhatsAppFeatureFlags.dndMode) {
-            WhatsAppFeatureFlags.dndMode = it
         }
         addRow(privacyCard, "freeze_last_seen", str(R.string.wa_title_freeze_last_seen, "Freeze last seen"), str(R.string.wa_desc_freeze_last_seen, "Stops presence updates (may make chat last seen stale)"), WhatsAppPrivacyState.freezeLastSeen) {
             WhatsAppPrivacyState.freezeLastSeen = it

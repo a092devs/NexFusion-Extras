@@ -12,12 +12,7 @@ import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.patch
 import org.luckypray.dexkit.wrap.DexMethod
 
-// Ported from heyymichii/michii-patches (GPL-3.0),
-// extensions/extension/src/main/java/app/linkedin/extension and patches/src/main/kotlin/app/linkedin/patches.
-//
-// Upstream rewrites every ClipboardManager.setPrimaryClip / Intent.putExtra(String, String) call site
-// in LinkedIn's dex to ShareLinkPatch methods. Hooking the framework methods inside the LinkedIn
-// process reaches the same call sites, including the copy and share paths of bundled libraries.
+// Ported from heyymichii/michii-patches (GPL-3.0).
 
 val SanitizeShareLinks = patch(
     name = "Sanitize share links",

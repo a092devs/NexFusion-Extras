@@ -60,8 +60,6 @@
     <string name="wa_desc_blue_on_reply">隐藏已读回执，直到您在该对话中回复消息</string>
     <string name="wa_title_disable_view_once">禁用单次查看</string>
     <string name="wa_desc_disable_view_once">反复打开阅后即焚媒体</string>
-    <string name="wa_title_dnd_mode">勿扰模式</string>
-    <string name="wa_desc_dnd_mode">阻止 WhatsApp 后台消息连接</string>
     <string name="wa_title_freeze_last_seen">冻结最后上线时间</string>
     <string name="wa_desc_freeze_last_seen">阻止发送在线状态更新（可能导致聊天最后上线时间不刷新）</string>
     <string name="wa_title_ghost_mode">幽灵模式</string>

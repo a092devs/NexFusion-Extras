@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.12
+
+- **Pinterest** *(New)*: Added support for downloading highest-quality images and videos, removing sponsored pins and ad views, sanitizing shared and copied links, neutralizing advertising ID, disabling AppsFlyer tracking, dismissing email confirmation dialogs, hiding comments, and hiding search history.
+- **WhatsApp**: Removed DND Mode to resolve message sending delays and failures, and fixed NexFusion settings menu visibility, Hide read receipts, Hide played receipts, and Disable view once.
+- **X (Twitter)**: Updated ad removal, video download unlocking, premium upsell removal, update screen blocking, DM call hiding, search suggestion pausing, sensitive media, video auto-scroll, timeline auto-refresh, and Grok hiding for X `12.48.1`.
+
 ## 1.0.11
 
 - **WhatsApp**: Fixed blue ticks on emoji reactions and voice notes, scaled frosted theme blur with opacity, and clarified DND mode offline behavior.

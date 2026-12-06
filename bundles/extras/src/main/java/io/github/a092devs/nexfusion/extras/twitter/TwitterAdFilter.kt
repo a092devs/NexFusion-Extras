@@ -3,11 +3,7 @@ package io.github.a092devs.nexfusion.extras.twitter
 import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.PatcherLog
 
-// Ported from kveld9/kveld-extra-morphe-patches (GPL-3.0), TwitterRemoveAdsPatch.kt.
-// Upstream prepends the same promoted-item test to the timeline item presenter and the post detail
-// presenter and returns the empty presenter for suppressed items. This port runs that test as a
-// before-hook on X 12.35's unified presenter funnel (com.x.urt.b.a) and returns the empty presenter
-// singleton when it matches.
+// Ported from kveld9/kveld-extra-morphe-patches (GPL-3.0).
 
 /** One promoted-item probe, mirroring a branch of the upstream adItemTestSmali test. */
 internal data class AdProbe(val modelClass: String, val field: String, val call: String? = null)

@@ -12,6 +12,7 @@ import io.github.a092devs.nexfusion.extras.instagram.InstagramPatches
 import io.github.a092devs.nexfusion.extras.jiohotstar.JioHotstarPatches
 import io.github.a092devs.nexfusion.extras.linkedin.LinkedInPatches
 import io.github.a092devs.nexfusion.extras.nokoprint.NokoPrintPatches
+import io.github.a092devs.nexfusion.extras.pinterest.PinterestPatches
 import io.github.a092devs.nexfusion.extras.primevideo.PrimeVideoPatches
 import io.github.a092devs.nexfusion.extras.protonvpn.ProtonVpnPatches
 import io.github.a092devs.nexfusion.extras.readera.ReadEraPatches
@@ -223,6 +224,11 @@ class ExtrasPatches : PatchBundle {
                 appName = "Discord",
                 packageName = "com.discord",
                 patches = DiscordPatches,
+            ),
+            AppPatchInfo(
+                appName = "Pinterest",
+                packageName = "com.pinterest",
+                patches = PinterestPatches,
             ),
         )
 }

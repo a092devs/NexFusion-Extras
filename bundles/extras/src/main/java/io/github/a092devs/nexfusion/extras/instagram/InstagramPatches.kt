@@ -41,33 +41,7 @@ import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
 
-/**
- * Instagram patches ported from SysAdminDoc/HushGram (GPL-3.0),
- * supporting Instagram 453.0.0.57.79, 453.0.0.55.79, 452.1.0.53.64, 452.0.0.48.64,
- * 451.0.0.53.80, 450.0.0.46.79, 447.0.0.55.81, and compatible versions.
- *
- * Three kinds of mechanism are used, and only these:
- *
- * - InstagramRequestFilter hooks `TigonServiceLayer.startRequest`, the kept Instagram API entry
- *   point, and answers the matched endpoints with an unreachable address. The ad, suggested,
- *   story-seen, live-viewer and analytics rules all ride on it. The endpoints each rule matches
- *   are asserted in InstagramPatchesTest.
- * - The ad injector is resolved with DexKit once per process and made to answer that nothing went
- *   in (see InstagramAds), the one ad mechanism that never reaches a request endpoint.
- * - Framework hooks: Window flag handling, ClipData text sharing and the screen capture
- *   callbacks, none of which depend on Instagram's obfuscation.
- * - The download menu hooks restored from this repository's own Piko bundle (see
- *   instagram/download/ and the NOTICE).
- *
- * Removed in this pass, because they only logged or hooked class names that do not exist in
- * release builds: "View DMs anonymously" and "Disable typing status" (both need the direct
- * message targets upstream resolves structurally, HushGram direct/seen and direct/typing), and
- * the log-only stubs "Ask before like", "Ask before refresh", "Disable video autoplay",
- * "Remove build expired popup" and "Open developer options" (each has a real upstream
- * implementation to port, from HushGram feed/confirm/, misc/buildexpiry/ and
- * misc/developeroptions/). "Download any media" was restored from the Piko bundle instead.
- * See the audit report for the backlog.
- */
+// Ported from SysAdminDoc/HushGram (GPL-3.0).
 
 private const val FLAG_SECURE = 0x2000
 private fun withoutSecure(flags: Int): Int = flags and FLAG_SECURE.inv()

@@ -194,7 +194,7 @@ internal object NexFusionInstagramSettings {
     }
 
     private fun prefs(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+        (context.applicationContext ?: context).getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
 
     private class HomeLongClickListener(private val activity: Activity) : View.OnLongClickListener {
         override fun onLongClick(v: View?): Boolean {

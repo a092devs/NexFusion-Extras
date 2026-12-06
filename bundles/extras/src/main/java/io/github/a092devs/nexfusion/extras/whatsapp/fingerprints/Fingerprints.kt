@@ -80,7 +80,7 @@ val wa_viewOnceMethods = findMethodListDirect {
         matcher { usingStrings(listOf("INSERT_VIEW_ONCE_SQL"), StringMatchType.Contains) }
     }.first()
     val iface = marker.invokes.mapNotNull { it.declaredClass }.first {
-        Modifier.isInterface(it.modifiers) && it.methods.size == 2
+        Modifier.isInterface(it.modifiers) && it.methods.size in 1..4
     }
     val impls = findClass {
         matcher { interfaces { add(iface.name) } }
@@ -117,12 +117,6 @@ val wa_forwardTagMethod = findMethodDirect {
             (m.paramTypeNames[0] == "int" || m.paramTypeNames[0] == "long") &&
             m.returnTypeName == "void"
     }
-}
-
-val wa_dndModeMethod = findMethodDirect {
-    findMethod {
-        matcher { usingStrings(listOf("MessageHandler/start"), StringMatchType.Equals) }
-    }.first()
 }
 
 val wa_setPinnedLimitMethod = findMethodDirect {
@@ -369,6 +363,15 @@ val wa_sendPlayedJobClass = findClassDirect {
     findClass {
         matcher { className("SendPlayedReceiptJob", StringMatchType.Contains) }
     }.first()
+}
+
+val wa_senderPlayedBusinessMethod = findMethodDirect {
+    val cls = findClass {
+        matcher { usingStrings(listOf("sendmethods/sendClearDirty"), StringMatchType.Contains) }
+    }.first()
+    cls.methods.first { m ->
+        m.paramCount > 0 && m.paramTypeNames[0] == "java.util.Set"
+    }
 }
 
 val wa_callReceivedMethod = findMethodDirect {

@@ -4,39 +4,33 @@ import io.github.a092devs.nexfusion.IHook
 import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.hookMethod
 
-// Ported from kveld9/kveld-extra-morphe-patches (GPL-3.0), TwitterFlagUtils.kt's neutralizeFlag.
-// The upstream patch rewrites the flag read in each call site's bytecode; this bundle instead hooks
-// the feature-switch repositories' boolean accessors and substitutes false for the registered names
-// (X 12.35: com.x.featureswitches.FeatureSwitchesRepositoryImpl.getBoolean and
-// com.x.featureswitches.FakeFeatureSwitchesRepository.getBoolean/peekBoolean, both (String, Z) -> Z).
+// Ported from crimera/piko & kveld9/kveld-extra-morphe-patches (GPL-3.0).
 
-/** Classes that serve FeatureSwitchesRepository boolean reads in X 12.35. */
 private val FLAG_REPOSITORY_CLASSES = listOf(
     "com.x.featureswitches.FeatureSwitchesRepositoryImpl",
+    "com.x.featureswitches.FeatureSwitchesManagerImpl",
     "com.x.featureswitches.FakeFeatureSwitchesRepository",
     "com.twitter.util.config.UserPreferences",
     "com.twitter.util.config.FeatureSwitches",
 )
 
 private val neutralizedFlags = LinkedHashSet<String>()
+private val enabledFlags = LinkedHashSet<String>()
 private val zeroedIntFlags = LinkedHashSet<String>()
 private var flagHookInstalled = false
 
-/**
- * Registers integer [flags] to be forced to 0 (such as timeline startup trim thresholds)
- * and installs the shared accessor hook on first use.
- */
 fun IHook.zeroTwitterIntFlags(vararg flags: String) {
     synchronized(zeroedIntFlags) { zeroedIntFlags.addAll(flags) }
     ensureTwitterFlagHooks()
 }
 
-/**
- * Registers [flags] to be forced to false and installs the shared accessor hook on first use.
- * Each patch registers its own flags, so a disabled patch never contributes any.
- */
 fun IHook.neutralizeTwitterFlags(vararg flags: String) {
     synchronized(neutralizedFlags) { neutralizedFlags.addAll(flags) }
+    ensureTwitterFlagHooks()
+}
+
+fun IHook.enableTwitterFlags(vararg flags: String) {
+    synchronized(enabledFlags) { enabledFlags.addAll(flags) }
     ensureTwitterFlagHooks()
 }
 
@@ -57,15 +51,38 @@ private fun IHook.ensureTwitterFlagHooks() {
                     method.hookMethod {
                         before = { param ->
                             val flagName = param.args.getOrNull(0) as? String
-                            if (flagName != null &&
-                                synchronized(neutralizedFlags) { neutralizedFlags.contains(flagName) }
-                            ) {
-                                param.result = false
+                            if (flagName != null) {
+                                if (synchronized(neutralizedFlags) { neutralizedFlags.contains(flagName) }) {
+                                    param.result = false
+                                } else if (synchronized(enabledFlags) { enabledFlags.contains(flagName) }) {
+                                    param.result = true
+                                }
                             }
                         }
                     }
                 }.onSuccess { hooked++ }
             }
+        }
+        for (method in cls.declaredMethods) {
+            if (method.name != "getFeatureSwitchValue") continue
+            if (method.parameterTypes.size != 2) continue
+            if (method.parameterTypes[0] != String::class.java) continue
+            runCatching {
+                method.hookMethod {
+                    before = { param ->
+                        val flagName = param.args.getOrNull(0) as? String
+                        if (flagName != null) {
+                            if (synchronized(neutralizedFlags) { neutralizedFlags.contains(flagName) }) {
+                                param.result = false
+                            } else if (synchronized(enabledFlags) { enabledFlags.contains(flagName) }) {
+                                param.result = true
+                            } else if (synchronized(zeroedIntFlags) { zeroedIntFlags.contains(flagName) }) {
+                                param.result = 0
+                            }
+                        }
+                    }
+                }
+            }.onSuccess { hooked++ }
         }
         for (methodName in listOf("getInt", "peekInt")) {
             for (method in cls.declaredMethods) {

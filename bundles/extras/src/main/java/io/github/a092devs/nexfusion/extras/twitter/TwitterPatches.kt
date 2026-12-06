@@ -13,23 +13,17 @@ import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.hookMethod
 import io.github.a092devs.nexfusion.morphe.findMethodListDirect
 import io.github.a092devs.nexfusion.patch
+import org.luckypray.dexkit.query.enums.StringMatchType
 import java.lang.reflect.Method
 
-// Ported from kveld9/kveld-extra-morphe-patches (GPL-3.0),
-// patches/src/main/kotlin/app/morphe/patches/twitter/ - the upstream patches rewrite smali at build
-// time against X 12.34.0-prod.01; this bundle installs equivalent runtime hooks against
-// X 12.35.0-prod.01 (com.twitter.android).
-//
-// Not ported, with reasons: the upstream manifest and resource edits (permission strips, component
-// disables, Sentry metadata removal) have no runtime equivalent. The Timeline UI, Post & Profile UI,
-// Drawer Items, deep-link, share-link, font and other UI patches are separate upstream patches that
-// this port does not cover yet.
+// Ported from crimera/piko & kveld9/kveld-extra-morphe-patches (GPL-3.0).
 
 val TwitterRemoveAds = patch(
     name = "Remove Ads",
     description = "Removes promoted posts, trends, and ads from timeline feeds.",
     use = false,
 ) {
+    neutralizeTwitterFlags("ssp_ads_dsp_client_context_enabled")
     installTwitterAdSuppressor()
 }
 
@@ -38,6 +32,11 @@ val TwitterUnlockVideoDownloads = patch(
     description = "Lets you save videos and GIFs with the app's built-in download option without Premium.",
     use = false,
 ) {
+    enableTwitterFlags(
+        "allow_video_downloads",
+        "allow_download_status",
+        "allow_download",
+    )
     installVideoDownloadUnlock()
 }
 
@@ -64,8 +63,30 @@ val TwitterRemovePremiumUpsell = patch(
     use = false,
 ) {
     neutralizeTwitterFlags(
+        "subscriptions_enabled",
         "subscriptions_upsells_premium_home_nav_enabled",
         "subscriptions_upsells_premium_home_nav_offer_enabled",
+        "subscriptions_upsells_get_verified_profile",
+        "subscriptions_upsells_get_verified_drawer_card_enabled",
+        "subscriptions_upsells_get_verified_drawer_card_discount_enabled",
+        "subscriptions_upsells_get_verified_drawer_pill_enabled",
+        "subscriptions_upsells_get_verified_profile_card",
+        "subscriptions_upsells_get_verified_profile_discount_own_enabled",
+        "subscriptions_upsells_get_verified_profile_discount_visitor_enabled",
+        "subscriptions_upsells_get_verified_profile_rotation_enabled",
+        "subscriptions_upsells_verified_profile_visitor_upsell_enabled",
+        "subscriptions_upsells_verified_profile_visitor_upsell_redesign_enabled",
+        "subscriptions_upsells_articles_post_composer_promo_variant_enabled",
+        "subscriptions_upsells_bookmark_folders_enabled",
+        "subscriptions_upsells_highlights_enabled",
+        "subscriptions_upsells_quick_display_settings",
+        "subscriptions_upsells_home_nav_upgrade_cadence_enabled",
+        "subscriptions_upsells_drawer_discount_enabled",
+        "subscriptions_upsells_drawer_offer_pill_enabled",
+        "subscriptions_upsells_4k_video_upload_composer_enabled",
+        "subscriptions_upsells_full_hd_video_upload_composer_enabled",
+        "subscriptions_upsells_full_hd_video_upload_discount_enabled",
+        "subscriptions_upsells_long_video_upload_composer_enabled",
     )
     installProfileUpsellDisabler()
 }
@@ -200,7 +221,10 @@ val TwitterDisableAutoRefresh = patch(
         "home_timeline_auto_refresh_policy_enabled",
         "android_timeline_auto_refresh_enabled",
         "timeline_auto_refresh_interval",
+        "enable_auto_refresh",
+        "reschedule_auto_refresh_on_app_foreground",
     )
+    enableTwitterFlags("pause_auto_refresh_on_app_background")
     zeroTwitterIntFlags(
         "android_xlite_home_timeline_start_trim_entries_to_keep",
         "android_xlite_home_timeline_start_trim_min_entries",
@@ -219,6 +243,10 @@ val TwitterHideGrok = patch(
         "grok_button_enabled",
         "grok_share_sheet_enabled",
         "grok_chat_enabled",
+        "grok_lite_for_x_premium",
+        "grok_lite_synthetic_enabled",
+        "grok_modelselector_enabled",
+        "grok_bot_upsell",
     )
 }
 
@@ -280,7 +308,38 @@ private const val QUICK_PROMOTE_DESCRIPTOR =
 private const val MOBILE_ADS_INIT_DESCRIPTOR =
     "Lcom/x/googlessp/init/b;->a:(Lkotlin/coroutines/jvm/internal/ContinuationImpl;)Ljava/lang/Object;"
 
-private fun IHook.installTwitterAdSuppressor() {
+private val twitter_presenterFunnelMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.urt.", StringMatchType.StartsWith) }
+            returnType = "com.x.presenter.a"
+            paramCount = 5
+        }
+    }
+}
+
+private val twitter_quickPromoteMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.urt.items.post.quickpromote.", StringMatchType.StartsWith) }
+            name = "a"
+            paramCount = 5
+        }
+    }
+}
+
+private val twitter_googleSspInitMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.googlessp.init.", StringMatchType.StartsWith) }
+            name = "a"
+            returnType = "java.lang.Object"
+            paramCount = 1
+        }
+    }
+}
+
+private fun PatchExecutor.installTwitterAdSuppressor() {
     val filter = TwitterAdFilter(classLoader)
     val missing = filter.missingProbeClasses()
     if (missing.isNotEmpty()) {
@@ -335,11 +394,20 @@ private fun IHook.installTwitterAdSuppressor() {
             }
         }
     }
-    var hookedFunnel = hookMethodsIfExists(
-        "com.x.urt.g", "a", "presenter funnel (12.46+)",
-        shape = { it.size == 5 && it[0] == java.lang.Integer.TYPE },
-        block = adSuppressorBlock,
-    )
+    var hookedFunnel = 0
+    runCatching {
+        for (dm in ::twitter_presenterFunnelMethods.dexMethodList) {
+            dm.hookMethod(adSuppressorBlock)
+            hookedFunnel++
+        }
+    }
+    if (hookedFunnel == 0) {
+        hookedFunnel = hookMethodsIfExists(
+            "com.x.urt.g", "a", "presenter funnel (12.46+)",
+            shape = { it.size == 5 && it[0] == java.lang.Integer.TYPE },
+            block = adSuppressorBlock,
+        )
+    }
     if (hookedFunnel == 0) {
         hookedFunnel = hookMethodsIfExists(
             "com.x.urt.b", "a", "presenter funnel",
@@ -376,11 +444,21 @@ private fun IHook.installTwitterAdSuppressor() {
         hookCatching(PRESENTER_FUNNEL_DESCRIPTOR_12_37, adSuppressorBlock)
         hookCatching(PRESENTER_FUNNEL_DESCRIPTOR, adSuppressorBlock)
     }
+    runCatching {
+        for (dm in ::twitter_quickPromoteMethods.dexMethodList) {
+            dm.hookMethod { before = { param -> param.result = null } }
+        }
+    }
     hookCatching(QUICK_PROMOTE_DESCRIPTOR) {
         before = { param -> param.result = null }
     }
     hookMethodsIfExists("com.x.urt.items.post.quickpromote.b", "a", "quick promote tray") {
         before = { param -> param.result = null }
+    }
+    runCatching {
+        for (dm in ::twitter_googleSspInitMethods.dexMethodList) {
+            dm.hookMethod { before = { param -> param.result = java.lang.Boolean.FALSE } }
+        }
     }
     hookCatching(MOBILE_ADS_INIT_DESCRIPTOR) {
         before = { param -> param.result = java.lang.Boolean.FALSE }
@@ -389,7 +467,98 @@ private fun IHook.installTwitterAdSuppressor() {
 
 // ---- Unlock Video Downloads ---------------------------------------------------------------------
 
-private fun IHook.installVideoDownloadUnlock() {
+private val twitter_mediaDownloadCallers = findMethodListDirect {
+    findMethod {
+        matcher {
+            invokeMethods {
+                add {
+                    declaredClass = "com.x.media.download.d"
+                    name = "c"
+                }
+            }
+        }
+    }
+}
+
+private val twitter_subscriptionBoolMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.subscriptions.", StringMatchType.StartsWith) }
+            returnType = "boolean"
+            paramCount = 0
+        }
+    }
+}
+
+private val twitter_downloadableToStringMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.models.", StringMatchType.StartsWith) }
+            name = "toString"
+            usingStrings(listOf("isDownloadable"), StringMatchType.Contains)
+        }
+    }
+}
+
+private val twitter_fileDownloaderMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            returnType = "boolean"
+            usingStrings(listOf("mediaEntity", "url"), StringMatchType.Contains)
+        }
+    }
+}
+
+private val twitter_mediaOptionsMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            usingStrings(listOf("media_options_sheet"), StringMatchType.Contains)
+        }
+    }
+}
+
+private fun PatchExecutor.installVideoDownloadUnlock() {
+    // Enable media downloader feature flags and JsonMediaEntity allowDownloadStatus
+    runCatching {
+        XposedHelpers.findClassIfExists(
+            "com.twitter.model.json.core.JsonMediaEntity\$\$JsonObjectMapper",
+            classLoader,
+        )?.let { mapperCls ->
+            XposedBridge.hookAllMethods(mapperCls, "parse", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val res = param.result ?: return
+                    runCatching { XposedHelpers.setBooleanField(res, "allowDownloadStatus", true) }
+                }
+            })
+        }
+    }
+
+    runCatching {
+        for (dm in ::twitter_fileDownloaderMethods.dexMethodList) {
+            dm.hookMethod {
+                before { param -> param.result = true }
+            }
+        }
+    }
+
+    runCatching {
+        for (dm in ::twitter_mediaOptionsMethods.dexMethodList) {
+            dm.hookMethod {
+                before { TwitterDownloadGate.enterSite() }
+                after { TwitterDownloadGate.exitSite() }
+            }
+        }
+    }
+
+    runCatching {
+        for (dm in ::twitter_mediaDownloadCallers.dexMethodList) {
+            dm.hookMethod {
+                before { TwitterDownloadGate.enterSite() }
+                after { TwitterDownloadGate.exitSite() }
+            }
+        }
+    }
+
     // Upstream forces the Premium check to true inside download call sites;
     // the gate marks those methods, so the override only applies while a download surface builds.
     val siteBlock: HookDsl<IHookCallback>.() -> Unit = {
@@ -419,23 +588,36 @@ private fun IHook.installVideoDownloadUnlock() {
         block = siteBlock,
     )
 
-    // X 12.35 subscription check
-    hookCatching("Lcom/x/subscriptions/q;->g:()Z") {
-        after = { param ->
-            if (param.result == false && TwitterDownloadGate.isInsideSite()) param.result = true
-        }
-    }
-    // X 12.37+ subscription check (overriding boolean accessors while inside download flow)
-    for (subClass in listOf("com.x.subscriptions.p", "com.x.subscriptions.r", "com.x.subscriptions.s", "com.x.subscriptions.t")) {
-        for (methodName in listOf("c", "f", "g", "h", "i", "l", "m", "n", "o", "p")) {
-            hookMethodsIfExists(
-                subClass,
-                methodName,
-                "subscriptions premium check ($subClass.$methodName)",
-                shape = { it.isEmpty() },
-            ) {
+    var hookedSubscriptions = 0
+    runCatching {
+        for (dm in ::twitter_subscriptionBoolMethods.dexMethodList) {
+            dm.hookMethod {
                 after = { param ->
                     if (param.result == false && TwitterDownloadGate.isInsideSite()) param.result = true
+                }
+            }
+            hookedSubscriptions++
+        }
+    }
+    if (hookedSubscriptions == 0) {
+        // X 12.35 subscription check
+        hookCatching("Lcom/x/subscriptions/q;->g:()Z") {
+            after = { param ->
+                if (param.result == false && TwitterDownloadGate.isInsideSite()) param.result = true
+            }
+        }
+        // X 12.37+ subscription check (overriding boolean accessors while inside download flow)
+        for (subClass in listOf("com.x.subscriptions.p", "com.x.subscriptions.r", "com.x.subscriptions.s", "com.x.subscriptions.t", "com.x.subscriptions.a0")) {
+            for (methodName in listOf("c", "f", "g", "h", "i", "l", "m", "n", "o", "p", "q")) {
+                hookMethodsIfExists(
+                    subClass,
+                    methodName,
+                    "subscriptions premium check ($subClass.$methodName)",
+                    shape = { it.isEmpty() },
+                ) {
+                    after = { param ->
+                        if (param.result == false && TwitterDownloadGate.isInsideSite()) param.result = true
+                    }
                 }
             }
         }
@@ -451,16 +633,37 @@ private fun IHook.installVideoDownloadUnlock() {
         }
     }
 
-    // The media models gate the save action on their own isDownloadable flag; upstream forces it on
-    // in every constructor return path.
-    // X 12.37+:
-    installDownloadableFlag("com.x.models.v4", "j", "video")
-    installDownloadableFlag("com.x.models.p4", "g", "GIF")
-    installDownloadableFlag("com.x.models.s4", "g", "video meta")
-    // X 12.35 - 12.38:
-    installDownloadableFlag("com.x.models.w4", "j", "video (legacy)")
-    installDownloadableFlag("com.x.models.q4", "g", "GIF (legacy)")
-    installDownloadableFlag("com.x.models.t4", "g", "video meta (legacy)")
+    // Force isDownloadable on com.x.models.* media classes resolved dynamically via DexKit
+    val hookedModelClasses = HashSet<String>()
+    runCatching {
+        for (dm in ::twitter_downloadableToStringMethods.dexMethodList) {
+            val clsName = dm.declaredClassName
+            if (!hookedModelClasses.add(clsName)) continue
+            val cls = runCatching { classLoader.loadClass(clsName) }.getOrNull() ?: continue
+            val targetField = when {
+                cls.declaredFields.any { it.name == "j" && it.type == Boolean::class.javaPrimitiveType } -> "j"
+                cls.declaredFields.any { it.name == "g" && it.type == Boolean::class.javaPrimitiveType } -> "g"
+                else -> null
+            }
+            if (targetField != null) {
+                installDownloadableFlag(clsName, targetField, clsName.substringAfterLast('.'))
+            }
+        }
+    }
+    if (hookedModelClasses.isEmpty()) {
+        // X 12.48+:
+        installDownloadableFlag("com.x.models.y4", "j", "video (12.48+)")
+        installDownloadableFlag("com.x.models.v4", "g", "video meta (12.48+)")
+        installDownloadableFlag("com.x.models.s4", "g", "GIF (12.48+)")
+        // X 12.37+:
+        installDownloadableFlag("com.x.models.v4", "j", "video")
+        installDownloadableFlag("com.x.models.p4", "g", "GIF")
+        installDownloadableFlag("com.x.models.s4", "g", "video meta")
+        // X 12.35 - 12.38:
+        installDownloadableFlag("com.x.models.w4", "j", "video (legacy)")
+        installDownloadableFlag("com.x.models.q4", "g", "GIF (legacy)")
+        installDownloadableFlag("com.x.models.t4", "g", "video meta (legacy)")
+    }
 }
 
 private fun IHook.installDownloadableFlag(className: String, fieldName: String, label: String) {
@@ -505,6 +708,15 @@ private fun IHook.installUpdateScreenBlock() {
     hookMethodsIfExists("com.x.android.appupdate.l", "a", "in-app update 12.37+") {
         before = { param -> param.result = null }
     }
+    hookMethodsIfExists("com.x.android.appupdate.h", "f", "in-app update 12.48+") {
+        before = { param -> param.result = null }
+    }
+    hookMethodsIfExists("com.x.android.appupdate.h", "g", "in-app update prompt 12.48+") {
+        before = { param -> param.result = null }
+    }
+    hookMethodsIfExists("com.x.android.appupdate.h", "i", "in-app update check 12.48+") {
+        before = { param -> param.result = null }
+    }
 }
 
 // ---- Remove Premium Upsell ----------------------------------------------------------------------
@@ -526,12 +738,11 @@ private fun IHook.installProfileUpsellDisabler() {
 // ---- Control Video Auto Scroll ------------------------------------------------------------------
 
 private fun IHook.installAutoScrollDisabler() {
-    // PersistentVideoSettings (com.x.media.playback.settings.persistent.h): the constructor stores
-    // its first four boolean parameters into fields a..d; c is isAutoAdvanceEnabled, i.e. args[2].
+    // PersistentVideoSettings (com.x.media.playback.settings.persistent.h): c is isAutoAdvanceEnabled (args[2]).
     hookAllConstructorsIfExists("com.x.media.playback.settings.persistent.h", "video auto scroll") {
         before = { param ->
             val types = param.parameterTypes
-            if (types.size == 7 && (0 until 4).all { types[it] == Boolean::class.javaPrimitiveType }) {
+            if (types.size >= 4 && (0 until 4).all { types[it] == Boolean::class.javaPrimitiveType }) {
                 param.args[2] = false
             }
         }
@@ -540,24 +751,47 @@ private fun IHook.installAutoScrollDisabler() {
 
 // ---- DM Debloat ---------------------------------------------------------------------------------
 
-private fun IHook.installDmCallButtonHider() {
-    // Upstream pins the show-calls boolean (2nd parameter) of the DM chat composable to false.
-    hookMethodsIfExists(
-        "com.x.dm.chat.composables.r0",
-        "d",
-        "DM call buttons",
-        shape = {
-            it.size == 7 && it[0].name == "com.x.dms.components.chat.v4" &&
-                it[1] == Boolean::class.javaPrimitiveType
-        },
-    ) {
-        before = { param -> param.args[1] = false }
+private val twitter_dmCallButtonMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.dm.chat.composables.", StringMatchType.StartsWith) }
+            name = "d"
+            paramCount = 7
+        }
+    }
+}
+
+private fun PatchExecutor.installDmCallButtonHider() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_dmCallButtonMethods.dexMethodList) {
+            val p0 = dm.paramTypeNames.getOrNull(0) ?: continue
+            val p1 = dm.paramTypeNames.getOrNull(1) ?: continue
+            if (p0.startsWith("com.x.dms.components.chat.") && p1 == "boolean") {
+                dm.hookMethod {
+                    before { param -> param.args[1] = false }
+                }
+                hooked++
+            }
+        }
+    }
+    if (hooked == 0) {
+        hookMethodsIfExists(
+            "com.x.dm.chat.composables.r0",
+            "d",
+            "DM call buttons",
+            shape = {
+                it.size == 7 && it[0].name == "com.x.dms.components.chat.v4" &&
+                    it[1] == Boolean::class.javaPrimitiveType
+            },
+        ) {
+            before = { param -> param.args[1] = false }
+        }
     }
 }
 
 // ---- Pause Search Suggestions -------------------------------------------------------------------
 
-/** The recent-search persist suspend body (fingerprinted by "search_recent_v3" upstream). */
 private const val SEARCH_PERSIST_DESCRIPTOR =
     "Lcom/x/repositories/search/p;->c:(Lcom/x/models/search/r;" +
         "Lkotlin/coroutines/jvm/internal/SuspendLambda;)Ljava/lang/Object;"
@@ -565,8 +799,13 @@ private const val SEARCH_PERSIST_DESCRIPTOR =
 private val searchPersistMethods = findMethodListDirect {
     findMethod {
         matcher {
-            usingStrings("search_recent_v3")
+            declaredClass {
+                className("com.x.repositories.search.", StringMatchType.StartsWith)
+                usingStrings("search_recent_v3")
+            }
+            name = "c"
             returnType = "java.lang.Object"
+            paramCount = 2
         }
     }
 }
@@ -607,8 +846,16 @@ private const val BLUR_WRAPPER_CLASS = "com.x.models.interstitial.h"
 private const val BLUR_INTERSTITIAL_CLASS = "com.x.models.interstitial.e"
 
 private fun IHook.installSensitiveMediaDisabler() {
-    // Upstream returns from every constructor right after the super call, so the blur field keeps
-    // its null default. Runtime equivalent: null the blur constructor argument before it is stored.
+    // X 12.48+: com.x.models.interstitial.i wraps com.x.models.interstitial.f
+    hookAllConstructorsIfExists("com.x.models.interstitial.i", "sensitive media blur (12.48+)") {
+        before = { param ->
+            val types = param.parameterTypes
+            for (index in param.args.indices) {
+                if (types.getOrNull(index)?.name == "com.x.models.interstitial.f") param.args[index] = null
+            }
+        }
+    }
+    // X 12.35: com.x.models.interstitial.h wraps com.x.models.interstitial.e
     hookAllConstructorsIfExists(BLUR_WRAPPER_CLASS, "sensitive media blur") {
         before = { param ->
             val types = param.parameterTypes
