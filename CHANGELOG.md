@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.14
+
+- **Pinterest:** Fixed crash when opening pins or photos with image/video downloading enabled.
+- **WhatsApp:** Fixed View Once with unlimited View Once enabled so the sender is still notified, and prevented Blue Ticks on Reply from marking chat messages as read when opening View Once or playing media.
+
 ## 1.0.13
 
 - **X:** Fixed hook compatibility on the latest X update.

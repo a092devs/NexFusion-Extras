@@ -748,7 +748,8 @@ internal object PinterestMediaStore {
         val res = root.resources
         val saveId = res.getIdentifier("save_pinit_bt", "id", "com.pinterest")
         val saveView = if (saveId != 0) root.findViewById<View>(saveId) else null
-        val bar = findActionBar(saveView ?: root) ?: return
+        val bar = findActionBar(root, saveView) ?: return
+        if (isUnsafeContainer(bar)) return
 
         val existing = bar.getTag(closeupTag) as? TextView
         val button = existing ?: TextView(bar.context).apply {
@@ -794,6 +795,7 @@ internal object PinterestMediaStore {
     }
 
     fun injectOverflowMenuOption(container: ViewGroup) {
+        if (isUnsafeContainer(container)) return
         if (container.getTag(overflowTag) != null) return
         val media = resolveDownloadForCurrentPin() ?: return
         container.setTag(overflowTag, true)
@@ -853,18 +855,47 @@ internal object PinterestMediaStore {
         }
     }
 
-    private fun findActionBar(start: View): ViewGroup? {
-        var cur: View? = start
+    private fun isUnsafeContainer(view: View): Boolean {
+        if (view is android.widget.AdapterView<*>) return true
+        var cls: Class<*>? = view.javaClass
+        while (cls != null && cls != ViewGroup::class.java && cls != Any::class.java) {
+            val name = cls.name
+            if (name.contains("RecyclerView") || name.contains("ViewPager")) return true
+            cls = cls.superclass
+        }
+        return false
+    }
+
+    private fun findActionBar(root: View, saveView: View?): ViewGroup? {
+        val res = root.resources
+        val actionNames = listOf(
+            "action_module_overflow_icon",
+            "action_module_share_icon",
+            "action_module_share_icon_sab",
+            "overflow_button",
+        )
+        for (name in actionNames) {
+            val id = res.getIdentifier(name, "id", "com.pinterest")
+            if (id != 0) {
+                val target = root.findViewById<View>(id)
+                val parent = target?.parent as? ViewGroup
+                if (parent != null && !isUnsafeContainer(parent)) {
+                    return parent
+                }
+            }
+        }
+        var cur: View? = saveView ?: root
         for (i in 0 until 7) {
             val parent = cur?.parent as? ViewGroup ?: break
-            val res = parent.resources
-            for (name in listOf("action_module_overflow_icon", "action_module_share_icon", "action_module_share_icon_sab", "overflow_button")) {
-                val id = res.getIdentifier(name, "id", "com.pinterest")
+            if (isUnsafeContainer(parent)) break
+            for (name in actionNames) {
+                val id = parent.resources.getIdentifier(name, "id", "com.pinterest")
                 if (id != 0 && parent.findViewById<View>(id) != null) return parent
             }
             cur = parent
         }
-        return null
+        val fallbackParent = saveView?.parent as? ViewGroup
+        return fallbackParent?.takeIf { !isUnsafeContainer(it) }
     }
 
     private fun resolveTint(bar: ViewGroup): ColorStateList? {

@@ -365,6 +365,19 @@ val wa_sendPlayedJobClass = findClassDirect {
     }.first()
 }
 
+val wa_jobManagerClass = findClassDirect {
+    findClass {
+        matcher { usingStrings(listOf("WaJobManager/start"), StringMatchType.Contains) }
+    }.first()
+}
+
+val wa_jobManagerAddMethod = findMethodDirect {
+    val cls = wa_jobManagerClass()
+    cls.methods.first { m ->
+        m.paramCount == 1 && m.paramTypeNames[0] == "org.whispersystems.jobqueue.Job"
+    }
+}
+
 val wa_senderPlayedBusinessMethod = findMethodDirect {
     val cls = findClass {
         matcher { usingStrings(listOf("sendmethods/sendClearDirty"), StringMatchType.Contains) }

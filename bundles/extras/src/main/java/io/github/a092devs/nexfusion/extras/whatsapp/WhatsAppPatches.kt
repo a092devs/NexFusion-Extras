@@ -228,10 +228,6 @@ internal object WhatsAppPrivacyState {
                         val type = WhatsAppNodeHelper.getAttributeValue(node, "type")
                         val toRaw = WhatsAppNodeHelper.getAttributeValue(node, "to")
                         if (WhatsAppNodeHelper.isStatusJid(toRaw)) return
-                        if (type == "played" && !WhatsAppFeatureFlags.hidePlayed && !ghostMode && blueOnReply && !hideRead && pendingReadJobs.isNotEmpty()) {
-                            flushPendingReadForJid(toRaw)
-                            return
-                        }
                         if (isReadAllowedForJid(toRaw)) return
                         if (type == "read" && (ghostMode || hideRead || blueOnReply)) {
                             WhatsAppNodeHelper.setAttributeValue(node, "type", "inactive")
@@ -1347,8 +1343,24 @@ private object WhatsAppBootstrap {
         )
     }
 
+    private val waJobManagerRef = AtomicReference<Any?>(null)
+    private val viewOnceReceiptExecutor = Executors.newSingleThreadExecutor()
+    private val notifiedViewOnceIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    @Volatile private var jobManagerHooked = false
+
     fun ensureViewOnceHooked(patchExecutor: PatchExecutor) {
         if (!viewOnceHooked.compareAndSet(false, true)) return
+        if (!jobManagerHooked) {
+            jobManagerHooked = true
+            runCatching {
+                val jmCls = with(patchExecutor) { ::wa_jobManagerClass.clazz }
+                XposedBridge.hookAllConstructors(jmCls, object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        waJobManagerRef.set(param.thisObject)
+                    }
+                })
+            }.onFailure { PatcherLog.error(it) { "WhatsApp: WaJobManager ctor hook failed" } }
+        }
         runCatching {
             with(patchExecutor) {
                 for (dm in ::wa_viewOnceMethods.dexMethodList) {
@@ -1356,12 +1368,153 @@ private object WhatsAppBootstrap {
                         before { param ->
                             if (!WhatsAppFeatureFlags.disableViewOnce) return@before
                             val value = param.args.getOrNull(0) as? Int ?: return@before
-                            if (value == 1) param.args[0] = 0
+                            if (value != 1) return@before
+                            val fMessage = param.thisObject ?: return@before
+                            val keyObj = findKeyObject(fMessage)
+                            if (keyObj != null && isKeyFromMe(keyObj)) return@before
+
+                            // Keep View Once state at 0 locally so media can be opened again.
+                            param.args[0] = 0
+
+                            if (WhatsAppPrivacyState.ghostMode || WhatsAppFeatureFlags.hidePlayed) return@before
+                            if (keyObj != null) {
+                                dispatchViewOncePlayedReceipt(patchExecutor, fMessage, keyObj)
+                            }
                         }
                     }
                 }
             }
         }.onFailure { PatcherLog.error(it) { "WhatsApp: DisableViewOnce failed" } }
+    }
+
+    private fun findKeyObject(fMessage: Any): Any? {
+        var cur: Class<*>? = fMessage.javaClass
+        while (cur != null && cur != Any::class.java) {
+            for (f in cur.declaredFields) {
+                if (f.type.isPrimitive || f.type == String::class.java) continue
+                f.isAccessible = true
+                val v = runCatching { f.get(fMessage) }.getOrNull() ?: continue
+                if (!extractIdFromKeyObjSimple(v).isNullOrBlank()) return v
+            }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun extractIdFromKeyObjSimple(keyObj: Any): String? {
+        val direct = runCatching { XposedHelpers.getObjectField(keyObj, "id") as? String }.getOrNull()
+            ?: runCatching { XposedHelpers.getObjectField(keyObj, "A01") as? String }.getOrNull()
+        if (!direct.isNullOrBlank() && direct.length >= 6) return direct
+        val s = runCatching { keyObj.toString() }.getOrNull() ?: return null
+        return Regex("id=([A-Za-z0-9_\\-]{6,})").find(s)?.groupValues?.getOrNull(1)
+    }
+
+    private fun isKeyFromMe(keyObj: Any): Boolean {
+        runCatching { return XposedHelpers.getBooleanField(keyObj, "from_me") }.getOrNull()
+        var cur: Class<*>? = keyObj.javaClass
+        while (cur != null && cur != Any::class.java) {
+            for (f in cur.declaredFields) {
+                if (f.type == Boolean::class.javaPrimitiveType) {
+                    f.isAccessible = true
+                    return runCatching { f.getBoolean(keyObj) }.getOrDefault(false)
+                }
+            }
+            cur = cur.superclass
+        }
+        return false
+    }
+
+    private fun findJidInKey(keyObj: Any): Any? {
+        var cur: Class<*>? = keyObj.javaClass
+        while (cur != null && cur != Any::class.java) {
+            for (f in cur.declaredFields) {
+                if (f.type.isPrimitive || f.type == String::class.java) continue
+                f.isAccessible = true
+                val v = runCatching { f.get(keyObj) }.getOrNull() ?: continue
+                if (WhatsAppNodeHelper.jidRawString(v) != null) return v
+            }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun findSenderUserJid(fMessage: Any, remoteJid: Any): Any? {
+        val remoteRaw = WhatsAppNodeHelper.jidRawString(remoteJid) ?: return null
+        if (!remoteRaw.endsWith("@g.us")) return null
+        var cur: Class<*>? = fMessage.javaClass
+        while (cur != null && cur != Any::class.java) {
+            for (m in cur.declaredMethods) {
+                if (m.parameterCount == 0 && m.returnType.name.endsWith("UserJid")) {
+                    val v = runCatching {
+                        m.isAccessible = true
+                        m.invoke(fMessage)
+                    }.getOrNull()
+                    if (v != null && WhatsAppNodeHelper.jidRawString(v) != remoteRaw) return v
+                }
+            }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun findRowId(fMessage: Any): Long {
+        var cur: Class<*>? = fMessage.javaClass
+        while (cur != null && cur != Any::class.java) {
+            for (f in cur.declaredFields) {
+                if (f.type == Long::class.javaPrimitiveType) {
+                    f.isAccessible = true
+                    val v = runCatching { f.getLong(fMessage) }.getOrDefault(0L)
+                    if (v in 1L..999_999_999_999L) return v
+                }
+            }
+            cur = cur.superclass
+        }
+        return 0L
+    }
+
+    private fun dispatchViewOncePlayedReceipt(patchExecutor: PatchExecutor, fMessage: Any, keyObj: Any) {
+        val messageId = extractIdFromKeyObjSimple(keyObj) ?: return
+        if (!notifiedViewOnceIds.add(messageId)) return
+        if (notifiedViewOnceIds.size > 512) notifiedViewOnceIds.clear()
+
+        val remoteJid = findJidInKey(keyObj) ?: return
+        val participant = findSenderUserJid(fMessage, remoteJid)
+        val rowId = findRowId(fMessage)
+
+        viewOnceReceiptExecutor.execute {
+            runCatching {
+                val jm = waJobManagerRef.get() ?: return@runCatching
+                val addMethod = with(patchExecutor) { ::wa_jobManagerAddMethod.method }
+                val sendPlayedCls = with(patchExecutor) { ::wa_sendPlayedJobClass.clazz }
+                val sendPlayedCtor = sendPlayedCls.declaredConstructors.firstOrNull { c ->
+                    c.parameterCount >= 1
+                } ?: return@runCatching
+                val pInfoCls = sendPlayedCtor.parameterTypes[0]
+                val pInfoCtor = pInfoCls.declaredConstructors.firstOrNull() ?: return@runCatching
+
+                val known = arrayOf<Any?>(remoteJid, participant, arrayOf(rowId), arrayOf(messageId))
+                val pInfoArgs = pInfoCtor.parameterTypes.mapIndexed { i, type ->
+                    when {
+                        i < known.size -> known[i]
+                        type == Boolean::class.javaPrimitiveType -> false
+                        else -> null
+                    }
+                }.toTypedArray()
+                val participantInfo = pInfoCtor.apply { isAccessible = true }.newInstance(*pInfoArgs)
+                val jobArgs = sendPlayedCtor.parameterTypes.mapIndexed { i, type ->
+                    when {
+                        i == 0 -> participantInfo
+                        type == Boolean::class.javaPrimitiveType -> false
+                        type == Int::class.javaPrimitiveType -> 0
+                        else -> null
+                    }
+                }.toTypedArray()
+                val sendJob = sendPlayedCtor.apply { isAccessible = true }.newInstance(*jobArgs)
+                addMethod.invoke(jm, sendJob)
+            }.onFailure {
+                PatcherLog.error(it) { "WhatsApp: ViewOnce played receipt failed" }
+            }
+        }
     }
 
     fun ensureAntiRevokeHooked(patchExecutor: PatchExecutor, appContext: Context) {
@@ -2076,19 +2229,6 @@ private object WhatsAppBootstrap {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     if (WhatsAppFeatureFlags.hidePlayed || WhatsAppPrivacyState.ghostMode) {
                         param.result = null
-                    } else if (WhatsAppPrivacyState.blueOnReply && !WhatsAppPrivacyState.hideRead && WhatsAppPrivacyState.hasPendingReadJobs()) {
-                        val job = param.thisObject
-                        val jid = job?.let {
-                            runCatching { XposedHelpers.getObjectField(it, "jid") as? String }.getOrNull()
-                                ?: WhatsAppNodeHelper.jidRawString(runCatching { XposedHelpers.getObjectField(it, "remoteJid") }.getOrNull())
-                                ?: it.javaClass.declaredFields.firstNotNullOfOrNull { f ->
-                                    if (f.type == String::class.java) {
-                                        f.isAccessible = true
-                                        (f.get(it) as? String)?.takeIf { s -> s.contains("@") }
-                                    } else null
-                                }
-                        }
-                        WhatsAppPrivacyState.flushPendingReadForJid(jid)
                     }
                 }
             })
