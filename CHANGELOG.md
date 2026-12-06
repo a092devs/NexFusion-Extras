@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.13
+
+- **X:** Fixed hook compatibility on the latest X update.
+- **Telegram:** Restored patch logging output.
+
 ## 1.0.12
 
 - **Pinterest** *(New)*: Added support for downloading highest-quality images and videos, removing sponsored pins and ad views, sanitizing shared and copied links, neutralizing advertising ID, disabling AppsFlyer tracking, dismissing email confirmation dialogs, hiding comments, and hiding search history.

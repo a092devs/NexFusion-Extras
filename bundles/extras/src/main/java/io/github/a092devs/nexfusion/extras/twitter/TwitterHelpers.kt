@@ -128,7 +128,10 @@ internal fun IHook.appUnit(): Any? {
         if (!appUnitResolved) {
             appUnitResolved = true
             appUnitInstance = runCatching {
-                XposedHelpers.getStaticObjectField(classLoader.loadClass("kotlin.Unit"), "INSTANCE")
+                val unitClass = classLoader.loadClass("kotlin.Unit")
+                unitClass.declaredFields.firstOrNull {
+                    it.name == "INSTANCE" || it.type == unitClass
+                }?.apply { isAccessible = true }?.get(null)
             }.onFailure {
                 PatcherLog.info(it) { "NexFusion: kotlin.Unit not resolvable; suspend-result overrides skipped" }
             }.getOrNull()

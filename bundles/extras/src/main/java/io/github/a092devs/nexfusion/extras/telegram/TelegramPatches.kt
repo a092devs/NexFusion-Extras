@@ -576,7 +576,7 @@ private object TelegramBootstrap {
             hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "isNewsFeedEnabled", newsHook)
         }
 
-        PatcherLog.info { "Telegram: NexFusion core hooks registered" }
+        PatcherLog.state { "Telegram: NexFusion core hooks registered" }
     }
 }
 

@@ -444,24 +444,35 @@ private fun PatchExecutor.installTwitterAdSuppressor() {
         hookCatching(PRESENTER_FUNNEL_DESCRIPTOR_12_37, adSuppressorBlock)
         hookCatching(PRESENTER_FUNNEL_DESCRIPTOR, adSuppressorBlock)
     }
+    var hookedQuickPromote = 0
     runCatching {
         for (dm in ::twitter_quickPromoteMethods.dexMethodList) {
             dm.hookMethod { before = { param -> param.result = null } }
+            hookedQuickPromote++
         }
     }
-    hookCatching(QUICK_PROMOTE_DESCRIPTOR) {
+    hookedQuickPromote += hookMethodsIfExists("com.x.urt.items.post.quickpromote.b", "a", "quick promote tray") {
         before = { param -> param.result = null }
     }
-    hookMethodsIfExists("com.x.urt.items.post.quickpromote.b", "a", "quick promote tray") {
-        before = { param -> param.result = null }
+    if (hookedQuickPromote == 0) {
+        hookCatching(QUICK_PROMOTE_DESCRIPTOR) {
+            before = { param -> param.result = null }
+        }
     }
+    var hookedGoogleSsp = 0
     runCatching {
         for (dm in ::twitter_googleSspInitMethods.dexMethodList) {
             dm.hookMethod { before = { param -> param.result = java.lang.Boolean.FALSE } }
+            hookedGoogleSsp++
         }
     }
-    hookCatching(MOBILE_ADS_INIT_DESCRIPTOR) {
+    hookedGoogleSsp += hookMethodsIfExists("com.x.googlessp.init.b", "a", "mobile ads init") {
         before = { param -> param.result = java.lang.Boolean.FALSE }
+    }
+    if (hookedGoogleSsp == 0) {
+        hookCatching(MOBILE_ADS_INIT_DESCRIPTOR) {
+            before = { param -> param.result = java.lang.Boolean.FALSE }
+        }
     }
 }
 
@@ -697,12 +708,12 @@ private fun IHook.installUpdateScreenBlock() {
     val unit = appUnit()
     if (unit == null) {
         PatcherLog.info { "NexFusion: kotlin.Unit unavailable; the outdated app screen cannot be stubbed" }
-    } else {
+    } else if (runCatching { classLoader.loadClass("com.apollo.n") }.isSuccess) {
         hookCatching(BLOCKING_UPDATE_DESCRIPTOR) {
             before = { param -> param.result = unit }
         }
     }
-    hookCatching(IN_APP_UPDATE_DESCRIPTOR) {
+    hookMethodsIfExists("com.x.android.appupdate.f", "a", "in-app update legacy") {
         before = { param -> param.result = null }
     }
     hookMethodsIfExists("com.x.android.appupdate.l", "a", "in-app update 12.37+") {
