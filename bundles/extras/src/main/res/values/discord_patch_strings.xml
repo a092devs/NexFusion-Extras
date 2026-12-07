@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_enable_developer_support">Enables React Native developer support in Discord.</string>
+    <string name="patch_desc_fix_repackaged_resources">Rewrites Resources.getIdentifier package lookups to com.discord when Discord is repackaged.</string>
+    <string name="patch_desc_revenge_fonts">Enables custom Discord fonts via Revenge (fonts.json).</string>
+    <string name="patch_desc_revenge_loader">Loads the Revenge client mod bundle into Discord with bridge, filesystem, and cache support.</string>
+    <string name="patch_desc_revenge_system_colors">Exposes Android 12+ Material You dynamic colors to Revenge themes.</string>
+    <string name="patch_desc_revenge_themes">Enables custom Discord themes via Revenge (current-theme.json).</string>
+    <string name="patch_name_enable_developer_support">Enable Developer Support</string>
+    <string name="patch_name_fix_repackaged_resources">Fix Repackaged Resources</string>
+    <string name="patch_name_revenge_fonts">Revenge Fonts</string>
+    <string name="patch_name_revenge_loader">Revenge Loader</string>
+    <string name="patch_name_revenge_system_colors">Revenge System Colors</string>
+    <string name="patch_name_revenge_themes">Revenge Themes</string>
+</resources>

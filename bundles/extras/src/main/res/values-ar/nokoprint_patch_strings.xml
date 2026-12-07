@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_block_ads">حظر الإعلانات</string>
+    <string name="patch_desc_block_ads">يزيل جميع إعلانات البانر والإعلانات البينية والمكافأة ويتجاوز فحوصات الخروج المضادة للتلاعب في Google Play.</string>
+    <string name="patch_name_remove_extra_files">إزالة الملفات الإضافية</string>
+    <string name="patch_desc_remove_extra_files">ينظف الأصول المدمجة غير الضرورية والملفات الإضافية.</string>
+    <string name="patch_name_block_trackers">حظر المتتبعات</string>
+    <string name="patch_desc_block_trackers">يعطّل قياس Firebase Analytics وAppMeasurement وتقارير الأعطال.</string>
+    <string name="patch_name_stop_background_sync">إيقاف المزامنة في الخلفية</string>
+    <string name="patch_desc_stop_background_sync">يعطّل مهام المزامنة غير الضرورية في الخلفية.</string>
+    <string name="patch_name_remove_extra_stores">إزالة المتاجر الإضافية</string>
+    <string name="patch_desc_remove_extra_stores">يزيل فحوصات المتاجر الخارجية والعروض الترويجية غير الضرورية.</string>
+    <string name="patch_name_printer_compatible_connections">اتصالات متوافقة مع الطابعات</string>
+    <string name="patch_desc_printer_compatible_connections">يخفف قيود أمان الشبكة لاتصالات الطابعات المحلية.</string>
+    <string name="patch_name_skip_welcome_screen">تخطي شاشة الترحيب</string>
+    <string name="patch_desc_skip_welcome_screen">يتخطى الإعداد الأولي ومربع حوار الترحيب عند التشغيل الأول.</string>
+</resources>

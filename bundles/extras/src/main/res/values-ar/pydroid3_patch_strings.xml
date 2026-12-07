@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_disable_tracking">تعطيل التتبع</string>
+    <string name="patch_desc_disable_tracking">يمنع Firebase Analytics من جمع بيانات الاستخدام.</string>
+</resources>

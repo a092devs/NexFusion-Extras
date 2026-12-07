@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_save_any_story">कोई भी स्टोरी सेव करें</string>
+    <string name="patch_desc_save_any_story">Messenger स्टोरी से फ़ोटो और वीडियो सेव करने की सुविधा अनलॉक करता है।</string>
+    <string name="patch_name_save_voice_messages">वॉइस मैसेज सेव करें</string>
+    <string name="patch_desc_save_voice_messages">चलाए गए वॉइस क्लिप को कैप्चर करता है ताकि आप ऑडियो मैसेज फोन में सेव कर सकें।</string>
+    <string name="patch_name_keep_unsent_messages">डिलीट किए गए मैसेज बचाएं</string>
+    <string name="patch_desc_keep_unsent_messages">भेजने वाले के अनसेंड करने के बाद भी Messenger को मैसेज हटाने से रोकता है।</string>
+    <string name="patch_name_allow_screenshots_screen_recording">स्क्रीनशॉट और स्क्रीन रिकॉर्डिंग की अनुमति दें</string>
+    <string name="patch_desc_allow_screenshots_screen_recording">Messenger में FLAG_SECURE पाबंदी हटाता है ताकि आप कहीं भी स्क्रीनशॉट ले सकें।</string>
+    <string name="patch_name_keep_chat_pop_ups">चैट पॉप-अप चालू रखें</string>
+    <string name="patch_desc_keep_chat_pop_ups">चैट हेड चालू होने पर Messenger को मैसेज नोटिफिकेशन पॉप-अप बंद करने से रोकता है।</string>
+    <string name="patch_name_fix_videos_in_chat_heads">चैट हेड में वीडियो ठीक करें</string>
+    <string name="patch_desc_fix_videos_in_chat_heads">काले बॉक्स की समस्या ठीक करने के लिए चैट हेड वीडियो को सामान्य लेयर पर दिखाता है।</string>
+    <string name="patch_name_send_view_original_quality_photos">असली क्वालिटी में फ़ोटो भेजें और देखें</string>
+    <string name="patch_desc_send_view_original_quality_photos">Messenger में फ़ोटो देखने या भेजने पर ज़्यादा कम्प्रेशन बंद करता है।</string>
+    <string name="patch_name_quiet_mode_notifications">क्वाइट मोड नोटिफिकेशन</string>
+    <string name="patch_desc_quiet_mode_notifications">क्वाइट मोड के दौरान परेशान करने वाले नोटिफिकेशन को शांत और कम करता है।</string>
+    <string name="patch_name_disable_analytics_telemetry">एनालिटिक्स और टेलीमेट्री बंद करें</string>
+    <string name="patch_desc_disable_analytics_telemetry">Messenger के एनालिटिक्स, समय ट्रैकिंग और डेटा अपलोड को ब्लॉक करता है।</string>
+    <string name="patch_name_hide_people_you_may_know">जान-पहचान के सुझाव छिपाएं</string>
+    <string name="patch_desc_hide_people_you_may_know">Messenger चैट, सर्च, स्टोरी और टैब में सुझाए गए लोगों को छिपाता है।</string>
+    <string name="patch_name_hide_stories_and_notes">स्टोरी और नोट्स छिपाएं</string>
+    <string name="patch_desc_hide_stories_and_notes">Messenger में आपकी चैट के ऊपर स्टोरी और नोट्स की कतार छिपाता है।</string>
+    <string name="patch_name_hide_meta_ai_clutter">Meta AI के फ़ालतू बटन छिपाएं</string>
+    <string name="patch_desc_hide_meta_ai_clutter">Messenger में Meta AI बटन, सर्च प्रॉम्प्ट और AI सुझाव छिपाता है।</string>
+    <string name="patch_name_hide_tab_unread_badges">टैब और बिना पढ़े बैज छिपाएं</string>
+    <string name="patch_desc_hide_tab_unread_badges">Messenger के नेविगेशन टैब पर बिना पढ़े मैसेज के बैज छिपाता है।</string>
+    <string name="patch_name_longer_messenger_notes">लंबे Messenger नोट्स</string>
+    <string name="patch_desc_longer_messenger_notes">Messenger स्टेटस नोट्स में अक्षरों की सीमा बढ़ाता है।</string>
+    <string name="patch_name_amoled_dark_theme">AMOLED डार्क थीम</string>
+    <string name="patch_desc_amoled_dark_theme">Messenger के डार्क मोड में पूरी तरह काला AMOLED बैकग्राउंड लगाता है।</string>
+    <string name="patch_name_high_screen_refresh_rate">हाई स्क्रीन रिफ्रेश रेट</string>
+    <string name="patch_desc_high_screen_refresh_rate">Messenger के अंदर उपलब्ध सबसे तेज़ स्क्रीन रिफ्रेश रेट का उपयोग करता है।</string>
+</resources>

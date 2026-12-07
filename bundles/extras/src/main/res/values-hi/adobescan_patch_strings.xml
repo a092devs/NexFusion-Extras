@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_tracking">ऐड्स और ट्रैकिंग हटाएँ</string>
+    <string name="patch_desc_remove_ads_and_tracking">InMobi ऐड्स, Adobe Growth/AJO टेलीमेट्री, Facebook SDK ऑटो-इनिट, Firebase Performance और Crashlytics को बंद करता है।</string>
+    <string name="patch_name_remove_attribution">एट्रिब्यूशन हटाएँ</string>
+    <string name="patch_desc_remove_attribution">शेयर किए गए टेक्स्ट इंटेंट्स से Adobe Scan का प्रमोशनल एट्रिब्यूशन टेक्स्ट हटाता है।</string>
+    <string name="patch_name_remove_login">लॉगिन हटाएँ</string>
+    <string name="patch_desc_remove_login">Adobe Auth और IMS साइन-इन गेट्स को बंद करता है ताकि Adobe Scan लोकल वर्कस्पेस में ही रहे।</string>
+</resources>

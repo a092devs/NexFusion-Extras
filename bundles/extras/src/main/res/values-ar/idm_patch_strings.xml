@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_promotions">إزالة الإعلانات والعروض الترويجية</string>
+    <string name="patch_desc_remove_ads_and_promotions">يعطّل إعلانات البانر والإعلانات البينية في 1DM، وحزمة Appodeal SDK، وبوابات الموافقة وتهيئة الإعلانات.</string>
+    <string name="patch_name_remove_1dm_promotions">إزالة عروض 1DM+ الترويجية</string>
+    <string name="patch_desc_remove_1dm_promotions">يزيل لافتة تثبيت 1DM+، وزر تثبيت Shoppers Search، وشريط العروض، وصف الترقية في القائمة الجانبية.</string>
+    <string name="patch_name_rename_to_idm">إعادة التسمية إلى IDM+</string>
+    <string name="patch_desc_rename_to_idm">يستبدل عناوين 1DM بـ IDM+ داخل واجهة التطبيق.</string>
+</resources>

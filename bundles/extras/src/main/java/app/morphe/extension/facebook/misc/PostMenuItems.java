@@ -1,0 +1,988 @@
+/*
+ * Copyright 2026 Hushfacebook contributors
+ * https://github.com/SysAdminDoc/Hushfacebook
+ */
+package app.morphe.extension.facebook.misc;
+
+import android.net.Uri;
+
+import androidx.annotation.Nullable;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
+
+import app.morphe.extension.facebook.download.MenuTop;
+import app.morphe.extension.facebook.media.PostMenuSpeed;
+import app.morphe.extension.facebook.navigation.GlassSheet;
+import app.morphe.extension.facebook.settings.FamilyNames;
+import app.morphe.extension.facebook.settings.PatchFamily;
+import app.morphe.extension.facebook.settings.Settings;
+import app.morphe.extension.shared.L10n;
+import app.morphe.extension.shared.Logger;
+import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.diagnostics.HookStatus;
+import app.morphe.extension.shared.settings.BaseSettings;
+
+/**
+ * What the post menu sheet's hook asks. Facebook tags each row of a post's three-dot menu with a
+ * kind, a constant of one enum: SEE_MORE for Interested, SEE_LESS for Not interested, SAVE, REPORT,
+ * CAST and about fifty more. One method sorts a filled menu into the sheet's parts, a holder with a
+ * field for each of the Interested, Not interested and Manage your Feed rows, a list for the first
+ * page and one for More options, and the hook hands that holder here before Facebook draws it.
+ *
+ * <p>Post menu items (#475) takes the kinds picked in its list out of every part, and writes down
+ * the kinds Facebook has shown on this phone, so its list offers the real ones beside the common
+ * ones. Keep the reel speed's Playback speed row (#473) has no kind, so Facebook files it under More
+ * options; with {@link Settings#POST_MENU_SPEED_ON_TOP} on it moves to the end of the first page, the
+ * way Facebook's own presenter moves its Why am I seeing this row there after the sort. Facebook draws
+ * Interested and Not interested as one card only when it has both, so with one of them picked the
+ * other moves to the top of the first page. Download first in post menus
+ * ({@link Settings#POST_MENU_DOWNLOAD_FIRST}) puts its rows ahead of Facebook's, and Facebook files
+ * those under More options too, so they move to the end of the first page, above Playback speed
+ * (#603).
+ *
+ * <p>Some posts Facebook sorts for a sheet in two steps: only Save post (and Report or the AI info
+ * row) on the first page, the rest behind a More options row. Open the full post menu
+ * ({@link Settings#FULL_POST_MENU}) answers no to the holder's flag for that, so Facebook draws the
+ * More options rows under the first page on the one sheet (#629).
+ *
+ * <p>The holder's fields are found by what they hold, and the kind by the names the patch hands over:
+ * the row metadata's class and its kind field, and the first page's list. Settings that aren't ready
+ * yet, a holder of another shape, or a failure in here, and the sheet stays as Facebook sorted it.
+ *
+ * <p>A reel's More sheet has no kinds. Each of its rows carries an id instead, such as
+ * fds_control_type_save or fds_control_clear_mode, and {@link #reelRows} reads each id as a kind of
+ * the same list: Interested and Not interested by the post menu's own names, the rest by the id
+ * with its fds_control_ wrapping taken off. So Save, Copy link or Report picked once leave both
+ * menus, and the reel's own rows join the list the first time a reel's sheet shows them.
+ */
+public final class PostMenuItems {
+    /** Counted under the patch's name each time a sheet loses a row. */
+    static final String HIDDEN = "Post menu row kept out";
+
+    /** Counted under the patch's name each time a reel's More sheet loses a row. */
+    static final String REEL_HIDDEN = "Reel menu row kept out";
+
+    /** The ids Hushfacebook's own reel rows carry. Each of those has a switch of its own, but one. */
+    static final String OWN_ROW = "hushfacebook_";
+
+    /**
+     * Skip silent parts' row, the own row with no switch of its own besides the feature's, so the
+     * list can keep it out like one of Facebook's (#475). The id is SkipSilenceRow.kt's SKIP_ROW_ID.
+     */
+    static final String SKIP_SILENCE_ROW = "hushfacebook_skip_silence";
+    public static final String SKIP_SILENT_PARTS = "SKIP_SILENT_PARTS";
+
+    /**
+     * The id every sheet row made without one answers (588 LX/0b1J;->A04): Quality settings, the
+     * rows a post menu's items become, ours among them, and shop and ad rows alike (#475). Only the
+     * icon tells them apart, so only the row wearing {@link #QUALITY_ICON} gets a kind, the one the
+     * list has called Quality settings since 2026-11-21.
+     */
+    static final String NO_ID = "fds_control_type_best_guess_post_control";
+    static final String QUALITY_ICON = "HD";
+    static final String QUALITY = "BEST_GUESS_POST";
+
+    /**
+     * Remix this reel. A reel open to remixes makes the row with a null id, wearing this icon (588
+     * LX/0aiJ.2, an LX/0Zsh), and 0Zsh answers a null id with {@link #OTHER_ROW}, the id Request
+     * community note has too, so only the icon tells them apart. One that isn't open to remixes makes
+     * it with {@link #REMIX_ROW}. Both are the one kind (#475).
+     */
+    static final String OTHER_ROW = "fds_control_type_other";
+    static final String REMIX_ICON = "ARROWS_SQUARE_ADD";
+    static final String REMIX_ROW = "fds_control_remix_video";
+    static final String REMIX = "REMIX";
+    /** What 0.25.0 wrote down for {@link #REMIX_ROW}, read as {@link #REMIX} now (#475). */
+    private static final String OLD_REMIX = "REMIX_VIDEO";
+
+    /** What a few reel kinds still start with when their id had a wrapping the list doesn't take off. */
+    private static final String[] KIND_WRAPS = {"FB_CONTROL_TYPE_", "FB_CONTROL_"};
+
+    /** What a reel row id starts and ends with around its kind, taken off in this order. */
+    private static final String[] REEL_ID_STARTS = {"fds_control_type_", "fds_control_", "fds_"};
+    private static final String REEL_ID_END = "_control";
+
+    /** Marks a row class that has no way to its model, so it isn't searched again. */
+    private static final Object NONE = new Object();
+
+    /** How each row class reaches its model, and each model class its id: a Field, a Method or NONE. */
+    private static final Map<Class<?>, Object> reelModels = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Object> reelIds = new ConcurrentHashMap<>();
+    /** How each model class reaches its icon's name: a pair of Fields or NONE. */
+    private static final Map<Class<?>, Object> reelIcons = new ConcurrentHashMap<>();
+
+    /** The model class and id method name the two maps above were filled for. */
+    @Nullable
+    private static volatile Class<?> reelModelClass;
+    @Nullable
+    private static volatile String reelIdName;
+
+    /** Counted under Keep the reel speed's name each time Playback speed goes to the first page. */
+    static final String SPEED_MOVED = "post menu Playback speed put on the first page";
+
+    /** Counted under Download any video's name for each of Download first's rows put on the first page. */
+    static final String DOWNLOAD_MOVED = "post menu Download put on the first page";
+
+    /** What a post menu opened whole counts as in the debug report (#629). */
+    static final String FULL_MENU = "Post menu opened whole";
+
+    /** At most this many kinds are written down, so a renamed enum can't grow the setting forever. */
+    static final int SEEN_LIMIT = 100;
+
+    /**
+     * The longest the list of kinds to keep out gets, in chars, each one byte in a settings file.
+     * Room for every one of Facebook's fifty-odd kinds.
+     */
+    public static final int MAX_HIDDEN_CHARS = 2048;
+
+    /**
+     * The kinds the list offers before Facebook has shown a menu, in the order a menu usually has
+     * them. Each is a constant of 587's kind enum.
+     */
+    static final List<String> COMMON = Collections.unmodifiableList(Arrays.asList(
+            "SEE_MORE", "SEE_LESS", "TUNE_YOUR_ALGORITHM", "SAVE", "REPORT", "CAST", "FAVORITE", "WAIST",
+            "NOTIFY", "COPY_LINK", "HIDE", "SNOOZE", "UNFOLLOW"));
+
+    /** An enum constant's name, the only thing the settings ever hold. */
+    private static final Pattern KIND = Pattern.compile("[A-Z][A-Z0-9_]*");
+
+    private static final String FAMILY = FamilyNames.POST_MENU_ITEMS;
+
+    /** The kinds written down so far, read once, so a menu that shows nothing new writes nothing. */
+    @Nullable
+    private static volatile Set<String> seen;
+
+    private static volatile boolean logged;
+
+    /** The kinds of Interested and Not interested. */
+    static final String SEE_MORE = "SEE_MORE";
+    static final String SEE_LESS = "SEE_LESS";
+
+    /** The reel sheet sections logged with Debug logging on, each once. */
+    private static final Set<String> sectionsLogged = ConcurrentHashMap.newKeySet();
+    /** The most reel sheet sections logged in one run. */
+    static final int MAX_SECTIONS_LOGGED = 24;
+    static final String SECTION = "Post menu items: reel More sheet section: ";
+
+    /** How the last holder handed over is read, kept since a build sorts every menu into one shape. */
+    @Nullable
+    private static volatile Shape shape;
+
+    /** The holder's flag for a sheet in two steps, kept since a build sorts every menu into one class. */
+    @Nullable
+    private static volatile Field twoStepField;
+
+    private PostMenuItems() {
+    }
+
+    /**
+     * The hook in front of the sorting method's return, handed the holder it answers, the class of a
+     * row's metadata (Java's name for it), the metadata's kind field, the holder's first page list and
+     * its flag for a sheet in two steps (null when the patch found none). Changes the holder in place.
+     * Never throws.
+     */
+    public static void arrange(@Nullable Object holder, @Nullable String metadata, @Nullable String kindField,
+            @Nullable String firstPage, @Nullable String twoSteps) {
+        // PatchFamily names Settings, which mustn't load before the extension has its context.
+        if (holder == null || metadata == null || kindField == null || firstPage == null || !Utils.settingsReady()) {
+            return;
+        }
+        Shape read = null;
+        try {
+            if (PatchFamily.POST_MENU_ITEMS.inBuild()) {
+                HookStatus.invoked(FAMILY);
+                read = shapeOf(holder, metadata, kindField, firstPage);
+                hide(holder, read);
+            }
+        } catch (Throwable failure) {
+            HookStatus.threw(FAMILY, "post menu items", failure);
+        }
+        try {
+            if (PatchFamily.POST_MENU_ITEMS.inBuild() && Settings.FULL_POST_MENU.get()) openWhole(holder, twoSteps);
+        } catch (Throwable failure) {
+            HookStatus.threw(FAMILY, "full post menu", failure);
+        }
+        try {
+            if (PostMenuSpeed.onFirstPage()) {
+                if (read == null) read = shapeOf(holder, metadata, kindField, firstPage);
+                speedOnTop(holder, read);
+            }
+        } catch (Throwable failure) {
+            HookStatus.threw(FamilyNames.KEEP_REEL_SPEED, "post menu speed on the first page", failure);
+        }
+        try {
+            // After the speed row's move, so Download can go above it.
+            if (MenuTop.onFirstPage()) {
+                if (read == null) read = shapeOf(holder, metadata, kindField, firstPage);
+                downloadOnTop(holder, read);
+            }
+        } catch (Throwable failure) {
+            HookStatus.threw(FamilyNames.VIDEO_DOWNLOAD, "post menu Download on the first page", failure);
+        }
+        // The sheet shows after this, and its window gets the frost once it's up (#641).
+        if (PatchFamily.POST_MENU_ITEMS.inBuild()) GlassSheet.menuSorted();
+    }
+
+    /**
+     * The hook in front of each return of the method that lists the rows of a reel More sheet's
+     * section, handed the list it answers, the class of a row's model (Java's name for it) and the
+     * model's id method. Answers the list to return: [rows] itself, or a copy without the rows of a
+     * picked kind. Never throws.
+     */
+    public static List<?> reelRows(@Nullable List<?> rows, @Nullable String model, @Nullable String idMethod) {
+        // PatchFamily names Settings, which mustn't load before the extension has its context.
+        if (rows == null || rows.isEmpty() || model == null || idMethod == null || !Utils.settingsReady()) {
+            return rows;
+        }
+        try {
+            if (!PatchFamily.POST_MENU_ITEMS.inBuild()) return rows;
+            HookStatus.invoked(FAMILY);
+            Class<?> modelClass = reelModel(model, idMethod);
+            Set<String> hidden = parse(Settings.HIDDEN_POST_MENU_ITEMS.get());
+            List<String> kinds = new ArrayList<>();
+            List<Object> kept = null;
+            StringBuilder section = debugging() ? new StringBuilder() : null;
+            for (int i = 0; i < rows.size(); i++) {
+                Object row = rows.get(i);
+                Object meta = reelMeta(row, modelClass);
+                String id = meta == null ? null : idOf(meta, idMethod);
+                String icon = iconTells(id) ? reelIcon(meta) : null;
+                String kind = reelKind(id, icon);
+                if (section != null) {
+                    if (section.length() > 0) section.append(", ");
+                    section.append(row == null ? "null" : row.getClass().getName()).append('=').append(id);
+                    if (icon != null) section.append('/').append(icon);
+                }
+                if (kind != null) kinds.add(kind);
+                if (kind != null && hidden.contains(kind)) {
+                    if (kept == null) kept = new ArrayList<>(rows.subList(0, i));
+                } else if (kept != null) {
+                    kept.add(row);
+                }
+            }
+            remember(kinds);
+            if (section != null && sectionsLogged.size() < MAX_SECTIONS_LOGGED && sectionsLogged.add(section.toString())) {
+                String line = SECTION + section;
+                Logger.printDebug(() -> line);
+            }
+            if (kept == null) return rows;
+            HookStatus.bound(FAMILY, "reel menu items");
+            for (int i = kept.size(); i < rows.size(); i++) HookStatus.counted(FAMILY, REEL_HIDDEN);
+            if (!logged) {
+                logged = true;
+                Logger.printDebug(() -> "Post menu items: kept a row out of a reel's More sheet");
+            }
+            return kept;
+        } catch (Throwable failure) {
+            HookStatus.threw(FAMILY, "reel menu items", failure);
+            return rows;
+        }
+    }
+
+    /**
+     * Injection point, first thing in the render of a reel More sheet's Interested and Not interested
+     * rows: true when both are picked, and the render draws nothing. Never throws.
+     */
+    public static boolean reelPreferencesHidden() {
+        if (!Utils.settingsReady()) return false;
+        try {
+            if (!PatchFamily.POST_MENU_ITEMS.inBuild()) return false;
+            HookStatus.invoked(FAMILY);
+            Set<String> hidden = parse(Settings.HIDDEN_POST_MENU_ITEMS.get());
+            if (!hidden.contains(SEE_MORE) || !hidden.contains(SEE_LESS)) return false;
+            HookStatus.bound(FAMILY, "reel menu Interested and Not interested");
+            HookStatus.counted(FAMILY, REEL_HIDDEN);
+            HookStatus.counted(FAMILY, REEL_HIDDEN);
+            return true;
+        } catch (Throwable failure) {
+            HookStatus.threw(FAMILY, "reel menu Interested and Not interested", failure);
+            return false;
+        }
+    }
+
+    /**
+     * Injection point, where that render hands its two rows, Interested and then Not interested, to
+     * their column: answers [rows] without the one picked. Anything but those two rows, or both or
+     * neither picked, comes back as it was. Never throws.
+     */
+    public static List<?> reelPreferenceRows(@Nullable List<?> rows) {
+        if (rows == null || rows.size() != 2 || !Utils.settingsReady()) return rows;
+        try {
+            if (!PatchFamily.POST_MENU_ITEMS.inBuild()) return rows;
+            Set<String> hidden = parse(Settings.HIDDEN_POST_MENU_ITEMS.get());
+            boolean interested = hidden.contains(SEE_MORE);
+            if (interested == hidden.contains(SEE_LESS)) return rows;
+            List<Object> kept = new ArrayList<>(1);
+            kept.add(rows.get(interested ? 1 : 0));
+            HookStatus.bound(FAMILY, "reel menu Interested and Not interested");
+            HookStatus.counted(FAMILY, REEL_HIDDEN);
+            return kept;
+        } catch (Throwable failure) {
+            HookStatus.threw(FAMILY, "reel menu Interested and Not interested", failure);
+            return rows;
+        }
+    }
+
+    /**
+     * Injection point, first thing in the method that turns one reel More sheet row model into its
+     * row, handed the model, the model class (Java's name for it) and its id method: true when the
+     * row is of a picked kind, and the method answers no row, which the sheet's column skips. The
+     * sheet's top card (Interested, Not interested and Your algorithm, each with a line under it)
+     * is built this way, outside the section lists. Never throws.
+     */
+    public static boolean reelRowHidden(@Nullable Object row, @Nullable String model, @Nullable String idMethod) {
+        // PatchFamily names Settings, which mustn't load before the extension has its context.
+        if (row == null || model == null || idMethod == null || !Utils.settingsReady()) return false;
+        try {
+            if (!PatchFamily.POST_MENU_ITEMS.inBuild()) return false;
+            HookStatus.invoked(FAMILY);
+            String kind = reelKindOf(row, reelModel(model, idMethod), idMethod);
+            if (kind == null) return false;
+            remember(Collections.singletonList(kind));
+            if (!parse(Settings.HIDDEN_POST_MENU_ITEMS.get()).contains(kind)) return false;
+            HookStatus.bound(FAMILY, "reel menu rows");
+            HookStatus.counted(FAMILY, REEL_HIDDEN);
+            return true;
+        } catch (Throwable failure) {
+            HookStatus.threw(FAMILY, "reel menu rows", failure);
+            return false;
+        }
+    }
+
+    /**
+     * For a row Hushfacebook adds to a post's menu itself, Skip silent parts' one: writes its [kind]
+     * down so the list offers it, and answers whether it's picked, when the row isn't added. A post
+     * menu turns its items into sheet rows with no id, so the reel sheet's hook can't tell it there
+     * (#475). Never throws.
+     */
+    public static boolean keepsOut(String kind) {
+        if (!Utils.settingsReady()) return false;
+        try {
+            if (!PatchFamily.POST_MENU_ITEMS.inBuild()) return false;
+            HookStatus.invoked(FAMILY);
+            remember(Collections.singletonList(kind));
+            if (!parse(Settings.HIDDEN_POST_MENU_ITEMS.get()).contains(kind)) return false;
+            HookStatus.bound(FAMILY, "post menu items");
+            HookStatus.counted(FAMILY, HIDDEN);
+            return true;
+        } catch (Throwable failure) {
+            HookStatus.threw(FAMILY, "post menu items", failure);
+            return false;
+        }
+    }
+
+    /** Whether Debug logging is on, false when that can't be read. */
+    private static boolean debugging() {
+        try {
+            return BaseSettings.DEBUG.get();
+        } catch (Throwable failure) {
+            return false;
+        }
+    }
+
+    /**
+     * The kind a reel row's [id] stands for: SEE_MORE and SEE_LESS for Interested and Not interested,
+     * else the id without its fds_control_ wrapping, in capitals. SKIP_SILENT_PARTS for Skip silent
+     * parts' row. Null for Hushfacebook's other rows and for an id that leaves no kind.
+     */
+    @Nullable
+    static String reelKind(@Nullable String id) {
+        return reelKind(id, null);
+    }
+
+    /**
+     * The kind of a reel row with [id] wearing the icon named [icon]: as {@link #reelKind(String)},
+     * except that a row with {@link #NO_ID} has a kind only when its icon is Quality settings' or
+     * Remix's one.
+     */
+    @Nullable
+    static String reelKind(@Nullable String id, @Nullable String icon) {
+        if (SKIP_SILENCE_ROW.equals(id)) return SKIP_SILENT_PARTS;
+        if (id == null || id.startsWith(OWN_ROW)) return null;
+        if (NO_ID.equals(id)) {
+            if (QUALITY_ICON.equals(icon)) return QUALITY;
+            return REMIX_ICON.equals(icon) ? REMIX : null;
+        }
+        if (OTHER_ROW.equals(id) && REMIX_ICON.equals(icon)) return REMIX;
+        switch (id) {
+            case "fds_control_type_preference_signal_positive": return "SEE_MORE";
+            case "fds_control_type_preference_signal_negative": return "SEE_LESS";
+            case REMIX_ROW: return REMIX;
+            default: break;
+        }
+        String rest = id;
+        for (String start : REEL_ID_STARTS) {
+            if (rest.startsWith(start)) {
+                rest = rest.substring(start.length());
+                break;
+            }
+        }
+        if (rest.endsWith(REEL_ID_END) && rest.length() > REEL_ID_END.length()) {
+            rest = rest.substring(0, rest.length() - REEL_ID_END.length());
+        }
+        String kind = rest.toUpperCase(Locale.ROOT);
+        return KIND.matcher(kind).matches() ? kind : null;
+    }
+
+    /** [row]'s kind, read off its model's id and, for a row made without an id, its icon. */
+    @Nullable
+    static String reelKindOf(@Nullable Object row, Class<?> model, String idMethod) throws ReflectiveOperationException {
+        Object meta = reelMeta(row, model);
+        if (meta == null) return null;
+        String id = idOf(meta, idMethod);
+        return reelKind(id, iconTells(id) ? reelIcon(meta) : null);
+    }
+
+    /** Whether a reel row with [id] needs its icon read for its kind: no id, or the one Remix shares. */
+    static boolean iconTells(@Nullable String id) {
+        return NO_ID.equals(id) || OTHER_ROW.equals(id);
+    }
+
+    /**
+     * [row]'s model: the row itself when it is a [model], else the model it holds in a field or
+     * answers from a method that takes nothing. Null when it has none.
+     */
+    @Nullable
+    static Object reelMeta(@Nullable Object row, Class<?> model) throws ReflectiveOperationException {
+        if (row == null) return null;
+        if (model.isInstance(row)) return row;
+        Object way = reelModels.get(row.getClass());
+        if (way == null) {
+            way = wayToModel(row.getClass(), model);
+            reelModels.put(row.getClass(), way);
+        }
+        if (way instanceof Field) return ((Field) way).get(row);
+        if (way instanceof Method) return ((Method) way).invoke(row);
+        return null;
+    }
+
+    /** The id the model [meta] answers from its method [idMethod], or null. */
+    @Nullable
+    static String idOf(Object meta, String idMethod) throws ReflectiveOperationException {
+        Object way = reelIds.get(meta.getClass());
+        if (way == null) {
+            Method found = noArgMethod(meta.getClass(), idMethod, String.class);
+            way = found != null ? found : NONE;
+            reelIds.put(meta.getClass(), way);
+        }
+        if (!(way instanceof Method)) return null;
+        Object id = ((Method) way).invoke(meta);
+        return id instanceof String ? (String) id : null;
+    }
+
+    /**
+     * The name of the icon the model [meta] wears, or null. 588's row model holds its icon in a
+     * class of an image address and an icon enum (LX/0b3x: a Uri and LX/01Yk), and the enum keeps
+     * Facebook's names, HD for Quality settings.
+     */
+    @Nullable
+    static String reelIcon(@Nullable Object meta) throws IllegalAccessException {
+        if (meta == null) return null;
+        Object way = reelIcons.get(meta.getClass());
+        if (way == null) {
+            way = wayToIcon(meta.getClass());
+            reelIcons.put(meta.getClass(), way);
+        }
+        if (!(way instanceof Field[])) return null;
+        Field[] path = (Field[]) way;
+        Object holder = path[0].get(meta);
+        Object icon = holder == null ? null : path[1].get(holder);
+        return icon instanceof Enum ? ((Enum<?>) icon).name() : null;
+    }
+
+    /** The field of [type] holding its icon and that holder's enum field, or NONE. */
+    private static Object wayToIcon(Class<?> type) {
+        for (Class<?> at = type; at != null && at != Object.class; at = at.getSuperclass()) {
+            for (Field field : at.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                Field icon = iconField(field.getType());
+                if (icon == null) continue;
+                field.setAccessible(true);
+                icon.setAccessible(true);
+                return new Field[]{field, icon};
+            }
+        }
+        return NONE;
+    }
+
+    /** [type]'s enum field when [type] holds an image address and an enum, the shape of an icon. */
+    @Nullable
+    private static Field iconField(Class<?> type) {
+        if (type.isPrimitive() || type.isArray() || type.getName().startsWith("java.")) return null;
+        boolean address = false;
+        Field icon = null;
+        for (Field field : type.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers())) continue;
+            if (field.getType() == Uri.class) address = true;
+            else if (icon == null && field.getType().isEnum()) icon = field;
+        }
+        return address ? icon : null;
+    }
+
+    /**
+     * The model class named [model], loaded where the extension is (the patch merges it into the
+     * app). The ways to models and ids found so far are forgotten when the names change.
+     */
+    private static Class<?> reelModel(String model, String idMethod) throws ClassNotFoundException {
+        Class<?> known = reelModelClass;
+        if (known != null && known.getName().equals(model) && idMethod.equals(reelIdName)) return known;
+        reelModels.clear();
+        reelIds.clear();
+        reelIcons.clear();
+        Class<?> loaded = Class.forName(model, false, PostMenuItems.class.getClassLoader());
+        reelIdName = idMethod;
+        reelModelClass = loaded;
+        return loaded;
+    }
+
+    /** The field holding a [model], or else the method taking nothing that answers one, or NONE. */
+    private static Object wayToModel(Class<?> type, Class<?> model) {
+        for (Class<?> at = type; at != null && at != Object.class; at = at.getSuperclass()) {
+            for (Field field : at.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers()) && model.isAssignableFrom(field.getType())) {
+                    field.setAccessible(true);
+                    return field;
+                }
+            }
+        }
+        for (Class<?> at = type; at != null && at != Object.class; at = at.getSuperclass()) {
+            for (Method method : at.getDeclaredMethods()) {
+                if (!Modifier.isStatic(method.getModifiers()) && method.getParameterTypes().length == 0
+                        && model.isAssignableFrom(method.getReturnType())) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
+        }
+        return NONE;
+    }
+
+    /** [type]'s method [name] that takes nothing and answers a [answer], declared on it or above it. */
+    @Nullable
+    private static Method noArgMethod(Class<?> type, String name, Class<?> answer) {
+        for (Class<?> at = type; at != null && at != Object.class; at = at.getSuperclass()) {
+            for (Method method : at.getDeclaredMethods()) {
+                if (method.getName().equals(name) && !Modifier.isStatic(method.getModifiers())
+                        && method.getParameterTypes().length == 0 && answer.isAssignableFrom(method.getReturnType())) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Takes the rows of a picked kind out of [holder]'s lists and its rows of their own. */
+    private static void hide(Object holder, Shape read) throws IllegalAccessException {
+        List<String> kinds = new ArrayList<>();
+        Set<String> hidden = parse(Settings.HIDDEN_POST_MENU_ITEMS.get());
+        int dropped = 0;
+        for (Field field : read.lists) {
+            Object value = field.get(holder);
+            if (!(value instanceof List)) continue;
+            for (Iterator<?> rows = ((List<?>) value).iterator(); rows.hasNext(); ) {
+                String kind = read.kind(rows.next());
+                if (kind == null) continue;
+                kinds.add(kind);
+                if (hidden.contains(kind)) {
+                    rows.remove();
+                    dropped++;
+                }
+            }
+        }
+        // Facebook draws Interested and Not interested as one card, and only when both are there (588
+        // LX/0ZfE;->A0G), so with one of them picked the other goes on top of the first page (#475).
+        Object top = read.firstPage.get(holder);
+        boolean split = hidden.contains(SEE_MORE) != hidden.contains(SEE_LESS) && top instanceof List;
+        Object single = null;
+        Field singleField = null;
+        boolean partnerGone = false;
+        for (Field field : read.rows) {
+            Object row = field.get(holder);
+            String kind = read.kind(row);
+            if (kind == null) continue;
+            kinds.add(kind);
+            boolean paired = SEE_MORE.equals(kind) || SEE_LESS.equals(kind);
+            if (hidden.contains(kind)) {
+                field.set(holder, null);
+                dropped++;
+                partnerGone |= paired;
+            } else if (split && paired) {
+                single = row;
+                singleField = field;
+            }
+        }
+        if (single != null && partnerGone) {
+            singleField.set(holder, null);
+            @SuppressWarnings("unchecked")
+            List<Object> firstPage = (List<Object>) top;
+            firstPage.add(0, single);
+        }
+        remember(kinds);
+        if (dropped == 0) return;
+        HookStatus.bound(FAMILY, "post menu items");
+        for (int i = 0; i < dropped; i++) HookStatus.counted(FAMILY, HIDDEN);
+        if (!logged) {
+            logged = true;
+            Logger.printDebug(() -> "Post menu items: kept a row out of a post menu");
+        }
+    }
+
+    /**
+     * Answers no to [holder]'s flag for a sheet in two steps, the one the patch names (#629). Facebook
+     * then draws the More options list under the first page on the one sheet, as it does when its own
+     * gate for two steps is off, so no row moves. A holder with no such flag stays as it is.
+     */
+    private static void openWhole(Object holder, @Nullable String twoSteps) throws ReflectiveOperationException {
+        if (twoSteps == null) return;
+        Field flag = twoStepField;
+        if (flag == null || flag.getDeclaringClass() != holder.getClass() || !flag.getName().equals(twoSteps)) {
+            flag = Shape.field(holder.getClass(), twoSteps);
+            if (flag.getType() != boolean.class || Modifier.isStatic(flag.getModifiers())) return;
+            twoStepField = flag;
+        }
+        if (!flag.getBoolean(holder)) return;
+        flag.setBoolean(holder, false);
+        HookStatus.bound(FAMILY, "full post menu");
+        HookStatus.counted(FAMILY, FULL_MENU);
+    }
+
+    /** Moves Keep the reel speed's Playback speed row from More options to the end of the first page. */
+    private static void speedOnTop(Object holder, Shape read) throws IllegalAccessException {
+        Object top = read.firstPage.get(holder);
+        if (!(top instanceof List)) return;
+        @SuppressWarnings("unchecked")
+        List<Object> firstPage = (List<Object>) top;
+        for (Field field : read.lists) {
+            if (field.equals(read.firstPage)) continue;
+            Object value = field.get(holder);
+            if (!(value instanceof List)) continue;
+            for (Iterator<?> rows = ((List<?>) value).iterator(); rows.hasNext(); ) {
+                Object row = rows.next();
+                if (!PostMenuSpeed.isRow(row)) continue;
+                rows.remove();
+                firstPage.add(row);
+                HookStatus.bound(FamilyNames.KEEP_REEL_SPEED, "post menu speed on the first page");
+                HookStatus.counted(FamilyNames.KEEP_REEL_SPEED, SPEED_MOVED);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Moves the rows Download first in post menus put on top (Download to phone, Save photo, Open in
+     * another app) from More options to the end of the first page, in their order, and above Keep
+     * the reel speed's Playback speed row when that's there (#603).
+     */
+    private static void downloadOnTop(Object holder, Shape read) throws IllegalAccessException {
+        Object top = read.firstPage.get(holder);
+        if (!(top instanceof List)) return;
+        @SuppressWarnings("unchecked")
+        List<Object> firstPage = (List<Object>) top;
+        List<Object> moved = new ArrayList<>();
+        for (Field field : read.lists) {
+            if (field.equals(read.firstPage)) continue;
+            Object value = field.get(holder);
+            if (!(value instanceof List)) continue;
+            for (Iterator<?> rows = ((List<?>) value).iterator(); rows.hasNext(); ) {
+                Object row = rows.next();
+                if (!MenuTop.isRow(row)) continue;
+                rows.remove();
+                moved.add(row);
+            }
+        }
+        if (moved.isEmpty()) return;
+        int at = firstPage.size();
+        for (int i = 0; i < firstPage.size(); i++) {
+            if (PostMenuSpeed.isRow(firstPage.get(i))) {
+                at = i;
+                break;
+            }
+        }
+        firstPage.addAll(at, moved);
+        HookStatus.bound(FamilyNames.VIDEO_DOWNLOAD, "post menu Download on the first page");
+        for (int i = 0; i < moved.size(); i++) HookStatus.counted(FamilyNames.VIDEO_DOWNLOAD, DOWNLOAD_MOVED);
+    }
+
+    /** How a holder of [holder]'s class is read, worked out once for the class. */
+    static Shape shapeOf(Object holder, String metadata, String kindField, String firstPage)
+            throws ReflectiveOperationException {
+        Shape known = shape;
+        if (known != null && known.holder == holder.getClass() && known.metadataName.equals(metadata)
+                && known.kindName.equals(kindField) && known.firstPage.getName().equals(firstPage)) {
+            return known;
+        }
+        Shape made = new Shape(holder.getClass(), metadata, kindField, firstPage);
+        shape = made;
+        return made;
+    }
+
+    /** The fields of a holder's class this reads, and how a row's kind is found. */
+    static final class Shape {
+        final Class<?> holder;
+        final String metadataName;
+        final String kindName;
+        /** The holder's lists of rows. */
+        final List<Field> lists = new ArrayList<>();
+        /** The holder's fields for one row each, the ones that can be emptied. */
+        final List<Field> rows = new ArrayList<>();
+        final Field firstPage;
+        private final Class<?> metadata;
+        private final Field kind;
+        /** The field of the row class seen last that holds its metadata, or null when it has none. */
+        @Nullable
+        private volatile Class<?> rowClass;
+        @Nullable
+        private volatile Field rowMetadata;
+
+        Shape(Class<?> holder, String metadataName, String kindName, String firstPageName)
+                throws ReflectiveOperationException {
+            this.holder = holder;
+            this.metadataName = metadataName;
+            this.kindName = kindName;
+            ClassLoader loader = holder.getClassLoader();
+            metadata = Class.forName(metadataName, false, loader);
+            kind = field(metadata, kindName);
+            Field top = null;
+            for (Class<?> type = holder; type != null && type != Object.class; type = type.getSuperclass()) {
+                for (Field field : type.getDeclaredFields()) {
+                    int modifiers = field.getModifiers();
+                    Class<?> held = field.getType();
+                    if (Modifier.isStatic(modifiers) || held.isPrimitive()) continue;
+                    field.setAccessible(true);
+                    if (List.class.isAssignableFrom(held)) {
+                        lists.add(field);
+                        if (field.getName().equals(firstPageName)) top = field;
+                    } else if (!Modifier.isFinal(modifiers) && !held.getName().startsWith("java.")) {
+                        rows.add(field);
+                    }
+                }
+            }
+            if (top == null) throw new NoSuchFieldException(holder.getName() + " holds no list " + firstPageName);
+            firstPage = top;
+        }
+
+        /** [row]'s kind, the enum constant's name, or null when it has none. */
+        @Nullable
+        String kind(@Nullable Object row) throws IllegalAccessException {
+            if (row == null) return null;
+            Field held = metadataOf(row.getClass());
+            if (held == null) return null;
+            Object meta = held.get(row);
+            if (meta == null) return null;
+            Object value = kind.get(meta);
+            if (!(value instanceof Enum)) return null;
+            String name = ((Enum<?>) value).name();
+            return KIND.matcher(name).matches() ? name : null;
+        }
+
+        @Nullable
+        private Field metadataOf(Class<?> type) {
+            if (type == rowClass) return rowMetadata;
+            Field found = null;
+            for (Class<?> at = type; at != null && at != Object.class && found == null; at = at.getSuperclass()) {
+                for (Field field : at.getDeclaredFields()) {
+                    if (!Modifier.isStatic(field.getModifiers()) && field.getType() == metadata) {
+                        field.setAccessible(true);
+                        found = field;
+                        break;
+                    }
+                }
+            }
+            rowMetadata = found;
+            rowClass = type;
+            return found;
+        }
+
+        private static Field field(Class<?> type, String name) throws NoSuchFieldException {
+            for (Class<?> at = type; at != null && at != Object.class; at = at.getSuperclass()) {
+                try {
+                    Field field = at.getDeclaredField(name);
+                    field.setAccessible(true);
+                    return field;
+                } catch (NoSuchFieldException ignored) {
+                    // Declared higher up, if anywhere.
+                }
+            }
+            throw new NoSuchFieldException(type.getName() + "." + name);
+        }
+    }
+
+    /** The kinds the list offers: the ones Facebook has shown, the common ones, then any picked earlier. */
+    public static List<String> choices() {
+        Set<String> all = new LinkedHashSet<>(parse(Settings.SEEN_POST_MENU_ITEMS.savedValue()));
+        all.addAll(COMMON);
+        all.addAll(parse(Settings.HIDDEN_POST_MENU_ITEMS.savedValue()));
+        return new ArrayList<>(all);
+    }
+
+    /** The kinds picked to keep out, as saved. */
+    public static Set<String> hidden() {
+        return parse(Settings.HIDDEN_POST_MENU_ITEMS.savedValue());
+    }
+
+    /** What {@link #hide(Collection)} did with a pick. */
+    public enum Hidden {
+        SAVED,
+        /** The kinds need more than {@link #MAX_HIDDEN_CHARS}. Nothing was saved. */
+        NO_ROOM,
+        /** The phone didn't keep the write. The old list stands, live and on disk. */
+        NOT_STORED
+    }
+
+    /**
+     * Saves [kinds] as the ones to keep out, dropping anything that isn't a kind. When the kinds need
+     * more than {@link #MAX_HIDDEN_CHARS}, it saves nothing and says so, so a picked kind is never lost
+     * in silence.
+     */
+    public static Hidden hide(Collection<String> kinds) {
+        String picked = join(kinds);
+        String kept = clean(picked);
+        if (count(kept) < count(picked)) return Hidden.NO_ROOM;
+        return Settings.HIDDEN_POST_MENU_ITEMS.save(kept) ? Hidden.SAVED : Hidden.NOT_STORED;
+    }
+
+    /**
+     * [saved] as the list of kinds to keep out is stored: each kind once, in order, as far as
+     * {@link #MAX_HIDDEN_CHARS} reaches. A kind this build doesn't name is kept like any other, so the
+     * rows of a newer Facebook come through a settings file.
+     */
+    public static String clean(@Nullable String saved) {
+        StringBuilder list = new StringBuilder();
+        // As written, so a settings file from an older build still reads as clean.
+        for (String kind : parse(saved, false)) {
+            int length = list.length() == 0 ? kind.length() : list.length() + 1 + kind.length();
+            if (length > MAX_HIDDEN_CHARS) break;
+            if (list.length() > 0) list.append(',');
+            list.append(kind);
+        }
+        return list.toString();
+    }
+
+    /** Whether [list] is a list of kinds to keep out exactly as {@link #clean} stores it. */
+    public static boolean isClean(@Nullable String list) {
+        return list != null && list.equals(clean(list));
+    }
+
+    /** How many kinds [list] names. */
+    public static int count(@Nullable String list) {
+        return parse(list).size();
+    }
+
+    /** What the list calls [kind]: the row's words where they're known, else the kind read out in words. */
+    public static String label(String kind) {
+        switch (kind) {
+            case "SEE_MORE": return L10n.t("Interested");
+            case "SEE_LESS": return L10n.t("Not interested");
+            // A post's menu says Manage your Feed, a reel's More sheet Your algorithm.
+            case "TUNE_YOUR_ALGORITHM": return L10n.t("Manage your Feed / Your algorithm");
+            case "SAVE": return L10n.t("Save");
+            case "REPORT": return L10n.t("Report");
+            case "CAST": return L10n.t("Cast");
+            case "FAVORITE": return L10n.t("Add to Favorites");
+            case "WAIST": return L10n.t("Why am I seeing this post?");
+            case "NOTIFY": return L10n.t("Turn on notifications for this post");
+            case "COPY_LINK": return L10n.t("Copy link");
+            case "HIDE": return L10n.t("Hide post");
+            case "SNOOZE": return L10n.t("Snooze");
+            case "UNFOLLOW": return L10n.t("Unfollow");
+            case "PLAYBACK_SPEED": return L10n.t("Playback speed");
+            case "CAPTIONS_AND_TRANSLATIONS": return L10n.t("Captions");
+            case "CLEAR_MODE": return L10n.t("Clear mode");
+            case "AUTO_ADVANCE": return L10n.t("Scroll to next reel automatically");
+            case "TRANSCRIPT": return L10n.t("Transcript");
+            case "AUDIO_AND_LANGUAGE": return L10n.t("Audio and language");
+            // A reel's More sheet names these rows by other words than its ids (588, 2026-11-21, #475).
+            case "BEST_GUESS_POST": return L10n.t("Quality settings");
+            case "OTHER": return L10n.t("Request community note");
+            case "BUG": return L10n.t("Something went wrong");
+            case SKIP_SILENT_PARTS: return L10n.t("Skip silent parts");
+            case REMIX: return L10n.t("Remix this reel");
+            default: return readable(kind);
+        }
+    }
+
+    /**
+     * [kind] in words, as ASK_META_AI reads "Ask meta ai", without an fb_control_type_ wrapping
+     * the kind kept (#475): FB_CONTROL_TYPE_VIEW_EDIT_PRIVACY reads "View edit privacy".
+     */
+    static String readable(String kind) {
+        String bare = kind;
+        for (String wrap : KIND_WRAPS) {
+            if (bare.startsWith(wrap) && bare.length() > wrap.length()) {
+                bare = bare.substring(wrap.length());
+                break;
+            }
+        }
+        String words = bare.replace('_', ' ').trim().toLowerCase(Locale.ROOT);
+        return words.isEmpty() ? kind : Character.toUpperCase(words.charAt(0)) + words.substring(1);
+    }
+
+    /** Writes down the kinds in [kinds] it hadn't yet, up to [SEEN_LIMIT], in the order they came. */
+    static void remember(List<String> kinds) {
+        Set<String> known = seen;
+        if (known == null) known = parse(Settings.SEEN_POST_MENU_ITEMS.savedValue());
+        Set<String> grown = null;
+        for (String kind : kinds) {
+            Set<String> current = grown != null ? grown : known;
+            if (current.contains(kind) || current.size() >= SEEN_LIMIT) continue;
+            if (grown == null) grown = new LinkedHashSet<>(known);
+            grown.add(kind);
+        }
+        if (grown == null) {
+            seen = known;
+            return;
+        }
+        seen = Collections.unmodifiableSet(grown);
+        Settings.SEEN_POST_MENU_ITEMS.save(join(grown));
+    }
+
+    /** Forgets the cached kinds and holder shape, so the next menu reads them again. Tests only. */
+    static void forgetForTests() {
+        seen = null;
+        shape = null;
+        twoStepField = null;
+        logged = false;
+        reelModels.clear();
+        reelIds.clear();
+        reelIcons.clear();
+        reelModelClass = null;
+        reelIdName = null;
+    }
+
+    /**
+     * The kinds in a saved list, in order, each once, a kind an older build wrote down read as this
+     * one names it. Anything that isn't a kind is dropped.
+     */
+    static Set<String> parse(@Nullable String saved) {
+        return parse(saved, true);
+    }
+
+    private static Set<String> parse(@Nullable String saved, boolean renamed) {
+        Set<String> kinds = new LinkedHashSet<>();
+        if (saved == null) return kinds;
+        for (String part : saved.split(",")) {
+            String kind = part.trim();
+            if (KIND.matcher(kind).matches()) kinds.add(renamed && OLD_REMIX.equals(kind) ? REMIX : kind);
+        }
+        return kinds;
+    }
+
+    static String join(Collection<String> kinds) {
+        return String.join(",", kinds);
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_unlock_premium_vip">प्रीमियम और VIP अनलॉक करें</string>
+    <string name="patch_desc_unlock_premium_vip">सभी प्रीमियम फीचर्स अनलॉक करने के लिए WPS Office के प्रीमियम और VIP चेक्स को बायपास करता है।</string>
+    <string name="patch_name_microg_auth_play_services_bypass">MicroG ऑथ और Play Services बायपास</string>
+    <string name="patch_desc_microg_auth_play_services_bypass">Google Play Services की उपलब्धता की जाँच को बायपास करता है ताकि MicroG लॉगिन काम कर सके।</string>
+</resources>

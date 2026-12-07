@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wa_settings_subtitle">تعديلات وخصوصية واتساب</string>
+    <string name="wa_search_hint">البحث في المفاتيح…</string>
+    <string name="wa_btn_close">إغلاق</string>
+    <string name="wa_btn_restart">إعادة تشغيل واتساب</string>
+    <string name="wa_toast_restarting">جارٍ إعادة تشغيل واتساب…</string>
+
+    <string name="wa_section_general">الدردشات والعام</string>
+    <string name="wa_section_media">الوسائط والتنزيلات</string>
+    <string name="wa_section_privacy">الخصوصية</string>
+
+    <string name="wa_title_anti_ban_spoofer">مكافحة الحظر وتزييف البوتلودر</string>
+    <string name="wa_desc_anti_ban_spoofer">إخفاء الروت وADB والمحاكي والبوتلودر المفتوح</string>
+    <string name="wa_title_anti_revoke">منع حذف الرسائل</string>
+    <string name="wa_desc_anti_revoke">منع المرسلين من حذف الرسائل</string>
+    <string name="wa_title_anti_revoke_status">منع حذف الحالات</string>
+    <string name="wa_desc_anti_revoke_status">منع المرسلين من حذف الحالات</string>
+    <string name="wa_title_delete_anytime">الحذف للجميع في أي وقت</string>
+    <string name="wa_desc_delete_anytime">إزالة الحد الزمني لحذف الرسائل</string>
+    <string name="wa_title_show_edit_history">سجل التعديلات</string>
+    <string name="wa_desc_show_edit_history">عرض الإصدارات السابقة من الرسائل المعدّلة</string>
+    <string name="wa_title_no_show_more">توسيع الرسائل الطويلة</string>
+    <string name="wa_desc_no_show_more">توسيع رسائل «قراءة المزيد» المقتطعة تلقائياً</string>
+    <string name="wa_title_hide_channels">إخفاء القنوات</string>
+    <string name="wa_desc_hide_channels">إخفاء توصيات القنوات وأقسامها في التحديثات</string>
+    <string name="wa_title_hide_forward_tag">إخفاء وسم التوجيه</string>
+    <string name="wa_desc_hide_forward_tag">إخفاء عبارة «مُعاد توجيهها» عند إعادة توجيه الرسائل</string>
+    <string name="wa_title_status_no_auto_skip">إبقاء الحالة على الشاشة</string>
+    <string name="wa_desc_status_no_auto_skip">إبقاء الحالة على الشاشة حتى تنقر أو تمرّر</string>
+    <string name="wa_title_remove_forward_limit">إزالة حد التوجيه</string>
+    <string name="wa_desc_remove_forward_limit">إعادة توجيه الرسائل إلى عدد أكبر من الدردشات دفعة واحدة</string>
+    <string name="wa_title_show_last_seen_online">إظهار آخر ظهور ومتصل الآن</string>
+    <string name="wa_desc_show_last_seen_online">عرض حالة آخر ظهور والاتصال في قائمة الدردشات</string>
+    <string name="wa_title_spoof_play_store">تزييف مثبّت متجر Play</string>
+    <string name="wa_desc_spoof_play_store">الإبلاغ عن متجر Google Play كمصدر التثبيت. استخدمه على مسؤوليتك الخاصة — قد يؤدي إلى الحظر</string>
+    <string name="wa_title_translate_messages">ترجمة الدردشة والرسائل</string>
+    <string name="wa_desc_translate_messages">ترجمة الدردشات والرسائل المحددة</string>
+    <string name="wa_title_unlimited_pinned_chats">تثبيت عدد غير محدود من الدردشات</string>
+    <string name="wa_desc_unlimited_pinned_chats">تثبيت أكثر من 3 دردشات في قائمة الدردشات</string>
+
+    <string name="wa_title_audio_to_sticker">إضافة صوت إلى الملصق</string>
+    <string name="wa_desc_audio_to_sticker">تفعيل ميزة واتساب المخفية لإنشاء الملصقات الصوتية وتشغيلها</string>
+    <string name="wa_title_download_profile">تنزيل صورة الملف الشخصي</string>
+    <string name="wa_desc_download_profile">حفظ صور جهات الاتصال والمجموعات</string>
+    <string name="wa_title_download_status">تنزيل الحالة</string>
+    <string name="wa_desc_download_status">حفظ حالات الصور والفيديو</string>
+    <string name="wa_title_download_view_once">تنزيل العرض لمرة واحدة</string>
+    <string name="wa_desc_download_view_once">حفظ صور وفيديوهات العرض لمرة واحدة</string>
+    <string name="wa_title_hd_media_quality">جودة وسائط HD</string>
+    <string name="wa_desc_hd_media_quality">إرسال الصور والفيديوهات بجودة أعلى</string>
+    <string name="wa_title_media_preview">معاينة الوسائط</string>
+    <string name="wa_desc_media_preview">معاينة الوسائط غير المنزّلة بجانب فقاعة الدردشة</string>
+
+    <string name="wa_title_anti_disappearing">منع اختفاء الرسائل</string>
+    <string name="wa_desc_anti_disappearing">منع انتهاء صلاحية الرسائل ذاتية الاختفاء</string>
+    <string name="wa_title_block_calls">حظر المكالمات الواردة</string>
+    <string name="wa_desc_block_calls">حظر مكالمات واتساب الصوتية والمرئية الواردة</string>
+    <string name="wa_title_blue_on_reply">العلامتان الزرقاوان عند الرد</string>
+    <string name="wa_desc_blue_on_reply">إبقاء إيصالات القراءة مخفية حتى ترسل رداً</string>
+    <string name="wa_title_disable_view_once">تعطيل العرض لمرة واحدة</string>
+    <string name="wa_desc_disable_view_once">فتح وسائط العرض لمرة واحدة عدة مرات</string>
+    <string name="wa_title_freeze_last_seen">تجميد آخر ظهور</string>
+    <string name="wa_desc_freeze_last_seen">يوقف تحديثات الحضور (قد يجعل آخر ظهور في الدردشة قديماً)</string>
+    <string name="wa_title_ghost_mode">وضع الشبح</string>
+    <string name="wa_desc_ghost_mode">إخفاء الكتابة وعلامات القراءة ومشاهدات الحالة وعلامات التسليم</string>
+    <string name="wa_title_hide_delivered">إخفاء علامات التسليم</string>
+    <string name="wa_desc_hide_delivered">منع إرسال إيصالات التسليم الصادرة</string>
+    <string name="wa_title_hide_played">إخفاء إيصالات التشغيل</string>
+    <string name="wa_desc_hide_played">الاستماع إلى الرسائل الصوتية دون إرسال علامات التشغيل</string>
+    <string name="wa_title_hide_read">إخفاء إيصالات القراءة</string>
+    <string name="wa_desc_hide_read">قراءة الرسائل دون إرسال العلامتين الزرقاوين</string>
+    <string name="wa_title_hide_status_view">إخفاء مشاهدة الحالة</string>
+    <string name="wa_desc_hide_status_view">مشاهدة الحالات بصمت</string>
+    <string name="wa_title_hide_typing">إخفاء الكتابة والتسجيل</string>
+    <string name="wa_desc_hide_typing">إخفاء حالة الكتابة وتسجيل الصوت</string>
+</resources>

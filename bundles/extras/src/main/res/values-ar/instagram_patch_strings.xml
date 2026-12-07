@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_reels_auto_scroll">التمرير التلقائي للريلز</string>
+    <string name="patch_desc_reels_auto_scroll">يفتح خيار التمرير التلقائي الأصلي في Instagram داخل قائمة الريلز.</string>
+    <string name="patch_name_fake_location">موقع وهمي</string>
+    <string name="patch_desc_fake_location">يزيّف موقع GPS الخاص بك داخل Instagram. اضبط الموقع النشط من قائمة NexFusion.</string>
+    <string name="patch_name_enable_developer_options">تفعيل خيارات المطوّر</string>
+    <string name="patch_desc_enable_developer_options">يفتح قائمة خيارات المطوّر الداخلية في Instagram (اضغط مطولاً على أيقونة تبويب البحث للفتح).</string>
+</resources>

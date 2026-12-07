@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wa_settings_subtitle">WhatsApp ट्वीक्स और प्राइवेसी</string>
+    <string name="wa_search_hint">टॉगल्स सर्च करें…</string>
+    <string name="wa_btn_close">बंद करें</string>
+    <string name="wa_btn_restart">WhatsApp रीस्टार्ट करें</string>
+    <string name="wa_toast_restarting">WhatsApp रीस्टार्ट हो रहा है…</string>
+
+    <string name="wa_section_general">चैट्स और जनरल</string>
+    <string name="wa_section_media">मीडिया और डाउनलोड्स</string>
+    <string name="wa_section_privacy">प्राइवेसी</string>
+
+    <string name="wa_title_anti_ban_spoofer">एंटी-बैन और बूटलोडर स्पूफ़र</string>
+    <string name="wa_desc_anti_ban_spoofer">रूट, ADB, एमुलेटर और अनलॉक्ड बूटलोडर छिपाएँ</string>
+    <string name="wa_title_anti_revoke">मैसेज डिलीट रोकें (एंटी-रिवोक)</string>
+    <string name="wa_desc_anti_revoke">भेजने वाले को मैसेज डिलीट करने से रोकें</string>
+    <string name="wa_title_anti_revoke_status">स्टेटस डिलीट रोकें (एंटी-रिवोक)</string>
+    <string name="wa_desc_anti_revoke_status">भेजने वाले को स्टेटस डिलीट करने से रोकें</string>
+    <string name="wa_title_delete_anytime">कभी भी \'Delete for everyone\' करें</string>
+    <string name="wa_desc_delete_anytime">मैसेज डिलीट करने की टाइम लिमिट हटाएँ</string>
+    <string name="wa_title_show_edit_history">एडिट हिस्ट्री</string>
+    <string name="wa_desc_show_edit_history">एडिट किए गए मैसेज के पुराने वर्ज़न देखें</string>
+    <string name="wa_title_no_show_more">लंबे मैसेज पूरा खोलें</string>
+    <string name="wa_desc_no_show_more">\'Read more\' वाले लंबे मैसेज अपने आप पूरा खोलें</string>
+    <string name="wa_title_hide_channels">चैनल्स छिपाएँ</string>
+    <string name="wa_desc_hide_channels">Updates में चैनल रेकमेंडेशन और सेक्शन छिपाएँ</string>
+    <string name="wa_title_hide_forward_tag">फ़ॉरवर्ड टैग छिपाएँ</string>
+    <string name="wa_desc_hide_forward_tag">मैसेज फ़ॉरवर्ड करते समय \'Forwarded\' लेबल छिपाएँ</string>
+    <string name="wa_title_status_no_auto_skip">स्टेटस स्क्रीन पर रोके रखें</string>
+    <string name="wa_desc_status_no_auto_skip">जब तक आप टैप या स्वाइप न करें, स्टेटस स्क्रीन पर रोके रखें</string>
+    <string name="wa_title_remove_forward_limit">फ़ॉरवर्ड लिमिट हटाएँ</string>
+    <string name="wa_desc_remove_forward_limit">एक साथ ज़्यादा चैट्स को मैसेज फ़ॉरवर्ड करें</string>
+    <string name="wa_title_show_last_seen_online">लास्ट सीन और ऑनलाइन दिखाएँ</string>
+    <string name="wa_desc_show_last_seen_online">चैट लिस्ट पर लास्ट सीन और ऑनलाइन स्टेटस दिखाएँ</string>
+    <string name="wa_title_spoof_play_store">Play Store इंस्टॉलर स्पूफ़ करें</string>
+    <string name="wa_desc_spoof_play_store">Google Play Store को इंस्टॉलर सोर्स के रूप में दिखाएँ। अपने रिस्क पर इस्तेमाल करें — बैन हो सकता है</string>
+    <string name="wa_title_translate_messages">चैट और मैसेज ट्रांसलेट करें</string>
+    <string name="wa_desc_translate_messages">चैट्स और चुने गए मैसेज को ट्रांसलेट करें</string>
+    <string name="wa_title_unlimited_pinned_chats">अनलिमिटेड पिन्ड चैट्स</string>
+    <string name="wa_desc_unlimited_pinned_chats">चैट लिस्ट में 3 से ज़्यादा चैट्स पिन करें</string>
+
+    <string name="wa_title_audio_to_sticker">स्टिकर में ऑडियो जोड़ें</string>
+    <string name="wa_desc_audio_to_sticker">WhatsApp का हिडन ऑडियो स्टिकर क्रिएशन और प्लेबैक चालू करें</string>
+    <string name="wa_title_download_profile">प्रोफ़ाइल फ़ोटो डाउनलोड करें</string>
+    <string name="wa_desc_download_profile">कॉन्टैक्ट और ग्रुप के प्रोफ़ाइल फ़ोटो सेव करें</string>
+    <string name="wa_title_download_status">स्टेटस डाउनलोड करें</string>
+    <string name="wa_desc_download_status">फ़ोटो और वीडियो स्टेटस सेव करें</string>
+    <string name="wa_title_download_view_once">व्यू वंस डाउनलोड करें</string>
+    <string name="wa_desc_download_view_once">व्यू-वंस फ़ोटो और वीडियो सेव करें</string>
+    <string name="wa_title_hd_media_quality">HD मीडिया क्वालिटी</string>
+    <string name="wa_desc_hd_media_quality">फ़ोटो और वीडियो ज़्यादा अच्छी क्वालिटी में भेजें</string>
+    <string name="wa_title_media_preview">मीडिया प्रीव्यू</string>
+    <string name="wa_desc_media_preview">चैट बबल के बगल में बिना डाउनलोड किए मीडिया का प्रीव्यू देखें</string>
+
+    <string name="wa_title_anti_disappearing">डिसअपीयरिंग मैसेज रोकें</string>
+    <string name="wa_desc_anti_disappearing">डिसअपीयरिंग मैसेज को एक्सपायर होने से रोकें</string>
+    <string name="wa_title_block_calls">इनकमिंग कॉल्स ब्लॉक करें</string>
+    <string name="wa_desc_block_calls">आने वाली WhatsApp वॉइस और वीडियो कॉल्स ब्लॉक करें</string>
+    <string name="wa_title_blue_on_reply">रिप्लाई पर ब्लू टिक्स</string>
+    <string name="wa_desc_blue_on_reply">जब तक आप रिप्लाई न भेजें, रीड रिसीप्ट्स छिपाकर रखें</string>
+    <string name="wa_title_disable_view_once">व्यू वंस बंद करें</string>
+    <string name="wa_desc_disable_view_once">व्यू-वंस मीडिया को कई बार खोलें</string>
+    <string name="wa_title_freeze_last_seen">लास्ट सीन फ़्रीज़ करें</string>
+    <string name="wa_desc_freeze_last_seen">ऑनलाइन स्टेटस अपडेट रोकता है (इससे चैट का लास्ट सीन पुराना दिख सकता है)</string>
+    <string name="wa_title_ghost_mode">घोस्ट मोड</string>
+    <string name="wa_desc_ghost_mode">टाइपिंग, रीड टिक्स, स्टेटस व्यूज़ और डिलीवरी टिक्स छिपाएँ</string>
+    <string name="wa_title_hide_delivered">डिलीवर्ड टिक्स छिपाएँ</string>
+    <string name="wa_desc_hide_delivered">बाहर जाने वाली डिलीवरी रिसीप्ट्स रोकें</string>
+    <string name="wa_title_hide_played">प्लेड रिसीप्ट्स छिपाएँ</string>
+    <string name="wa_desc_hide_played">बिना प्लेड टिक्स भेजे वॉइस नोट्स सुनें</string>
+    <string name="wa_title_hide_read">रीड रिसीप्ट्स छिपाएँ</string>
+    <string name="wa_desc_hide_read">बिना ब्लू टिक्स भेजे मैसेज पढ़ें</string>
+    <string name="wa_title_hide_status_view">स्टेटस व्यू छिपाएँ</string>
+    <string name="wa_desc_hide_status_view">चुपचाप स्टेटस देखें</string>
+    <string name="wa_title_hide_typing">टाइपिंग और रिकॉर्डिंग छिपाएँ</string>
+    <string name="wa_desc_hide_typing">टाइपिंग और वॉइस रिकॉर्डिंग स्टेटस छिपाएँ</string>
+</resources>

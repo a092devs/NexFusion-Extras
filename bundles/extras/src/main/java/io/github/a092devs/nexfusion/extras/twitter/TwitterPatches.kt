@@ -236,6 +236,7 @@ val TwitterHideGrok = patch(
     description = "Hides Grok tab, drawer entry, and related AI shortcuts.",
     use = false,
 ) {
+    enableHideAllGrokFlags()
     neutralizeTwitterFlags(
         "grok_enabled",
         "grok_tab_enabled",
@@ -247,7 +248,54 @@ val TwitterHideGrok = patch(
         "grok_lite_synthetic_enabled",
         "grok_modelselector_enabled",
         "grok_bot_upsell",
+        "grok_feed_enabled",
+        "grok_summarize_enabled",
+        "grok_post_analysis_enabled",
+        "grok_analyze_post_enabled",
+        "android_grok_tab_enabled",
+        "android_grok_drawer_enabled",
+        "android_grok_analyze_button_enabled",
     )
+    installGrokViewHider()
+}
+
+private fun IHook.installGrokViewHider() {
+    runCatching {
+        val attachedRoots = java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.view.View, Boolean>())
+        fun hideGrokViews(view: android.view.View) {
+            if (view.visibility == android.view.View.GONE) return
+            val desc = view.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+            if (desc == "grok" || desc.contains("explain this post with grok") || desc.contains("grok")) {
+                view.visibility = android.view.View.GONE
+                val parent = view.parent as? android.view.ViewGroup
+                if (parent != null && parent.childCount <= 2 && parent.isClickable) {
+                    parent.visibility = android.view.View.GONE
+                }
+                return
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    hideGrokViews(view.getChildAt(i))
+                }
+            }
+        }
+        val onResume = android.app.Activity::class.java.getDeclaredMethod("onResume").apply { isAccessible = true }
+        XposedBridge.hookMethod(
+            onResume,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val activity = param.thisObject as? android.app.Activity ?: return
+                    val decor = activity.window?.decorView ?: return
+                    decor.post { hideGrokViews(decor) }
+                    if (attachedRoots.add(decor)) {
+                        decor.viewTreeObserver.addOnGlobalLayoutListener {
+                            hideGrokViews(decor)
+                        }
+                    }
+                }
+            },
+        )
+    }.onFailure { PatcherLog.info(it) { "NexFusion: Grok view hider hook skipped" } }
 }
 
 val TwitterCustomSharingDomain = patch(
@@ -528,6 +576,22 @@ private val twitter_mediaOptionsMethods = findMethodListDirect {
     }
 }
 
+private val twitter_allMediaDownloadMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.media.download.", StringMatchType.StartsWith) }
+        }
+    }
+}
+
+private val twitter_downloadStringMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            usingStrings(listOf("download_video"), StringMatchType.Contains)
+        }
+    }
+}
+
 private fun PatchExecutor.installVideoDownloadUnlock() {
     // Enable media downloader feature flags and JsonMediaEntity allowDownloadStatus
     runCatching {
@@ -563,6 +627,24 @@ private fun PatchExecutor.installVideoDownloadUnlock() {
 
     runCatching {
         for (dm in ::twitter_mediaDownloadCallers.dexMethodList) {
+            dm.hookMethod {
+                before { TwitterDownloadGate.enterSite() }
+                after { TwitterDownloadGate.exitSite() }
+            }
+        }
+    }
+
+    runCatching {
+        for (dm in ::twitter_allMediaDownloadMethods.dexMethodList) {
+            dm.hookMethod {
+                before { TwitterDownloadGate.enterSite() }
+                after { TwitterDownloadGate.exitSite() }
+            }
+        }
+    }
+
+    runCatching {
+        for (dm in ::twitter_downloadStringMethods.dexMethodList) {
             dm.hookMethod {
                 before { TwitterDownloadGate.enterSite() }
                 after { TwitterDownloadGate.exitSite() }

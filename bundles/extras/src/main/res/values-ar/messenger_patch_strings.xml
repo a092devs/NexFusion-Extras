@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_save_any_story">حفظ أي قصة</string>
+    <string name="patch_desc_save_any_story">يفتح ميزة حفظ الصور والفيديوهات من قصص ماسنجر.</string>
+    <string name="patch_name_save_voice_messages">حفظ الرسائل الصوتية</string>
+    <string name="patch_desc_save_voice_messages">يلتقط المقاطع الصوتية التي تم تشغيلها حتى تتمكن من حفظ الرسائل الصوتية محليًا.</string>
+    <string name="patch_name_keep_unsent_messages">الاحتفاظ بالرسائل المحذوفة</string>
+    <string name="patch_desc_keep_unsent_messages">يمنع ماسنجر من حذف الرسائل بعد قيام المرسل بإلغاء إرسالها.</string>
+    <string name="patch_name_allow_screenshots_screen_recording">السماح بلقطات الشاشة وتسجيل الشاشة</string>
+    <string name="patch_desc_allow_screenshots_screen_recording">يزيل قيود FLAG_SECURE في ماسنجر حتى تتمكن من التقاط لقطات الشاشة في أي مكان.</string>
+    <string name="patch_name_keep_chat_pop_ups">إبقاء إشعارات الدردشة المنبثقة</string>
+    <string name="patch_desc_keep_chat_pop_ups">يمنع ماسنجر من تعطيل إشعارات الرسائل المنبثقة عند تنشيط فقاعات الدردشة.</string>
+    <string name="patch_name_fix_videos_in_chat_heads">إصلاح الفيديوهات في فقاعات الدردشة</string>
+    <string name="patch_desc_fix_videos_in_chat_heads">يرسم فيديوهات فقاعات الدردشة على طبقة عادية لإصلاح مشكلة المربع الأسود.</string>
+    <string name="patch_name_send_view_original_quality_photos">إرسال وعرض الصور بالجودة الأصلية</string>
+    <string name="patch_desc_send_view_original_quality_photos">يعطّل الضغط القوي للصور عند عرض أو إرسال الصور في ماسنجر.</string>
+    <string name="patch_name_quiet_mode_notifications">إشعارات الوضع الهادئ</string>
+    <string name="patch_desc_quiet_mode_notifications">يكتم سلوك الإشعارات المزعجة ويزيله أثناء الوضع الهادئ.</string>
+    <string name="patch_name_disable_analytics_telemetry">تعطيل التحليلات والقياسات</string>
+    <string name="patch_desc_disable_analytics_telemetry">يحظر تحليلات ماسنجر وتتبع البقاء وعمليات رفع بيانات الإسناد.</string>
+    <string name="patch_name_hide_people_you_may_know">إخفاء أشخاص قد تعرفهم</string>
+    <string name="patch_desc_hide_people_you_may_know">يخفي الأشخاص المقترحين في دردشات ماسنجر والبحث والقصص والتبويبات.</string>
+    <string name="patch_name_hide_stories_and_notes">إخفاء القصص والملاحظات</string>
+    <string name="patch_desc_hide_stories_and_notes">يخفي صف القصص والملاحظات أعلى دردشاتك في ماسنجر.</string>
+    <string name="patch_name_hide_meta_ai_clutter">إخفاء عناصر Meta AI</string>
+    <string name="patch_desc_hide_meta_ai_clutter">يخفي أزرار Meta AI ومطالبات البحث واقتراحات الذكاء الاصطناعي في ماسنجر.</string>
+    <string name="patch_name_hide_tab_unread_badges">إخفاء شارات التبويبات وغير المقروءة</string>
+    <string name="patch_desc_hide_tab_unread_badges">يخفي شارات عدد الرسائل غير المقروءة على تبويبات التنقل في ماسنجر.</string>
+    <string name="patch_name_longer_messenger_notes">ملاحظات ماسنجر أطول</string>
+    <string name="patch_desc_longer_messenger_notes">يزيد حد الأحرف لملاحظات الحالة في ماسنجر.</string>
+    <string name="patch_name_amoled_dark_theme">سمة AMOLED الداكنة</string>
+    <string name="patch_desc_amoled_dark_theme">يطبق خلفيات AMOLED سوداء نقية في الوضع الداكن لماسنجر.</string>
+    <string name="patch_name_high_screen_refresh_rate">معدل تحديث شاشة مرتفع</string>
+    <string name="patch_desc_high_screen_refresh_rate">يطلب أعلى معدل تحديث متاح للشاشة داخل ماسنجر.</string>
+</resources>

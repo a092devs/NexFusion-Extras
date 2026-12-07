@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_watermark">إزالة العلامة المائية</string>
+    <string name="patch_desc_remove_watermark">يتيح التصدير من CapCut بدون علامة مائية أو خاتمة افتراضية.</string>
+    <string name="patch_name_neutralize_play_billing">تعطيل فوترة Play</string>
+    <string name="patch_desc_neutralize_play_billing">يمنع CapCut من الاتصال بخدمة Google Play Billing.</string>
+</resources>

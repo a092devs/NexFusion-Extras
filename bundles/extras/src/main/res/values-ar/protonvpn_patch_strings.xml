@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_hide_upgrade_promotions">يخفي مربعات حوار الترقية ومطالبات الإعداد الأولي ولافتات ترقية الحساب.</string>
+    <string name="patch_desc_remove_server_change_delay">يزيل فترة الانتظار والتهدئة بين تغييرات الخادم في الخطط المجانية.</string>
+    <string name="patch_desc_show_free_server_locations">يتيح لمستخدمي الخطط المجانية تصفح مواقع/بلدان الخوادم المجانية والبحث فيها والاتصال بها مباشرة بدلاً من التعيين العشوائي.</string>
+    <string name="patch_desc_unlock_advanced_settings_netshield">يفتح حظر الإعلانات والمتتبعات NetShield، والانقسام النفقي، وDNS المخصص، واتصالات LAN.</string>
+    <string name="patch_name_hide_upgrade_promotions">إخفاء عروض الترقية</string>
+    <string name="patch_name_remove_server_change_delay">إزالة تأخير تغيير الخادم</string>
+    <string name="patch_name_show_free_server_locations">إظهار مواقع الخوادم المجانية</string>
+    <string name="patch_name_unlock_advanced_settings_netshield">فتح الإعدادات المتقدمة وNetShield</string>
+</resources>

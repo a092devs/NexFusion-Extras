@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_nags">移除升级提示</string>
+    <string name="patch_desc_remove_nags">移除“升级到高级版”工具栏推广及弹窗提示。</string>
+    <string name="patch_name_background_listening">后台朗读监听</string>
+    <string name="patch_desc_background_listening">防止 ReadEra 语音朗读在后台心跳检查时暂停。</string>
+</resources>

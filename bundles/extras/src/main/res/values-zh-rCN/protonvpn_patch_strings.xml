@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_hide_upgrade_promotions">隐藏升级对话框、引导提示和账号升级横幅。</string>
+    <string name="patch_desc_remove_server_change_delay">移除免费方案切换服务器时的等待时间和冷却限制。</string>
+    <string name="patch_desc_show_free_server_locations">允许免费方案用户浏览、搜索并直接连接免费服务器地区，替代随机分配。</string>
+    <string name="patch_desc_unlock_advanced_settings_netshield">解锁 NetShield 广告/追踪拦截、分流隧道、自定义 DNS 和局域网连接。</string>
+    <string name="patch_name_hide_upgrade_promotions">隐藏升级推广</string>
+    <string name="patch_name_remove_server_change_delay">移除切换服务器冷却</string>
+    <string name="patch_name_show_free_server_locations">显示免费服务器位置</string>
+    <string name="patch_name_unlock_advanced_settings_netshield">解锁高级设置与 NetShield</string>
+</resources>

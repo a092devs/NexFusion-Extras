@@ -128,7 +128,8 @@ private object TelegramBootstrap {
                         if (TelegramFeatureState.disableSponsored &&
                             sponsoredRequestTypes.any { simpleName == it || fullName.endsWith(it) }
                         ) {
-                            param.result = null
+                            val ret = (param.method as? java.lang.reflect.Method)?.returnType
+                            param.result = if (ret == Int::class.javaPrimitiveType) 0 else null
                             return
                         }
                         if (TelegramFeatureState.hideOnline &&
@@ -214,18 +215,28 @@ private object TelegramBootstrap {
             )
         }
 
-        // 3. Disable Sponsored Messages (MessagesController)
+        // 3. Disable Sponsored Messages (MessagesController + ChatActivity)
         runCatching {
+            val nullIfDisabled = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (TelegramFeatureState.disableSponsored) param.result = null
+                }
+            }
+            hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "getSponsoredMessages", nullIfDisabled)
+            hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "loadSponsoredMessages", nullIfDisabled)
+            hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "checkSponsoredMessages", nullIfDisabled)
             hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.MessagesController",
-                "getSponsoredMessages",
+                "getSponsoredMessagesCount",
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (TelegramFeatureState.disableSponsored) param.result = null
+                        if (TelegramFeatureState.disableSponsored) param.result = 0
                     }
                 },
             )
+            hookAllSafe(classLoader, "org.telegram.ui.ChatActivity", "addSponsoredMessages", nullIfDisabled)
+            hookAllSafe(classLoader, "org.telegram.ui.ChatActivity", "showSponsoredMessages", nullIfDisabled)
         }
 
         // 4. Allow Content Saving & Forwarding

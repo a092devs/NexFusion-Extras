@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_promotions">Remove ads and promotions</string>
+    <string name="patch_desc_remove_ads_and_promotions">Disables 1DM banner, interstitial, Appodeal SDK, and consent/ad-initialization gates.</string>
+    <string name="patch_name_remove_1dm_promotions">Remove 1DM+ promotions</string>
+    <string name="patch_desc_remove_1dm_promotions">Removes the Install 1DM+ banner, Install Shoppers Search button, offer strip, and upgrade drawer row.</string>
+    <string name="patch_name_rename_to_idm">Rename to IDM+</string>
+    <string name="patch_desc_rename_to_idm">Replaces 1DM titles with IDM+ inside the app UI.</string>
+</resources>

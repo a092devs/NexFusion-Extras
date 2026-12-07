@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_disable_ssl_pinning">TLS ट्रैफ़िक इंस्पेक्शन की अनुमति देने के लिए Cloudflare API कॉल्स पर OkHttp सर्टिफ़िकेट पिनिंग को बायपास करता है।</string>
+    <string name="patch_desc_spoof_warp_unlimited_ui">1.1.1.1 के यूज़र इंटरफ़ेस में हर AccountData इंस्टेंस पर WarpPlusState को UNLIMITED पर फ़ोर्स करता है।</string>
+    <string name="patch_name_disable_ssl_pinning">SSL पिनिंग बंद करें</string>
+    <string name="patch_name_spoof_warp_unlimited_ui">WARP+ अनलिमिटेड UI स्पूफ़ करें</string>
+</resources>

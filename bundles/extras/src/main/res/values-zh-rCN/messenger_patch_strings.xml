@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_save_any_story">保存任意快拍</string>
+    <string name="patch_desc_save_any_story">解锁保存 Messenger 快拍中的照片和视频。</string>
+    <string name="patch_name_save_voice_messages">保存语音消息</string>
+    <string name="patch_desc_save_voice_messages">捕获已播放的语音片段，以便你将音频消息保存到本地。</string>
+    <string name="patch_name_keep_unsent_messages">保留撤回的消息</string>
+    <string name="patch_desc_keep_unsent_messages">防止发件人撤回消息后 Messenger 将其删除。</string>
+    <string name="patch_name_allow_screenshots_screen_recording">允许截图和录屏</string>
+    <string name="patch_desc_allow_screenshots_screen_recording">移除 Messenger 中的 FLAG_SECURE 限制，让你可以随时截图。</string>
+    <string name="patch_name_keep_chat_pop_ups">保留聊天弹窗通知</string>
+    <string name="patch_desc_keep_chat_pop_ups">阻止 Messenger 在启用聊天气泡时禁用消息通知弹窗。</string>
+    <string name="patch_name_fix_videos_in_chat_heads">修复聊天气泡中的视频问题</string>
+    <string name="patch_desc_fix_videos_in_chat_heads">在常规图层上绘制聊天气泡视频，以修复黑框显示异常。</string>
+    <string name="patch_name_send_view_original_quality_photos">发送和查看原画质照片</string>
+    <string name="patch_desc_send_view_original_quality_photos">在 Messenger 中查看或发送图片时禁用过度压缩。</string>
+    <string name="patch_name_quiet_mode_notifications">安静模式通知</string>
+    <string name="patch_desc_quiet_mode_notifications">在安静模式下静音并移除打扰性的通知行为。</string>
+    <string name="patch_name_disable_analytics_telemetry">禁用分析与遥测</string>
+    <string name="patch_desc_disable_analytics_telemetry">阻止 Messenger 分析、停留追踪和归因数据上传。</string>
+    <string name="patch_name_hide_people_you_may_know">隐藏“你可能认识的人”</string>
+    <string name="patch_desc_hide_people_you_may_know">在 Messenger 聊天、搜索、快拍和标签页中隐藏推荐联系人。</string>
+    <string name="patch_name_hide_stories_and_notes">隐藏快拍和随想</string>
+    <string name="patch_desc_hide_stories_and_notes">隐藏 Messenger 聊天列表上方的快拍和随想栏。</string>
+    <string name="patch_name_hide_meta_ai_clutter">隐藏 Meta AI 杂项元素</string>
+    <string name="patch_desc_hide_meta_ai_clutter">隐藏 Messenger 中的 Meta AI 按钮、搜索提示和 AI 建议。</string>
+    <string name="patch_name_hide_tab_unread_badges">隐藏标签页和未读角标</string>
+    <string name="patch_desc_hide_tab_unread_badges">隐藏 Messenger 导航标签页上的未读计数角标。</string>
+    <string name="patch_name_longer_messenger_notes">更长的 Messenger 随想</string>
+    <string name="patch_desc_longer_messenger_notes">提高 Messenger 状态随想的字符数上限。</string>
+    <string name="patch_name_amoled_dark_theme">AMOLED 深黑主题</string>
+    <string name="patch_desc_amoled_dark_theme">在 Messenger 深色模式下应用纯黑 AMOLED 背景。</string>
+    <string name="patch_name_high_screen_refresh_rate">高屏幕刷新率</string>
+    <string name="patch_desc_high_screen_refresh_rate">在 Messenger 内请求最高可用的屏幕刷新率。</string>
+</resources>

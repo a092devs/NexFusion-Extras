@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_enable_premium">Enable Premium</string>
+    <string name="patch_desc_enable_premium">Unlocks Truecaller client-side premium features and entitlement checks.</string>
+    <string name="patch_name_disable_update_prompts">Disable update prompts</string>
+    <string name="patch_desc_disable_update_prompts">Suppresses Truecaller Play Core and forced in-app update prompts.</string>
+    <string name="patch_name_disable_call_button_haptics">Disable call button haptics</string>
+    <string name="patch_desc_disable_call_button_haptics">Disables haptic vibration feedback on Truecaller buttons.</string>
+</resources>

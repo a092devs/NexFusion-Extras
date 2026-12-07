@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_nags">प्रोमो पॉपअप हटाएँ</string>
+    <string name="patch_desc_remove_nags">टूलबार से \'Go to Premium\' प्रोमो और अपग्रेड पॉपअप हटाता है।</string>
+    <string name="patch_name_background_listening">बैकग्राउंड में सुनें</string>
+    <string name="patch_desc_background_listening">बैकग्राउंड पिंग चेक्स पर ReadEra TTS प्लेबैक को पॉज़ होने से रोकता है।</string>
+</resources>

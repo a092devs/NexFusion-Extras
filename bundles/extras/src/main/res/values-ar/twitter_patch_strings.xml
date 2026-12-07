@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_block_update_screen">يحظر شاشة التطبيق القديم ويخفي مطالبات التحديث داخل التطبيق عند التشغيل.</string>
+    <string name="patch_desc_control_video_auto_scroll">يمنع التمرير التلقائي إلى الفيديو التالي في العرض الغامر.</string>
+    <string name="patch_desc_custom_sharing_domain">يعيد كتابة روابط x.com وtwitter.com المشارَكة إلى fxtwitter.com لتضمينات غنية للفيديو والصور في Discord وTelegram.</string>
+    <string name="patch_desc_disable_immersive_player">يعطّل مشغل الفيديو العمودي بملء الشاشة عبر السحب في الاستكشاف والخطوط الزمنية.</string>
+    <string name="patch_desc_disable_timeline_auto_refresh">يوقف تحديث الخط الزمني الرئيسي والقفز إلى الأعلى تلقائياً، ويحفظ موضع الخط الزمني عند بدء التشغيل.</string>
+    <string name="patch_desc_dm_debloat">يخفي أزرار الاتصال في محادثات الرسائل المباشرة (يعطّل مكالمات الرسائل المباشرة الصادرة).</string>
+    <string name="patch_desc_hide_grok">يخفي تبويب Grok ومدخل القائمة الجانبية واختصارات الذكاء الاصطناعي ذات الصلة.</string>
+    <string name="patch_desc_hide_timeline_bookmarks">يخفي زر الإشارة المرجعية المضمن من أشرطة إجراءات التغريدات في الخط الزمني.</string>
+    <string name="patch_desc_pause_search_suggestions">يوقف حفظ اقتراحات البحث محلياً دون تعطيل البحث.</string>
+    <string name="patch_desc_remove_premium_upsell">يزيل مطالبات اشتراك Premium وواجهات الترويج للتوثيق عبر التطبيق.</string>
+    <string name="patch_desc_remove_view_count">يزيل عدادات مشاهدات التغريدات العامة عبر الخطوط الزمنية وعروض تفاصيل التغريدة.</string>
+    <string name="patch_desc_show_sensitive_media">يعرض الوسائط الحساسة مباشرة دون الحاجة للنقر لإظهارها.</string>
+    <string name="patch_desc_unlock_video_downloads">يتيح لك حفظ الفيديوهات وصور GIF باستخدام خيار التنزيل المدمج في التطبيق بدون اشتراك Premium.</string>
+    <string name="patch_name_block_update_screen">حظر شاشة التحديث</string>
+    <string name="patch_name_control_video_auto_scroll">التحكم بالتمرير التلقائي للفيديو</string>
+    <string name="patch_name_custom_sharing_domain">نطاق مشاركة مخصص</string>
+    <string name="patch_name_disable_immersive_player">تعطيل المشغل الغامر</string>
+    <string name="patch_name_disable_timeline_auto_refresh">تعطيل التحديث التلقائي للخط الزمني</string>
+    <string name="patch_name_dm_debloat">تبسيط الرسائل المباشرة</string>
+    <string name="patch_name_hide_grok">إخفاء Grok</string>
+    <string name="patch_name_hide_timeline_bookmarks">إخفاء إشارات الخط الزمني</string>
+    <string name="patch_name_pause_search_suggestions">إيقاف اقتراحات البحث</string>
+    <string name="patch_name_remove_premium_upsell">إزالة عروض Premium</string>
+    <string name="patch_name_remove_view_count">إزالة عدد المشاهدات</string>
+    <string name="patch_name_show_sensitive_media">إظهار الوسائط الحساسة</string>
+    <string name="patch_name_unlock_video_downloads">فتح تنزيل الفيديوهات</string>
+</resources>

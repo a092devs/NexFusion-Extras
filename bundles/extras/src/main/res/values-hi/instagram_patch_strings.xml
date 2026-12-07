@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_reels_auto_scroll">Reels ऑटो-स्क्रॉल</string>
+    <string name="patch_desc_reels_auto_scroll">Reels मेन्यू में Instagram का नेटिव Auto scroll ऑप्शन अनलॉक करता है।</string>
+    <string name="patch_name_fake_location">फ़ेक लोकेशन</string>
+    <string name="patch_desc_fake_location">Instagram के अंदर आपकी GPS लोकेशन स्पूफ़ करता है। NexFusion मेन्यू से एक्टिव लोकेशन सेट करें।</string>
+    <string name="patch_name_enable_developer_options">डेवलपर ऑप्शंस चालू करें</string>
+    <string name="patch_desc_enable_developer_options">Instagram का इंटरनल Developer Options मेन्यू अनलॉक करता है (खोलने के लिए सर्च टैब आइकन को लॉन्ग-प्रेस करें)।</string>
+</resources>

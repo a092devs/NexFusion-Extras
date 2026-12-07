@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_disable_ssl_pinning">Bypasses OkHttp certificate pinning on Cloudflare API calls to allow TLS traffic inspection.</string>
+    <string name="patch_desc_spoof_warp_unlimited_ui">Forces WarpPlusState to UNLIMITED on every AccountData instance in the 1.1.1.1 user interface.</string>
+    <string name="patch_name_disable_ssl_pinning">Disable SSL pinning</string>
+    <string name="patch_name_spoof_warp_unlimited_ui">Spoof WARP+ Unlimited UI</string>
+</resources>

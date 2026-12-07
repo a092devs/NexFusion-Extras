@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_promotions">ऐड्स और प्रमोशन हटाएँ</string>
+    <string name="patch_desc_remove_ads_and_promotions">1DM बैनर, इंटरस्टिशियल ऐड्स, Appodeal SDK और कंसेंट/ऐड-इनिशियलाइज़ेशन गेट्स को बंद करता है।</string>
+    <string name="patch_name_remove_1dm_promotions">1DM+ प्रमोशन हटाएँ</string>
+    <string name="patch_desc_remove_1dm_promotions">Install 1DM+ बैनर, Install Shoppers Search बटन, ऑफ़र स्ट्रिप और अपग्रेड ड्रॉअर रो को हटाता है।</string>
+    <string name="patch_name_rename_to_idm">IDM+ नाम रखें</string>
+    <string name="patch_desc_rename_to_idm">ऐप UI के अंदर 1DM टाइटल्स को IDM+ से बदलता है।</string>
+</resources>

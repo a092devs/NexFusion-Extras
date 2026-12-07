@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_hide_upgrade_promotions">Hides upgrade dialogs, onboarding prompts, and account upgrade banners.</string>
+    <string name="patch_desc_remove_server_change_delay">Removes the wait period and cooldown between server changes on free plans.</string>
+    <string name="patch_desc_show_free_server_locations">Allows users on free tier plans to browse, search, and connect directly to free server locations/countries instead of random assignment.</string>
+    <string name="patch_desc_unlock_advanced_settings_netshield">Unlocks NetShield ad/tracker blocking, split tunneling, custom DNS, and LAN connections.</string>
+    <string name="patch_name_hide_upgrade_promotions">Hide upgrade promotions</string>
+    <string name="patch_name_remove_server_change_delay">Remove server change delay</string>
+    <string name="patch_name_show_free_server_locations">Show free server locations</string>
+    <string name="patch_name_unlock_advanced_settings_netshield">Unlock advanced settings &amp; NetShield</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_reels_auto_scroll">Reels 自动滚动</string>
+    <string name="patch_desc_reels_auto_scroll">在 Reels 菜单中解锁 Instagram 原生的自动滚动选项。</string>
+    <string name="patch_name_fake_location">虚拟定位</string>
+    <string name="patch_desc_fake_location">在 Instagram 内伪装 GPS 位置，可在 NexFusion 菜单中配置当前位置。</string>
+    <string name="patch_name_enable_developer_options">启用开发者选项</string>
+    <string name="patch_desc_enable_developer_options">解锁 Instagram 内置的开发者选项菜单（长按搜索标签图标即可打开）。</string>
+</resources>

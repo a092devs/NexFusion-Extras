@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_unlock_premium_vip">فتح Premium وVIP</string>
+    <string name="patch_desc_unlock_premium_vip">يتجاوز فحوصات Premium وVIP في WPS Office لفتح جميع الميزات المميزة.</string>
+    <string name="patch_name_microg_auth_play_services_bypass">تجاوز مصادقة MicroG وخدمات Play</string>
+    <string name="patch_desc_microg_auth_play_services_bypass">يتجاوز فحوصات توفر خدمات Google Play لتعمل مصادقة MicroG.</string>
+</resources>

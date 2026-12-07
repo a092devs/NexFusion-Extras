@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_block_update_screen">屏蔽版本过旧提示页面，并阻止启动时弹出应用内更新提醒。</string>
+    <string name="patch_desc_control_video_auto_scroll">防止在沉浸式视图中自动滚动到下一个视频。</string>
+    <string name="patch_desc_custom_sharing_domain">将分享的 x.com 和 twitter.com 链接重写为 fxtwitter.com，以便在 Discord 和 Telegram 中富媒体预览视频和图片。</string>
+    <string name="patch_desc_disable_immersive_player">禁用探索页和时间线中的全屏上下滑动视频播放器。</string>
+    <string name="patch_desc_disable_timeline_auto_refresh">阻止主页时间线自动刷新并跳回顶部，并在启动时保留浏览位置。</string>
+    <string name="patch_desc_dm_debloat">隐藏私信对话中的通话按钮（禁用呼出私信通话）。</string>
+    <string name="patch_desc_hide_grok">隐藏 Grok 标签页、抽屉入口及相关 AI 快捷方式。</string>
+    <string name="patch_desc_hide_timeline_bookmarks">隐藏时间线推文操作栏中的内联书签按钮。</string>
+    <string name="patch_desc_pause_search_suggestions">停止在本地持久化保存搜索建议，同时不影响正常搜索。</string>
+    <string name="patch_desc_remove_premium_upsell">移除全应用中的 Premium 订阅提示与认证推广界面。</string>
+    <string name="patch_desc_remove_view_count">移除时间线和推文详情页中的公开浏览量计数。</string>
+    <string name="patch_desc_show_sensitive_media">直接显示敏感媒体内容，无需点击确认展开。</string>
+    <string name="patch_desc_unlock_video_downloads">无需会员即可使用应用内置下载选项保存视频和 GIF。</string>
+    <string name="patch_name_block_update_screen">屏蔽更新提示界面</string>
+    <string name="patch_name_control_video_auto_scroll">控制视频自动滚动</string>
+    <string name="patch_name_custom_sharing_domain">自定义分享域名</string>
+    <string name="patch_name_disable_immersive_player">禁用沉浸式播放器</string>
+    <string name="patch_name_disable_timeline_auto_refresh">禁用时间线自动刷新</string>
+    <string name="patch_name_dm_debloat">精简私信界面</string>
+    <string name="patch_name_hide_grok">隐藏 Grok</string>
+    <string name="patch_name_hide_timeline_bookmarks">隐藏时间线书签按钮</string>
+    <string name="patch_name_pause_search_suggestions">暂停搜索建议记录</string>
+    <string name="patch_name_remove_premium_upsell">移除会员推广</string>
+    <string name="patch_name_remove_view_count">移除浏览量计数</string>
+    <string name="patch_name_show_sensitive_media">显示敏感媒体</string>
+    <string name="patch_name_unlock_video_downloads">解锁视频下载</string>
+</resources>

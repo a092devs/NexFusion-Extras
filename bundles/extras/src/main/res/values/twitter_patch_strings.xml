@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_block_update_screen">Blocks the outdated app screen and suppresses in-app update prompts on launch.</string>
+    <string name="patch_desc_control_video_auto_scroll">Prevents automatic scrolling to the next video in immersive view.</string>
+    <string name="patch_desc_custom_sharing_domain">Rewrites shared x.com and twitter.com links to fxtwitter.com for rich video and photo embeds in Discord and Telegram.</string>
+    <string name="patch_desc_disable_immersive_player">Disables the full-screen vertical swipe video player in explore and timelines.</string>
+    <string name="patch_desc_disable_timeline_auto_refresh">Stops the home timeline from refreshing and jumping to the top automatically, and preserves timeline position on startup.</string>
+    <string name="patch_desc_dm_debloat">Hides call buttons in direct message conversations (disables outgoing DM calls).</string>
+    <string name="patch_desc_hide_grok">Hides Grok tab, drawer entry, and related AI shortcuts.</string>
+    <string name="patch_desc_hide_timeline_bookmarks">Hides the inline bookmark button from tweet action bars in the timeline.</string>
+    <string name="patch_desc_pause_search_suggestions">Stops persisting search suggestions locally without breaking search.</string>
+    <string name="patch_desc_remove_premium_upsell">Removes Premium subscription prompts and verification upsell surfaces across the app.</string>
+    <string name="patch_desc_remove_view_count">Removes public tweet view counters across timelines and tweet detail views.</string>
+    <string name="patch_desc_show_sensitive_media">Displays sensitive media directly without requiring tap to reveal.</string>
+    <string name="patch_desc_unlock_video_downloads">Lets you save videos and GIFs with the app\'s built-in download option without Premium.</string>
+    <string name="patch_name_block_update_screen">Block Update Screen</string>
+    <string name="patch_name_control_video_auto_scroll">Control Video Auto Scroll</string>
+    <string name="patch_name_custom_sharing_domain">Custom sharing domain</string>
+    <string name="patch_name_disable_immersive_player">Disable Immersive Player</string>
+    <string name="patch_name_disable_timeline_auto_refresh">Disable timeline auto-refresh</string>
+    <string name="patch_name_dm_debloat">DM Debloat</string>
+    <string name="patch_name_hide_grok">Hide Grok</string>
+    <string name="patch_name_hide_timeline_bookmarks">Hide Timeline Bookmarks</string>
+    <string name="patch_name_pause_search_suggestions">Pause Search Suggestions</string>
+    <string name="patch_name_remove_premium_upsell">Remove Premium Upsell</string>
+    <string name="patch_name_remove_view_count">Remove View Count</string>
+    <string name="patch_name_show_sensitive_media">Show Sensitive Media</string>
+    <string name="patch_name_unlock_video_downloads">Unlock Video Downloads</string>
+</resources>

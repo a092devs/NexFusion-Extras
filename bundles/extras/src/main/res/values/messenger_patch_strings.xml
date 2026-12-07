@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_save_any_story">Save any story</string>
+    <string name="patch_desc_save_any_story">Unlocks saving photos and videos from Messenger stories.</string>
+    <string name="patch_name_save_voice_messages">Save voice messages</string>
+    <string name="patch_desc_save_voice_messages">Captures played voice clips so you can save audio messages locally.</string>
+    <string name="patch_name_keep_unsent_messages">Keep unsent messages</string>
+    <string name="patch_desc_keep_unsent_messages">Prevents Messenger from deleting messages after the sender unsends them.</string>
+    <string name="patch_name_allow_screenshots_screen_recording">Allow screenshots &amp; screen recording</string>
+    <string name="patch_desc_allow_screenshots_screen_recording">Removes FLAG_SECURE restrictions in Messenger so you can take screenshots anywhere.</string>
+    <string name="patch_name_keep_chat_pop_ups">Keep chat pop-ups</string>
+    <string name="patch_desc_keep_chat_pop_ups">Stops Messenger from disabling message notification pop-ups when chat heads are active.</string>
+    <string name="patch_name_fix_videos_in_chat_heads">Fix videos in chat heads</string>
+    <string name="patch_desc_fix_videos_in_chat_heads">Draws chat head videos on a regular layer to fix black-box artifacts.</string>
+    <string name="patch_name_send_view_original_quality_photos">Send &amp; view original quality photos</string>
+    <string name="patch_desc_send_view_original_quality_photos">Disables aggressive photo compression when viewing or sending images in Messenger.</string>
+    <string name="patch_name_quiet_mode_notifications">Quiet mode notifications</string>
+    <string name="patch_desc_quiet_mode_notifications">Silences and strips intrusive notification behavior during quiet mode.</string>
+    <string name="patch_name_disable_analytics_telemetry">Disable analytics &amp; telemetry</string>
+    <string name="patch_desc_disable_analytics_telemetry">Blocks Messenger analytics, dwell tracking, and attribution uploads.</string>
+    <string name="patch_name_hide_people_you_may_know">Hide People You May Know</string>
+    <string name="patch_desc_hide_people_you_may_know">Hides suggested people in Messenger chats, search, stories, and tabs.</string>
+    <string name="patch_name_hide_stories_and_notes">Hide stories and notes</string>
+    <string name="patch_desc_hide_stories_and_notes">Hides the stories and notes row above your chats in Messenger.</string>
+    <string name="patch_name_hide_meta_ai_clutter">Hide Meta AI clutter</string>
+    <string name="patch_desc_hide_meta_ai_clutter">Hides Meta AI buttons, search prompts, and AI suggestions in Messenger.</string>
+    <string name="patch_name_hide_tab_unread_badges">Hide tab &amp; unread badges</string>
+    <string name="patch_desc_hide_tab_unread_badges">Hides unread count badges on Messenger navigation tabs.</string>
+    <string name="patch_name_longer_messenger_notes">Longer Messenger notes</string>
+    <string name="patch_desc_longer_messenger_notes">Increases the character limit for Messenger status notes.</string>
+    <string name="patch_name_amoled_dark_theme">AMOLED dark theme</string>
+    <string name="patch_desc_amoled_dark_theme">Applies pure black AMOLED backgrounds in Messenger dark mode.</string>
+    <string name="patch_name_high_screen_refresh_rate">High screen refresh rate</string>
+    <string name="patch_desc_high_screen_refresh_rate">Requests the highest available screen refresh rate inside Messenger.</string>
+</resources>

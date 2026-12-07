@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_tracking">移除广告与追踪</string>
+    <string name="patch_desc_remove_ads_and_tracking">禁用 InMobi 广告、Adobe Growth/AJO 遥测、Facebook SDK 自启动、Firebase Performance 与 Crashlytics。</string>
+    <string name="patch_name_remove_attribution">移除分享署名</string>
+    <string name="patch_desc_remove_attribution">分享文档时移除 Adobe Scan 推广署名文本。</string>
+    <string name="patch_name_remove_login">移除登录限制</string>
+    <string name="patch_desc_remove_login">自动关闭 Adobe Auth 与 IMS 登录页面，保持本地工作区可用。</string>
+</resources>

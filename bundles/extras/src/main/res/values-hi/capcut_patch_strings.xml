@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_watermark">वॉटरमार्क हटाएँ</string>
+    <string name="patch_desc_remove_watermark">बिना वॉटरमार्क या डिफ़ॉल्ट आउट्रो के CapCut एक्सपोर्ट करने देता है।</string>
+    <string name="patch_name_neutralize_play_billing">Play Billing ब्लॉक करें</string>
+    <string name="patch_desc_neutralize_play_billing">CapCut को Google Play Billing से कनेक्ट होने से रोकता है।</string>
+</resources>

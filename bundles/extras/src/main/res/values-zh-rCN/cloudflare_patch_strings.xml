@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_disable_ssl_pinning">绕过 Cloudflare API 调用的 OkHttp 证书固定，以允许 TLS 流量抓包。</string>
+    <string name="patch_desc_spoof_warp_unlimited_ui">在 1.1.1.1 用户界面中将所有 AccountData 实例的 WarpPlusState 强制设为 UNLIMITED。</string>
+    <string name="patch_name_disable_ssl_pinning">禁用 SSL 证书固定</string>
+    <string name="patch_name_spoof_warp_unlimited_ui">伪装 WARP+ 无限流量界面</string>
+</resources>

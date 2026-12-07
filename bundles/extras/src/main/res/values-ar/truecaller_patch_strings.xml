@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_enable_premium">تفعيل Premium</string>
+    <string name="patch_desc_enable_premium">يفتح ميزات Truecaller المميزة وفحوصات الصلاحية من جانب العميل.</string>
+    <string name="patch_name_disable_update_prompts">تعطيل مطالبات التحديث</string>
+    <string name="patch_desc_disable_update_prompts">يخفي مطالبات Truecaller Play Core ومطالبات التحديث الإجباري داخل التطبيق.</string>
+    <string name="patch_name_disable_call_button_haptics">تعطيل اهتزاز زر الاتصال</string>
+    <string name="patch_desc_disable_call_button_haptics">يعطّل ردود الفعل الاهتزازية اللمسية على أزرار Truecaller.</string>
+</resources>

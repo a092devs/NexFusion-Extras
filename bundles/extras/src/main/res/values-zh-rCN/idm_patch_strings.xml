@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_promotions">移除广告与推广</string>
+    <string name="patch_desc_remove_ads_and_promotions">禁用 1DM 横幅、插屏、Appodeal SDK 与广告初始化入口。</string>
+    <string name="patch_name_remove_1dm_promotions">移除 1DM+ 推广</string>
+    <string name="patch_desc_remove_1dm_promotions">移除安装 1DM+ 横幅、Shoppers Search 按钮、优惠条及升级菜单项。</string>
+    <string name="patch_name_rename_to_idm">重命名为 IDM+</string>
+    <string name="patch_desc_rename_to_idm">在应用界面中将 1DM 标题替换为 IDM+。</string>
+</resources>

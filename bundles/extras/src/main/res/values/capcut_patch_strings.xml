@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_watermark">Remove Watermark</string>
+    <string name="patch_desc_remove_watermark">Allows CapCut export without watermark or default outro.</string>
+    <string name="patch_name_neutralize_play_billing">Neutralize Play Billing</string>
+    <string name="patch_desc_neutralize_play_billing">Prevents CapCut from connecting to Google Play Billing.</string>
+</resources>

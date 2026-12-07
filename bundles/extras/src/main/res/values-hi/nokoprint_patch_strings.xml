@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_block_ads">ऐड्स ब्लॉक करें</string>
+    <string name="patch_desc_block_ads">सभी बैनर, इंटरस्टिशियल और रिवॉर्डेड ऐड्स हटाता है और Google Play के एंटी-टैम्पर एग्ज़िट चेक को बायपास करता है।</string>
+    <string name="patch_name_remove_extra_files">एक्स्ट्रा फ़ाइलें हटाएँ</string>
+    <string name="patch_desc_remove_extra_files">बंडल किए गए बेकार एसेट्स और एक्स्ट्रा फ़ाइलों को साफ़ करता है।</string>
+    <string name="patch_name_block_trackers">ट्रैकर्स ब्लॉक करें</string>
+    <string name="patch_desc_block_trackers">Firebase Analytics, AppMeasurement और क्रैश टेलीमेट्री को बंद करता है।</string>
+    <string name="patch_name_stop_background_sync">बैकग्राउंड सिंक रोकें</string>
+    <string name="patch_desc_stop_background_sync">बेकार के बैकग्राउंड सिंक टास्क को बंद करता है।</string>
+    <string name="patch_name_remove_extra_stores">एक्स्ट्रा स्टोर्स हटाएँ</string>
+    <string name="patch_desc_remove_extra_stores">बेकार के थर्ड-पार्टी स्टोर चेक्स और प्रोमो को हटाता है।</string>
+    <string name="patch_name_printer_compatible_connections">प्रिंटर-कम्पैटिबल कनेक्शन</string>
+    <string name="patch_desc_printer_compatible_connections">लोकल प्रिंटर कनेक्शन के लिए नेटवर्क सिक्योरिटी पाबंदियों को आसान बनाता है।</string>
+    <string name="patch_name_skip_welcome_screen">वेलकम स्क्रीन स्किप करें</string>
+    <string name="patch_desc_skip_welcome_screen">पहली बार ऐप खोलने पर आने वाली ऑनबोर्डिंग और वेलकम स्क्रीन को स्किप करता है।</string>
+</resources>

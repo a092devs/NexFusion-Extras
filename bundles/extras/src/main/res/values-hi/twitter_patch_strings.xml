@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_block_update_screen">आउटडेटेड ऐप स्क्रीन को ब्लॉक करता है और लॉन्च होने पर आने वाले इन-ऐप अपडेट प्रॉम्प्ट को रोकता है।</string>
+    <string name="patch_desc_control_video_auto_scroll">इमर्सिव व्यू में अगले वीडियो पर अपने आप स्क्रॉल होने से रोकता है।</string>
+    <string name="patch_desc_custom_sharing_domain">Discord और Telegram में बेहतर वीडियो और फ़ोटो एम्बेड के लिए शेयर किए गए x.com और twitter.com लिंक्स को fxtwitter.com में बदलता है।</string>
+    <string name="patch_desc_disable_immersive_player">एक्सप्लोर और टाइमलाइन में फ़ुल-स्क्रीन वर्टिकल स्वाइप वीडियो प्लेयर बंद करता है।</string>
+    <string name="patch_desc_disable_timeline_auto_refresh">होम टाइमलाइन को अपने आप रिफ्रेश होकर ऊपर जाने से रोकता है, और स्टार्टअप पर टाइमलाइन की पुरानी जगह बनाए रखता है।</string>
+    <string name="patch_desc_dm_debloat">डायरेक्ट मैसेज (DM) चैट्स में कॉल बटन छिपाता है (आउटगोइंग DM कॉल्स बंद करता है)।</string>
+    <string name="patch_desc_hide_grok">Grok टैब, ड्रॉअर एंट्री और उससे जुड़े AI शॉर्टकट्स छिपाता है।</string>
+    <string name="patch_desc_hide_timeline_bookmarks">टाइमलाइन में ट्वीट एक्शन बार से इनलाइन बुकमार्क बटन छिपाता है।</string>
+    <string name="patch_desc_pause_search_suggestions">सर्च को बिना खराब किए सर्च सजेशन को लोकली सेव होने से रोकता है।</string>
+    <string name="patch_desc_remove_premium_upsell">पूरे ऐप से प्रीमियम सब्सक्रिप्शन प्रॉम्प्ट और वेरिफ़िकेशन अपसेल हटाता है।</string>
+    <string name="patch_desc_remove_view_count">टाइमलाइन और ट्वीट डिटेल व्यू से पब्लिक ट्वीट व्यू काउंटर हटाता है।</string>
+    <string name="patch_desc_show_sensitive_media">बिना टैप किए सेंसिटिव मीडिया को सीधे दिखाता है।</string>
+    <string name="patch_desc_unlock_video_downloads">बिना प्रीमियम के ऐप के बिल्ट-इन डाउनलोड ऑप्शन से वीडियो और GIF सेव करने देता है।</string>
+    <string name="patch_name_block_update_screen">अपडेट स्क्रीन ब्लॉक करें</string>
+    <string name="patch_name_control_video_auto_scroll">वीडियो ऑटो-स्क्रॉल कंट्रोल करें</string>
+    <string name="patch_name_custom_sharing_domain">कस्टम शेयरिंग डोमेन</string>
+    <string name="patch_name_disable_immersive_player">इमर्सिव प्लेयर बंद करें</string>
+    <string name="patch_name_disable_timeline_auto_refresh">टाइमलाइन ऑटो-रिफ्रेश बंद करें</string>
+    <string name="patch_name_dm_debloat">DM डीब्लोट</string>
+    <string name="patch_name_hide_grok">Grok छिपाएँ</string>
+    <string name="patch_name_hide_timeline_bookmarks">टाइमलाइन बुकमार्क छिपाएँ</string>
+    <string name="patch_name_pause_search_suggestions">सर्च सजेशन पॉज़ करें</string>
+    <string name="patch_name_remove_premium_upsell">प्रीमियम अपसेल हटाएँ</string>
+    <string name="patch_name_remove_view_count">व्यू काउंट हटाएँ</string>
+    <string name="patch_name_show_sensitive_media">सेंसिटिव मीडिया दिखाएँ</string>
+    <string name="patch_name_unlock_video_downloads">वीडियो डाउनलोड अनलॉक करें</string>
+</resources>

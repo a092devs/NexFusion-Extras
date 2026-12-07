@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_tracking">إزالة الإعلانات والتتبع</string>
+    <string name="patch_desc_remove_ads_and_tracking">يعطّل إعلانات InMobi، وقياس Adobe Growth/AJO، والتهيئة التلقائية لحزمة Facebook SDK، وFirebase Performance، وCrashlytics.</string>
+    <string name="patch_name_remove_attribution">إزالة الإسناد</string>
+    <string name="patch_desc_remove_attribution">يزيل نص الإسناد الترويجي لـ Adobe Scan من نوايا مشاركة النصوص.</string>
+    <string name="patch_name_remove_login">إزالة تسجيل الدخول</string>
+    <string name="patch_desc_remove_login">يغلق بوابات تسجيل الدخول Adobe Auth وIMS ليبقى Adobe Scan في مساحة العمل المحلية.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_premium_unlock">Premium unlock</string>
+    <string name="patch_desc_premium_unlock">Unlocks JioHotstar client-side subscription and premium download entitlements.</string>
+    <string name="patch_name_enable_screenshots">Enable screenshots</string>
+    <string name="patch_desc_enable_screenshots">Disables FLAG_SECURE and SurfaceView secure flag restrictions for screenshots and screen recording.</string>
+    <string name="patch_name_force_hdr10">Force HDR10</string>
+    <string name="patch_desc_force_hdr10">Forces Dolby Vision / HDR10 support check to return true.</string>
+    <string name="patch_name_enable_screen_mirroring">Enable screen mirroring</string>
+    <string name="patch_desc_enable_screen_mirroring">Bypasses external display detection so screen mirroring and casting are not blocked.</string>
+    <string name="patch_name_disable_notification_permission_prompt">Disable notification permission prompt</string>
+    <string name="patch_desc_disable_notification_permission_prompt">Prevents JioHotstar from requesting POST_NOTIFICATIONS runtime permission.</string>
+</resources>

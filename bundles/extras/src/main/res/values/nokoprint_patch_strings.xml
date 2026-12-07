@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_block_ads">Block Ads</string>
+    <string name="patch_desc_block_ads">Removes all banner, interstitial, and rewarded advertisements and bypasses Google Play anti-tamper exit checks.</string>
+    <string name="patch_name_remove_extra_files">Remove Extra Files</string>
+    <string name="patch_desc_remove_extra_files">Cleans up unnecessary bundled assets and extra files.</string>
+    <string name="patch_name_block_trackers">Block Trackers</string>
+    <string name="patch_desc_block_trackers">Disables Firebase Analytics, AppMeasurement, and crash telemetry.</string>
+    <string name="patch_name_stop_background_sync">Stop Background Sync</string>
+    <string name="patch_desc_stop_background_sync">Disables unnecessary background synchronization jobs.</string>
+    <string name="patch_name_remove_extra_stores">Remove Extra Stores</string>
+    <string name="patch_desc_remove_extra_stores">Removes unnecessary third-party store checks and promos.</string>
+    <string name="patch_name_printer_compatible_connections">Printer-Compatible Connections</string>
+    <string name="patch_desc_printer_compatible_connections">Relaxes network security restrictions for local printer connections.</string>
+    <string name="patch_name_skip_welcome_screen">Skip Welcome Screen</string>
+    <string name="patch_desc_skip_welcome_screen">Skips the first-run onboarding and welcome dialog.</string>
+</resources>

@@ -107,10 +107,10 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 
 ### Curated Distributions
 
-- **`NexFusion-Extras`:** Extended runtime patch distribution covering **19 supported application targets**:
+- **`NexFusion-Extras`:** Extended runtime patch distribution covering **24 supported application targets**:
   - 🎥 **Video, Streaming & Media:** Prime Video, JioHotstar, CapCut, Crunchyroll
-  - 📄 **Productivity, Reading & Utilities:** NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1
-  - 💬 **Social & Communication:** Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram (+ 20 client variants), WhatsApp
+  - 📄 **Productivity, Reading & Utilities:** NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3
+  - 💬 **Social & Communication:** Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram (+ 20 client variants), WhatsApp, TikTok, TikTok Lite, Facebook, Messenger
 
 ---
 
@@ -130,7 +130,7 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 </details>
 
 <details>
-<summary><b>📄 Productivity, Reading & Utilities (7 Targets)</b> — <i>NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1</i></summary>
+<summary><b>📄 Productivity, Reading & Utilities (8 Targets)</b> — <i>NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
@@ -142,11 +142,12 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 | **1DM: Browser & Video Download** | `idm.internet.download.manager` | Remove ads and promotions (banner, interstitial, Appodeal SDK, consent gates), Remove 1DM+ promotions (Install 1DM+ banner, Shoppers Search button, offer strip, upgrade drawer row), Rename to IDM+. |
 | **Proton VPN** | `ch.protonvpn.android` | Suppress upgrade prompts, unlock NetShield UI toggles, enable Guest Mode, disable telemetry and observability background workers. |
 | **1.1.1.1** | `com.cloudflare.onedotonedotonedotone` | Spoof WARP+ Unlimited account tier in UI, disable telemetry, and optionally bypass SSL certificate pinning. |
+| **Pydroid 3** | `ru.iiec.pydroid3` | Unlock Premium features, disable Firebase Analytics tracking, and apply AMOLED dark theme. |
 
 </details>
 
 <details>
-<summary><b>💬 Social & Communication (8 Targets)</b> — <i>Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram, WhatsApp</i></summary>
+<summary><b>💬 Social & Communication (12 Targets)</b> — <i>Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram, WhatsApp, TikTok, TikTok Lite, Facebook, Messenger</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
@@ -159,6 +160,10 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 | **Truecaller** | `com.truecaller` | Enable Premium, Disable ads (banner, interstitial, Ads V2), Disable telemetry, Disable update prompts, Disable call button haptics. |
 | **Telegram** | `org.telegram.messenger` | Local Premium, Disable sponsored messages, Allow content saving, Enable saving stories, Hide seen status, Hide typing status, Hide story views, Hide online status, Prevent secret media self-destruct, Boost download speed, Boost upload speed, Hide app update prompts. |
 | **WhatsApp** | `com.whatsapp` | In-app NexFusion settings, Ghost mode, Freeze last seen, Hide typing & recording, Hide read receipts, Hide played receipts, Hide status view, Hide delivered ticks, Disable view once, Anti-disappearing messages, Block incoming calls, Download view once / status / profile photo, HD media quality, Media preview, Anti-revoke messages & statuses, Show edited message history, Delete for everyone anytime, Hide forwarded tag, Remove forward limit, Unlimited pinned chats, Show last seen and online, Translate chat & messages, Hide channels, Anti-ban & bootloader spoofer, Spoof Play Store installer. |
+| **TikTok** | `com.zhiliaoapp.musically` / `com.ss.android.ugc.trill` | Download videos & images without watermark, Feed Ad Blocker & Content Filter, SIM & Region Bypass, Clean Share Links, Bypass Mandatory Login, Allow Screenshots, Show Seekbar, Remember Playback Speed, Stop Video Looping, Auto-Pause First Video, Force Auto Scroll, Video Fit Mode, Custom Offline Videos Limit, Show Exact Counts & Author Region, Remember Clear Display, High Refresh Rate Playback, System Font, Hide Coin & Rewards. |
+| **TikTok Lite** | `com.tiktok.lite.go` | Download without watermark, Feed Ad Blocker & Content Filter, SIM & Region Bypass, Clean Share Links, Bypass Mandatory Login, Show Seekbar, Remember Playback Speed, Stop Video Looping, Auto-Pause First Video, Force Auto Scroll, Video Fit Mode, Suppress Popups & Prompts, Disable Watch History & Telemetry, Hide Coin & Rewards. |
+| **Facebook** | `com.facebook.katana` | Facebook-styled in-app NexFusion settings, hide sponsored posts/reels/stories/Marketplace/search/profile ads, disable Audience Network & ad telemetry, hide suggested posts/AI posts/Reels/Stories tray, download photos/videos/Reels/Stories, anonymous story viewing & no reel watch history, hide typing & read receipts, sanitize links, external browser, AMOLED black theme, hide Reels tab & badges. |
+| **Messenger** | `com.facebook.orca` | Hide read receipts & typing indicator, anonymous story viewing, save stories & voice messages, keep unsent messages, allow screenshots & block screenshot detection, keep chat pop-ups, fix chat head videos, send/view original quality photos, quiet mode notifications, disable analytics, hide People You May Know/stories/Meta AI/badges, longer notes, AMOLED dark theme, high refresh rate. |
 
 </details>
 
@@ -239,6 +244,17 @@ NexFusion-Extras is developed and maintained by **a092devs**. We gratefully ackn
 | **Community Patch Authors** | Upstream patch implementations, reverse-engineering research, and open-source community contributions |
 
 </details>
+
+---
+
+## 🌐 Translations
+
+Patch names and descriptions are modularized into per-app XML files under `bundles/extras/src/main/res/values/` (for example `tiktok_patch_strings.xml`, `whatsapp_patch_strings.xml`, `telegram_patch_strings.xml`, `common_patch_strings.xml`).
+
+To submit a new language:
+1. Copy the desired `<app>_patch_strings.xml` (and `strings.xml`) into `bundles/extras/src/main/res/values-<lang>/`.
+2. Translate the `<string>` values while keeping keys and format specifiers (`%s`, `%d`) unchanged.
+3. Open a Pull Request — NexFusion automatically picks up the localized resources from the bundle.
 
 ---
 

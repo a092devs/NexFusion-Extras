@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_reels_auto_scroll">Reels auto-scroll</string>
+    <string name="patch_desc_reels_auto_scroll">Unlocks Instagram\'s native Auto scroll option in the Reels menu.</string>
+    <string name="patch_name_fake_location">Fake location</string>
+    <string name="patch_desc_fake_location">Spoofs your GPS location inside Instagram. Configure the active location from the NexFusion menu.</string>
+    <string name="patch_name_enable_developer_options">Enable developer options</string>
+    <string name="patch_desc_enable_developer_options">Unlocks Instagram\'s internal Developer Options menu (long-press the Search tab icon to open).</string>
+</resources>

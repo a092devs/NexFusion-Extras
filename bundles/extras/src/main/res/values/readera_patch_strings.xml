@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_nags">Remove nags</string>
+    <string name="patch_desc_remove_nags">Removes the Go to Premium toolbar promo and upgrade nag prompts.</string>
+    <string name="patch_name_background_listening">Background listening</string>
+    <string name="patch_desc_background_listening">Prevents ReadEra TTS playback from pausing on background ping checks.</string>
+</resources>

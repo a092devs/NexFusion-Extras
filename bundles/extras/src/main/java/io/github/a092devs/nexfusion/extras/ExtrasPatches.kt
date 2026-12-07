@@ -7,16 +7,21 @@ import io.github.a092devs.nexfusion.extras.capcut.CapCutPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
+import io.github.a092devs.nexfusion.extras.facebook.FacebookPatches
 import io.github.a092devs.nexfusion.extras.idm.IDMPatches
 import io.github.a092devs.nexfusion.extras.instagram.InstagramPatches
 import io.github.a092devs.nexfusion.extras.jiohotstar.JioHotstarPatches
 import io.github.a092devs.nexfusion.extras.linkedin.LinkedInPatches
+import io.github.a092devs.nexfusion.extras.messenger.MessengerPatches
 import io.github.a092devs.nexfusion.extras.nokoprint.NokoPrintPatches
 import io.github.a092devs.nexfusion.extras.pinterest.PinterestPatches
 import io.github.a092devs.nexfusion.extras.primevideo.PrimeVideoPatches
 import io.github.a092devs.nexfusion.extras.protonvpn.ProtonVpnPatches
+import io.github.a092devs.nexfusion.extras.pydroid3.Pydroid3Patches
 import io.github.a092devs.nexfusion.extras.readera.ReadEraPatches
 import io.github.a092devs.nexfusion.extras.telegram.TelegramPatches
+import io.github.a092devs.nexfusion.extras.tiktok.TikTokLitePatches
+import io.github.a092devs.nexfusion.extras.tiktok.TikTokPatches
 import io.github.a092devs.nexfusion.extras.truecaller.TruecallerPatches
 import io.github.a092devs.nexfusion.extras.twitter.TwitterPatches
 import io.github.a092devs.nexfusion.extras.whatsapp.WhatsAppPatches
@@ -229,6 +234,36 @@ class ExtrasPatches : PatchBundle {
                 appName = "Pinterest",
                 packageName = "com.pinterest",
                 patches = PinterestPatches,
+            ),
+            AppPatchInfo(
+                appName = "TikTok",
+                packageName = "com.zhiliaoapp.musically",
+                patches = TikTokPatches,
+            ),
+            AppPatchInfo(
+                appName = "TikTok (Trill)",
+                packageName = "com.ss.android.ugc.trill",
+                patches = TikTokPatches,
+            ),
+            AppPatchInfo(
+                appName = "TikTok Lite",
+                packageName = "com.tiktok.lite.go",
+                patches = TikTokLitePatches,
+            ),
+            AppPatchInfo(
+                appName = "Facebook",
+                packageName = "com.facebook.katana",
+                patches = FacebookPatches,
+            ),
+            AppPatchInfo(
+                appName = "Messenger",
+                packageName = "com.facebook.orca",
+                patches = MessengerPatches,
+            ),
+            AppPatchInfo(
+                appName = "Pydroid 3",
+                packageName = "ru.iiec.pydroid3",
+                patches = Pydroid3Patches,
             ),
         )
 }

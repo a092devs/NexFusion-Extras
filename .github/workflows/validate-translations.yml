@@ -1,0 +1,68 @@
+name: Validate Translations
+
+on:
+  pull_request:
+    paths:
+      - 'bundles/extras/src/main/res/values*/*.xml'
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'bundles/extras/src/main/res/values*/*.xml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Validate Android XML translations
+        run: |
+          python3 - << 'EOF'
+          import glob, os, re, sys, xml.etree.ElementTree as ET
+
+          fmt_re = re.compile(r'%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[a-zA-Z%]')
+          res_root = "bundles/extras/src/main/res"
+          base_dir = os.path.join(res_root, "values")
+
+          base_files = {}
+          for path in sorted(glob.glob(os.path.join(base_dir, "*strings*.xml"))):
+              fname = os.path.basename(path)
+              root = ET.parse(path).getroot()
+              base_files[fname] = {
+                  el.attrib["name"]: (el.text or "")
+                  for el in root.findall("string")
+                  if el.attrib.get("translatable", "true") != "false"
+              }
+
+          errors = []
+          for lang_dir in sorted(glob.glob(os.path.join(res_root, "values-*"))):
+              if not os.path.isdir(lang_dir) or os.path.basename(lang_dir) == "values-night":
+                  continue
+              seen_in_locale = {}
+              for path in sorted(glob.glob(os.path.join(lang_dir, "*.xml"))):
+                  fname = os.path.basename(path)
+                  try:
+                      root = ET.parse(path).getroot()
+                  except ET.ParseError as e:
+                      errors.append(f"{path}: invalid XML: {e}")
+                      continue
+                  base_map = base_files.get(fname, {})
+                  for el in root.findall("string"):
+                      name = el.attrib.get("name", "")
+                      if name in seen_in_locale:
+                          errors.append(f"{path}: duplicate key '{name}' (already in {seen_in_locale[name]})")
+                      seen_in_locale[name] = fname
+                      if name in base_map:
+                          expected = sorted(fmt_re.findall(base_map[name]))
+                          actual = sorted(fmt_re.findall(el.text or ""))
+                          if expected != actual:
+                              errors.append(f"{path}: format mismatch on '{name}': expected {expected}, got {actual}")
+
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print("All NexFusion-Extras translation XML files validated cleanly.")
+          EOF

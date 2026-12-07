@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_enable_premium">प्रीमियम चालू करें</string>
+    <string name="patch_desc_enable_premium">Truecaller के क्लाइंट-साइड प्रीमियम फीचर्स और एंटाइटलमेंट चेक्स अनलॉक करता है।</string>
+    <string name="patch_name_disable_update_prompts">अपडेट प्रॉम्प्ट बंद करें</string>
+    <string name="patch_desc_disable_update_prompts">Truecaller के Play Core और ज़बरदस्ती आने वाले इन-ऐप अपडेट प्रॉम्प्ट को रोकता है।</string>
+    <string name="patch_name_disable_call_button_haptics">कॉल बटन हैप्टिक्स बंद करें</string>
+    <string name="patch_desc_disable_call_button_haptics">Truecaller के बटनों पर हैप्टिक वाइब्रेशन फ़ीडबैक बंद करता है।</string>
+</resources>

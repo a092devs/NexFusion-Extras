@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_ads_and_tracking">Remove Ads and Tracking</string>
+    <string name="patch_desc_remove_ads_and_tracking">Disables InMobi ads, Adobe Growth/AJO telemetry, Facebook SDK auto-init, Firebase Performance, and Crashlytics.</string>
+    <string name="patch_name_remove_attribution">Remove Attribution</string>
+    <string name="patch_desc_remove_attribution">Strips Adobe Scan promotional attribution text from shared text intents.</string>
+    <string name="patch_name_remove_login">Remove Login</string>
+    <string name="patch_desc_remove_login">Closes Adobe Auth and IMS sign-in gates so Adobe Scan stays in local workspace.</string>
+</resources>

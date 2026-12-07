@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_enable_premium">解锁高级版</string>
+    <string name="patch_desc_enable_premium">解锁 Truecaller 客户端高级版功能与权益检查。</string>
+    <string name="patch_name_disable_update_prompts">禁用更新提示</string>
+    <string name="patch_desc_disable_update_prompts">屏蔽 Truecaller Play 核心与强制应用内更新提示。</string>
+    <string name="patch_name_disable_call_button_haptics">禁用通话按钮震动反馈</string>
+    <string name="patch_desc_disable_call_button_haptics">禁用 Truecaller 按钮的触觉震动反馈。</string>
+</resources>

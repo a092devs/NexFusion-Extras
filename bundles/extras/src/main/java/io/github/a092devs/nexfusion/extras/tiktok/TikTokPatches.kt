@@ -1,0 +1,53 @@
+package io.github.a092devs.nexfusion.extras.tiktok
+
+import io.github.a092devs.nexfusion.Patch
+
+val TikTokPatches: Array<Patch> = arrayOf(
+    DownloadWithoutWatermarkPatch,
+    FeedAdBlockerPatch,
+    FeedAdsContentFilterPatch,
+    RegionBypassPatch,
+    CleanShareUrlPatch,
+    MandatoryLoginBypassPatch,
+    BypassScreenCapturePatch,
+    ShowSeekbarPatch,
+    PlaybackSpeedPatch,
+    StopVideoLoopingPatch,
+    AutoPauseFirstVideoPatch,
+    ForceAutoScrollPatch,
+    VideoFitPatch,
+    CustomOfflineVideosLimitPatch,
+    FeedInterfaceDeclutterPatch,
+    ShowExactCountsPatch,
+    ShowAuthorRegionPatch,
+    RememberClearDisplayPatch,
+    PopupsAndPromptsSuppressorPatch,
+    DisableHistoryRecordingPatch,
+    UnifiedTelemetryTrackerSilencerPatch,
+    DisablePushNotificationsPatch,
+    DisableQuicPatch,
+    PlaybackDisplayGovernorPatch,
+    SystemFontPatch,
+    BlockCoinRewardsPatch,
+)
+
+val TikTokLitePatches: Array<Patch> = arrayOf(
+    DownloadWithoutWatermarkPatch,
+    FeedAdBlockerPatch,
+    FeedAdsContentFilterPatch,
+    RegionBypassPatch,
+    CleanShareUrlPatch,
+    MandatoryLoginBypassPatch,
+    ShowSeekbarPatch,
+    PlaybackSpeedPatch,
+    StopVideoLoopingPatch,
+    AutoPauseFirstVideoPatch,
+    ForceAutoScrollPatch,
+    VideoFitPatch,
+    PopupsAndPromptsSuppressorPatch,
+    DisableHistoryRecordingPatch,
+    UnifiedTelemetryTrackerSilencerPatch,
+    DisablePushNotificationsPatch,
+    DisableQuicPatch,
+    BlockCoinRewardsPatch,
+)

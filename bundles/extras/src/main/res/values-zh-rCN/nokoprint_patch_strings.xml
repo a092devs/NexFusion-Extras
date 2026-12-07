@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_block_ads">屏蔽广告</string>
+    <string name="patch_desc_block_ads">移除所有横幅、插屏和激励广告，并绕过 Google Play 防篡改退出检查。</string>
+    <string name="patch_name_remove_extra_files">移除多余文件</string>
+    <string name="patch_desc_remove_extra_files">清理不必要的内置资源与冗余文件。</string>
+    <string name="patch_name_block_trackers">屏蔽追踪器</string>
+    <string name="patch_desc_block_trackers">禁用 Firebase Analytics、AppMeasurement 与崩溃遥测上报。</string>
+    <string name="patch_name_stop_background_sync">停止后台同步</string>
+    <string name="patch_desc_stop_background_sync">禁用不必要的后台同步任务。</string>
+    <string name="patch_name_remove_extra_stores">移除多余商店入口</string>
+    <string name="patch_desc_remove_extra_stores">移除非必要的第三方应用商店检测与推广入口。</string>
+    <string name="patch_name_printer_compatible_connections">打印机兼容连接</string>
+    <string name="patch_desc_printer_compatible_connections">放宽部分打印机的网络连接与安全策略限制。</string>
+    <string name="patch_name_skip_welcome_screen">跳过欢迎界面</string>
+    <string name="patch_desc_skip_welcome_screen">启动时直接跳过首次使用引导与欢迎弹窗。</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_watermark">移除水印</string>
+    <string name="patch_desc_remove_watermark">允许 CapCut 导出无水印、无默认片尾的视频。</string>
+    <string name="patch_name_neutralize_play_billing">禁用 Play 结算</string>
+    <string name="patch_desc_neutralize_play_billing">阻止 CapCut 连接 Google Play 结算服务。</string>
+</resources>

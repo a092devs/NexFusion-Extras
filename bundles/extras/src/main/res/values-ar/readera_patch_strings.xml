@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_remove_nags">إزالة التنبيهات المزعجة</string>
+    <string name="patch_desc_remove_nags">يزيل ترويج «الانتقال إلى Premium» في شريط الأدوات ومطالبات الترقية المتكررة.</string>
+    <string name="patch_name_background_listening">الاستماع في الخلفية</string>
+    <string name="patch_desc_background_listening">يمنع توقف تشغيل تحويل النص إلى كلام في ReadEra مؤقتاً عند فحوصات الاتصال في الخلفية.</string>
+</resources>

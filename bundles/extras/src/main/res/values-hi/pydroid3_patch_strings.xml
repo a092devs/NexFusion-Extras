@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_disable_tracking">ट्रैकिंग बंद करें</string>
+    <string name="patch_desc_disable_tracking">Firebase Analytics को उपयोग डेटा इकट्ठा करने से रोकता है।</string>
+</resources>

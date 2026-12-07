@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_desc_disable_ssl_pinning">يتجاوز تثبيت شهادات OkHttp في استدعاءات واجهة برمجة تطبيقات Cloudflare للسماح بفحص حركة TLS.</string>
+    <string name="patch_desc_spoof_warp_unlimited_ui">يفرض حالة WarpPlusState على UNLIMITED في كل مثيل AccountData في واجهة مستخدم 1.1.1.1.</string>
+    <string name="patch_name_disable_ssl_pinning">تعطيل تثبيت SSL</string>
+    <string name="patch_name_spoof_warp_unlimited_ui">تزييف واجهة WARP+ Unlimited</string>
+</resources>

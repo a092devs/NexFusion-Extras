@@ -17,7 +17,13 @@ private val FLAG_REPOSITORY_CLASSES = listOf(
 private val neutralizedFlags = LinkedHashSet<String>()
 private val enabledFlags = LinkedHashSet<String>()
 private val zeroedIntFlags = LinkedHashSet<String>()
+private var hideAllGrokFlags = false
 private var flagHookInstalled = false
+
+fun IHook.enableHideAllGrokFlags() {
+    hideAllGrokFlags = true
+    ensureTwitterFlagHooks()
+}
 
 fun IHook.zeroTwitterIntFlags(vararg flags: String) {
     synchronized(zeroedIntFlags) { zeroedIntFlags.addAll(flags) }
@@ -52,7 +58,9 @@ private fun IHook.ensureTwitterFlagHooks() {
                         before = { param ->
                             val flagName = param.args.getOrNull(0) as? String
                             if (flagName != null) {
-                                if (synchronized(neutralizedFlags) { neutralizedFlags.contains(flagName) }) {
+                                if ((hideAllGrokFlags && flagName.contains("grok", ignoreCase = true)) ||
+                                    synchronized(neutralizedFlags) { neutralizedFlags.contains(flagName) }
+                                ) {
                                     param.result = false
                                 } else if (synchronized(enabledFlags) { enabledFlags.contains(flagName) }) {
                                     param.result = true
@@ -72,7 +80,9 @@ private fun IHook.ensureTwitterFlagHooks() {
                     before = { param ->
                         val flagName = param.args.getOrNull(0) as? String
                         if (flagName != null) {
-                            if (synchronized(neutralizedFlags) { neutralizedFlags.contains(flagName) }) {
+                            if ((hideAllGrokFlags && flagName.contains("grok", ignoreCase = true)) ||
+                                synchronized(neutralizedFlags) { neutralizedFlags.contains(flagName) }
+                            ) {
                                 param.result = false
                             } else if (synchronized(enabledFlags) { enabledFlags.contains(flagName) }) {
                                 param.result = true
