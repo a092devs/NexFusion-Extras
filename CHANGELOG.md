@@ -4,6 +4,15 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.16
+
+- **Facebook** *(New)*: Added ad and sponsored content blocking, feed cleanups, media & story downloads, story and chat privacy controls, link sanitization, AMOLED black theme, and a single-page **NexFusion Settings** menu (long-press the Facebook logo, Menu, Home, or Profile tab).
+- **Messenger** *(New)*: Added privacy controls, story & voice message saving, anti-unsend, screenshot restriction bypass, chat head video fix, original quality photos, Meta AI & UI decluttering, and AMOLED dark theme.
+- **Pydroid 3** *(New)*: Added Premium unlock, tracking blocker, and AMOLED dark theme.
+- **X (Twitter):** Improved **Hide Grok** (removes the Grok tab and post buttons) and updated **Unlock Video Downloads** for newer builds.
+- **Telegram:** Improved sponsored message blocking across all supported clients.
+- **Universal Compatibility:** Removed pinned app target versions so patches apply dynamically across stable updates.
+
 ## 1.0.15
 
 - **Adobe Scan:** Fixed the startup crash, added **Unlock Premium** to unlock premium features and PDF tools, and improved ad and tracking blocking stability.
