@@ -4,6 +4,10 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.15
+
+- **Adobe Scan:** Fixed the startup crash, added **Unlock Premium** to unlock premium features and PDF tools, and improved ad and tracking blocking stability.
+
 ## 1.0.14
 
 - **Pinterest:** Fixed crash when opening pins or photos with image/video downloading enabled.

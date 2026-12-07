@@ -18,11 +18,17 @@ import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_face
 import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_imsLoginActivity_onCreateMethod
 import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_inMobi_initMethod
 import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_inMobi_isInitializedMethod
+import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_serviceCheckMethods
 import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_splashActivity_onCreateMethod
+import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_subscriptionCheckMethods
+import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_tierEnumClass
+import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_tierGetterMethods
+import io.github.a092devs.nexfusion.extras.adobescan.fingerprints.adobeScan_timerNullSafeMethods
 import io.github.a092devs.nexfusion.patch
+import java.lang.reflect.Modifier
 
-private fun hookClassMethodsSafe(className: String, methodName: String, hook: XC_MethodHook) {
-    val cls = XposedHelpers.findClassIfExists(className, Thread.currentThread().contextClassLoader) ?: return
+private fun hookClassMethodsSafe(classLoader: ClassLoader, className: String, methodName: String, hook: XC_MethodHook) {
+    val cls = XposedHelpers.findClassIfExists(className, classLoader) ?: return
     XposedBridge.hookAllMethods(cls, methodName, hook)
 }
 
@@ -31,29 +37,37 @@ val RemoveAdsTrackingPatch = patch(
     description = "Disables InMobi ads, Adobe Growth/AJO telemetry, Facebook SDK auto-init, Firebase Performance, and Crashlytics.",
     use = false,
 ) {
+    val returnFalse = XC_MethodReplacement.returnConstant(false)
+    val returnNull = XC_MethodReplacement.returnConstant(null)
+
+    runCatching { adobeScan_inMobi_isInitializedMethod.hookMethod(returnFalse) }
+    runCatching { adobeScan_inMobi_initMethod.hookMethod(returnNull) }
+    runCatching { adobeScan_crashlytics_recordExceptionMethod.hookMethod(returnNull) }
+    runCatching { adobeScan_dgpMau_dispatchMauMethod.hookMethod(returnNull) }
+    runCatching { adobeScan_ajoHelper_readyForEventMethod.hookMethod(returnFalse) }
+    runCatching { adobeScan_facebookInitProvider_onCreateMethod.hookMethod(returnFalse) }
+
+    // Additional Adobe Growth / AEP / Facebook Audience Network guards (do not skip AppStartTrace.onActivityCreated to avoid Timer NPE)
+    runCatching { hookClassMethodsSafe(classLoader, "com.adobe.dgp.DGPAEPBridge", "readyForEvent", returnFalse) }
+    runCatching { hookClassMethodsSafe(classLoader, "com.adobe.dgp.DGPAEPBridge", "isExtensionRegistered", returnFalse) }
+    runCatching { hookClassMethodsSafe(classLoader, "com.adobe.dgp.DGPLog\$Companion", "submitToDunamis", returnNull) }
+    runCatching { hookClassMethodsSafe(classLoader, "com.adobe.dgp.DGPLog\$Companion", "sendDunamisEvent", returnNull) }
+    runCatching { hookClassMethodsSafe(classLoader, "com.facebook.ads.AudienceNetworkContentProvider", "onCreate", returnFalse) }
+
+    // Null-safe guard for obfuscated Firebase Performance Timer.b(Timer) to prevent startup NPE
     runCatching {
-        val returnFalse = XC_MethodReplacement.returnConstant(false)
-        val returnNull = XC_MethodReplacement.returnConstant(null)
-
-        adobeScan_inMobi_isInitializedMethod.hookMethod(returnFalse)
-        adobeScan_inMobi_initMethod.hookMethod(returnNull)
-        adobeScan_crashlytics_recordExceptionMethod.hookMethod(returnNull)
-        adobeScan_dgpMau_dispatchMauMethod.hookMethod(returnNull)
-        adobeScan_ajoHelper_readyForEventMethod.hookMethod(returnFalse)
-        adobeScan_facebookInitProvider_onCreateMethod.hookMethod(returnFalse)
-
-        // Additional Adobe Growth / AEP / Firebase Perf / Facebook Audience Network guards
-        hookClassMethodsSafe("com.adobe.dgp.DGPAEPBridge", "readyForEvent", returnFalse)
-        hookClassMethodsSafe("com.adobe.dgp.DGPAEPBridge", "isExtensionRegistered", returnFalse)
-        hookClassMethodsSafe("com.adobe.dgp.DGPLog\$Companion", "submitToDunamis", returnNull)
-        hookClassMethodsSafe("com.adobe.dgp.DGPLog\$Companion", "sendDunamisEvent", returnNull)
-        hookClassMethodsSafe("com.facebook.ads.AudienceNetworkContentProvider", "onCreate", returnFalse)
-        hookClassMethodsSafe("com.google.firebase.perf.metrics.AppStartTrace", "onActivityCreated", returnNull)
-
-        PatcherLog.info { "Adobe Scan: Remove Ads and Tracking hooks registered" }
-    }.onFailure {
-        PatcherLog.error(it) { "Adobe Scan: Remove Ads and Tracking hook failed" }
+        ::adobeScan_timerNullSafeMethods.dexMethodList.forEach { method ->
+            method.hookMethod {
+                before { param ->
+                    if (param.args.getOrNull(0) == null) {
+                        param.result = 0L
+                    }
+                }
+            }
+        }
     }
+
+    PatcherLog.info { "Adobe Scan: Remove Ads and Tracking hooks registered" }
 }
 
 val RemoveAttributionPatch = patch(
@@ -120,6 +134,7 @@ val UseSystemFontPatch = patch(
             XC_MethodReplacement.returnConstant(Typeface.DEFAULT),
         )
         hookClassMethodsSafe(
+            classLoader,
             "com.adobe.creativesdk.foundation.internal.utils.CreativeSDKTextView",
             "setTypeface",
             object : XC_MethodHook() {
@@ -148,7 +163,104 @@ val UseSystemFontPatch = patch(
     }
 }
 
+val UnlockPremiumPatch = patch(
+    name = "Unlock Premium",
+    description = "Unlocks Adobe Scan Premium tier, subscription checks, and PDF tool entitlements (inspired by aidans-patches).",
+    use = true,
+) {
+    // Guard against Firebase Perf Timer NPE if present
+    runCatching {
+        ::adobeScan_timerNullSafeMethods.dexMethodList.forEach { method ->
+            method.hookMethod {
+                before { param ->
+                    if (param.args.getOrNull(0) == null) {
+                        param.result = 0L
+                    }
+                }
+            }
+        }
+    }
+
+    runCatching {
+        val tierCls = ::adobeScan_tierEnumClass.clazz
+        val scanPremiumConst = tierCls.enumConstants?.firstOrNull {
+            (it as? Enum<*>)?.name == "SCAN_PREMIUM"
+        }
+        val hookedClasses = HashSet<Class<*>>()
+
+        ::adobeScan_tierGetterMethods.dexMethodList.forEach { dexMethod ->
+            runCatching {
+                dexMethod.hookMethod {
+                    after { param ->
+                        if (scanPremiumConst != null) {
+                            param.result = scanPremiumConst
+                        }
+                    }
+                }
+                val cls = dexMethod.toMember().declaringClass
+                if (hookedClasses.add(cls)) {
+                    cls.declaredMethods.forEach { m ->
+                        if (!Modifier.isStatic(m.modifiers) &&
+                            m.parameterCount == 0 &&
+                            m.returnType == Boolean::class.javaPrimitiveType
+                        ) {
+                            XposedBridge.hookMethod(
+                                m,
+                                object : XC_MethodHook() {
+                                    override fun beforeHookedMethod(param: MethodHookParam) {
+                                        param.result = true
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        PatcherLog.info { "Adobe Scan: Tier & entitlement hooks registered (${hookedClasses.size} classes)" }
+    }.onFailure {
+        PatcherLog.error(it) { "Adobe Scan: Tier/entitlement unlock failed" }
+    }
+
+    runCatching {
+        val premiumSubNames = setOf(
+            "SCAN_PREMIUM_SUBSCRIPTION",
+            "ADOBE_SCAN_PLUS",
+            "ACROBAT_PREMIUM_SUBSCRIPTION"
+        )
+        ::adobeScan_subscriptionCheckMethods.dexMethodList.forEach { dexMethod ->
+            runCatching {
+                dexMethod.hookMethod {
+                    before { param ->
+                        val arg = param.args.getOrNull(0) as? Enum<*> ?: return@before
+                        if (arg.name in premiumSubNames) {
+                            param.result = true
+                        }
+                    }
+                }
+            }
+        }
+    }.onFailure {
+        PatcherLog.error(it) { "Adobe Scan: Subscription check unlock failed" }
+    }
+
+    runCatching {
+        ::adobeScan_serviceCheckMethods.dexMethodList.forEach { dexMethod ->
+            runCatching {
+                dexMethod.hookMethod {
+                    before { param ->
+                        param.result = true
+                    }
+                }
+            }
+        }
+    }.onFailure {
+        PatcherLog.error(it) { "Adobe Scan: Service check unlock failed" }
+    }
+}
+
 val AdobeScanPatches = arrayOf(
+    UnlockPremiumPatch,
     RemoveAdsTrackingPatch,
     RemoveAttributionPatch,
     RemoveLoginPatch,
