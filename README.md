@@ -6,7 +6,7 @@
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/v/release/a092devs/NexFusion-Extras?style=flat&color=1f6feb&labelColor=21262d&logo=github&label=Release" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Format-.nxb%20(Signed%20APK)-8957e5?style=flat&labelColor=21262d" alt="Format: .nxb" />
     <img src="https://img.shields.io/badge/LSPosed-API%20101%2F102-8957e5?style=flat&labelColor=21262d" alt="LSPosed API 101/102" />
-    <img src="https://img.shields.io/badge/Targets-19%20Applications-238636?style=flat&labelColor=21262d" alt="Targets: 19 Applications" />
+    <img src="https://img.shields.io/badge/Targets-22%20Applications-238636?style=flat&labelColor=21262d" alt="Targets: 22 Applications" />
     <img src="https://img.shields.io/badge/Icon-Hardware%20Silicon%20Matrix-1f6feb?style=flat&labelColor=21262d" alt="Hardware Silicon Matrix" />
     <a href="https://t.me/NexFusion"><img src="https://img.shields.io/badge/Telegram%20Channel-@NexFusion-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
     <a href="https://t.me/a092devs"><img src="https://img.shields.io/badge/Telegram-@a092devs-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Support" /></a>
@@ -107,10 +107,10 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 
 ### Curated Distributions
 
-- **`NexFusion-Extras`:** Extended runtime patch distribution covering **24 supported application targets**:
+- **`NexFusion-Extras`:** Extended runtime patch distribution covering **22 supported application targets**:
   - 🎥 **Video, Streaming & Media:** Prime Video, JioHotstar, CapCut, Crunchyroll
   - 📄 **Productivity, Reading & Utilities:** NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3
-  - 💬 **Social & Communication:** Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram (+ 20 client variants), WhatsApp, TikTok, TikTok Lite, Facebook, Messenger
+  - 💬 **Social & Communication:** Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram (+ 21 client variants), WhatsApp, TikTok, TikTok Lite
 
 ---
 
@@ -147,7 +147,7 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 </details>
 
 <details>
-<summary><b>💬 Social & Communication (12 Targets)</b> — <i>Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram, WhatsApp, TikTok, TikTok Lite, Facebook, Messenger</i></summary>
+<summary><b>💬 Social & Communication (10 Targets)</b> — <i>Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram, WhatsApp, TikTok, TikTok Lite</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
@@ -162,8 +162,6 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 | **WhatsApp** | `com.whatsapp` | In-app NexFusion settings, Ghost mode, Freeze last seen, Hide typing & recording, Hide read receipts, Hide played receipts, Hide status view, Hide delivered ticks, Disable view once, Anti-disappearing messages, Block incoming calls, Download view once / status / profile photo, HD media quality, Media preview, Anti-revoke messages & statuses, Show edited message history, Delete for everyone anytime, Hide forwarded tag, Remove forward limit, Unlimited pinned chats, Show last seen and online, Translate chat & messages, Hide channels, Anti-ban & bootloader spoofer, Spoof Play Store installer. |
 | **TikTok** | `com.zhiliaoapp.musically` / `com.ss.android.ugc.trill` | Download videos & images without watermark, Feed Ad Blocker & Content Filter, SIM & Region Bypass, Clean Share Links, Bypass Mandatory Login, Allow Screenshots, Show Seekbar, Remember Playback Speed, Stop Video Looping, Auto-Pause First Video, Force Auto Scroll, Video Fit Mode, Custom Offline Videos Limit, Show Exact Counts & Author Region, Remember Clear Display, High Refresh Rate Playback, System Font, Hide Coin & Rewards. |
 | **TikTok Lite** | `com.tiktok.lite.go` | Download without watermark, Feed Ad Blocker & Content Filter, SIM & Region Bypass, Clean Share Links, Bypass Mandatory Login, Show Seekbar, Remember Playback Speed, Stop Video Looping, Auto-Pause First Video, Force Auto Scroll, Video Fit Mode, Suppress Popups & Prompts, Disable Watch History & Telemetry, Hide Coin & Rewards. |
-| **Facebook** | `com.facebook.katana` | Facebook-styled in-app NexFusion settings, hide sponsored posts/reels/stories/Marketplace/search/profile ads, disable Audience Network & ad telemetry, hide suggested posts/AI posts/Reels/Stories tray, download photos/videos/Reels/Stories, anonymous story viewing & no reel watch history, hide typing & read receipts, sanitize links, external browser, AMOLED black theme, hide Reels tab & badges. |
-| **Messenger** | `com.facebook.orca` | Hide read receipts & typing indicator, anonymous story viewing, save stories & voice messages, keep unsent messages, allow screenshots & block screenshot detection, keep chat pop-ups, fix chat head videos, send/view original quality photos, quiet mode notifications, disable analytics, hide People You May Know/stories/Meta AI/badges, longer notes, AMOLED dark theme, high refresh rate. |
 
 </details>
 
