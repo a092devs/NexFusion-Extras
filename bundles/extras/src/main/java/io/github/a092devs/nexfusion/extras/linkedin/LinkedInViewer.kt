@@ -297,22 +297,30 @@ internal object DocumentPdfManager {
 }
 
 private fun IHook.installDocumentCaptureHook() {
-    try {
+    runCatching {
         val docClass = classLoader.loadClass("com.linkedin.sdui.viewdata.document.DocumentSingleViewData")
         for (constructor in docClass.declaredConstructors) {
-            val params = constructor.parameterTypes
-            if (params.size >= 4 && params[2].name.contains("DocumentAsset") && params[3].name.contains("Source")) {
-                XposedBridge.hookMethod(constructor, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val source = param.args.getOrNull(3) ?: return
-                        captureDocumentSource(source)
-                    }
-                })
-            }
+            XposedBridge.hookMethod(constructor, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val source = param.args.firstOrNull {
+                        it != null && it.javaClass.name.contains("Source")
+                    } ?: return
+                    captureDocumentSource(source)
+                }
+            })
         }
-    } catch (t: Throwable) {
-        PatcherLog.info(t) { "NexFusion: LinkedIn DocumentSingleViewData hook failed" }
-    }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: LinkedIn DocumentSingleViewData hook failed" } }
+    runCatching {
+        val srcClass = classLoader.loadClass("com.linkedin.sdui.viewdata.document.DocumentAsset\$Source")
+        for (constructor in srcClass.declaredConstructors) {
+            XposedBridge.hookMethod(constructor, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val source = param.thisObject ?: return
+                    captureDocumentSource(source)
+                }
+            })
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: LinkedIn DocumentAsset.Source hook skipped" } }
 }
 
 private fun captureDocumentSource(source: Any) {

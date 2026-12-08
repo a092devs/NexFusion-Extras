@@ -110,6 +110,52 @@ internal object TelegramSettingsInjector {
     private const val MENU_ITEM_ID = 0x7F902001
     private val installed = AtomicBoolean(false)
     private val hookedClickClasses = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val rightContainerToDialogs = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<Any, java.lang.ref.WeakReference<Any>>()
+    )
+
+    private fun updateBadgeVisibility(fragment: Any) {
+        runCatching {
+            val actionBar = XposedHelpers.getObjectField(fragment, "actionBar") ?: return
+            val menu = runCatching { XposedHelpers.callMethod(actionBar, "getMenu") }.getOrNull()
+                ?: runCatching { XposedHelpers.callMethod(actionBar, "createMenu") }.getOrNull()
+                ?: return
+            val item = runCatching { XposedHelpers.callMethod(menu, "getItem", MENU_ITEM_ID) }.getOrNull() as? View
+                ?: return
+
+            val rightProgress = runCatching {
+                (XposedHelpers.callMethod(fragment, "getRightSlidingProgress") as? Float) ?: 0f
+            }.getOrDefault(0f)
+            val rightContainer = runCatching {
+                XposedHelpers.getObjectField(fragment, "rightSlidingDialogContainer")
+            }.getOrNull()
+            val hasRightFragment = rightContainer != null && runCatching {
+                XposedHelpers.callMethod(rightContainer, "hasFragment") as? Boolean == true
+            }.getOrDefault(false)
+            val rightOpenedProgress = if (rightContainer != null) {
+                runCatching { XposedHelpers.getFloatField(rightContainer, "openedProgress") }.getOrDefault(0f)
+            } else {
+                0f
+            }
+            val searching = runCatching { XposedHelpers.getBooleanField(fragment, "searching") }.getOrDefault(false)
+            val searchIsShowed = runCatching { XposedHelpers.getBooleanField(fragment, "searchIsShowed") }.getOrDefault(false)
+            val actionModeShowed = runCatching {
+                XposedHelpers.callMethod(actionBar, "isActionModeShowed") as? Boolean == true
+            }.getOrDefault(false)
+
+            val shouldHide = rightProgress > 0.01f ||
+                rightOpenedProgress > 0.01f ||
+                hasRightFragment ||
+                searching ||
+                searchIsShowed ||
+                actionModeShowed
+
+            item.visibility = if (shouldHide) View.GONE else View.VISIBLE
+            item.alpha = if (shouldHide) 0f else 1f
+            item.isEnabled = !shouldHide
+            item.isClickable = !shouldHide
+        }
+    }
 
     fun ensureHooked(classLoader: ClassLoader) {
         if (!installed.compareAndSet(false, true)) return
@@ -121,8 +167,31 @@ internal object TelegramSettingsInjector {
             XposedBridge.hookAllMethods(dialogsCls, "createView", object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val fragment = param.thisObject ?: return
+                    if (fragment.javaClass.name != "org.telegram.ui.DialogsActivity") return
+                    val dialogsType = runCatching { XposedHelpers.getIntField(fragment, "dialogsType") }.getOrDefault(0)
+                    val onlySelect = runCatching { XposedHelpers.getBooleanField(fragment, "onlySelect") }.getOrDefault(false)
+                    val folderId = runCatching { XposedHelpers.getIntField(fragment, "folderId") }.getOrDefault(0)
+                    if (dialogsType != 0 || onlySelect || folderId != 0) return
+                    val args = runCatching { XposedHelpers.callMethod(fragment, "getArguments") as? android.os.Bundle }.getOrNull()
+                    if (args != null && (
+                            args.getLong("chat_id", 0L) != 0L ||
+                            args.getLong("chatId", 0L) != 0L ||
+                            args.getLong("dialog_id", 0L) != 0L ||
+                            args.getBoolean("forum", false) ||
+                            args.getBoolean("is_forum", false)
+                        )
+                    ) return
+                    val isForum = runCatching { XposedHelpers.getBooleanField(fragment, "isForum") }.getOrDefault(false)
+                    val chatId = runCatching { XposedHelpers.getLongField(fragment, "chatId") }.getOrDefault(0L)
+                    if (isForum || chatId != 0L) return
                     val ctx = param.args.firstOrNull() as? Context ?: return
                     runCatching {
+                        val rightContainer = runCatching {
+                            XposedHelpers.getObjectField(fragment, "rightSlidingDialogContainer")
+                        }.getOrNull()
+                        if (rightContainer != null) {
+                            rightContainerToDialogs[rightContainer] = java.lang.ref.WeakReference(fragment)
+                        }
                         val actionBar = XposedHelpers.getObjectField(fragment, "actionBar") ?: return
                         val menu = XposedHelpers.callMethod(actionBar, "createMenu") ?: return
                         val existing = runCatching { XposedHelpers.callMethod(menu, "getItem", MENU_ITEM_ID) }.getOrNull()
@@ -133,6 +202,7 @@ internal object TelegramSettingsInjector {
                                 XposedHelpers.callMethod(item, "setContentDescription", "NexFusion Settings")
                             }
                         }
+                        updateBadgeVisibility(fragment)
                         val clickListener = runCatching {
                             XposedHelpers.getObjectField(actionBar, "actionBarMenuOnItemClick")
                         }.getOrNull()
@@ -159,6 +229,39 @@ internal object TelegramSettingsInjector {
                     }
                 }
             })
+
+            for (methodName in listOf("checkUi_menuItems", "setSlideTransitionProgress", "onSlideProgress", "onResume")) {
+                runCatching {
+                    XposedBridge.hookAllMethods(dialogsCls, methodName, object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val fragment = param.thisObject ?: return
+                            if (fragment.javaClass.name == "org.telegram.ui.DialogsActivity") {
+                                updateBadgeVisibility(fragment)
+                            }
+                        }
+                    })
+                }
+            }
+
+            runCatching {
+                val rightCls = XposedHelpers.findClassIfExists(
+                    "org.telegram.ui.RightSlidingDialogContainer",
+                    classLoader,
+                )
+                if (rightCls != null) {
+                    val containerHook = object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val container = param.thisObject ?: return
+                            val dialogsFragment = rightContainerToDialogs[container]?.get() ?: return
+                            updateBadgeVisibility(dialogsFragment)
+                        }
+                    }
+                    for (methodName in listOf("setOpenProgress", "updateOpenAnimationProgress", "presentFragment", "openAnimationStarted", "openAnimationFinished")) {
+                        runCatching { XposedBridge.hookAllMethods(rightCls, methodName, containerHook) }
+                    }
+                }
+            }
+
             PatcherLog.info { "Telegram: NexFusion settings injector registered" }
         }.onFailure {
             installed.set(false)

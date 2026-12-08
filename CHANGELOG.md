@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.17
+
+- **TikTok Lite, LinkedIn & Pinterest:** Included fixes for TikTok Lite force-close issues, LinkedIn copy text / save document as PDF, and Pinterest videos saving with a `.jpg` extension instead of video.
+- **Removed Apps:** Dropped **Facebook** and **Messenger** patches from the Extras bundle.
+
 ## 1.0.16
 
 - **Facebook** *(New)*: Added ad and sponsored content blocking, feed cleanups, media & story downloads, story and chat privacy controls, link sanitization, AMOLED black theme, and a single-page **NexFusion Settings** menu (long-press the Facebook logo, Menu, Home, or Profile tab).

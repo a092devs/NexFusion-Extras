@@ -115,13 +115,15 @@ internal class CopyTextGestureHandler {
     private fun findTextAtCoordinates(view: View, x: Int, y: Int): String? {
         val provider = getAccessibilityProvider(view) ?: return null
         val bounds = Rect()
-        val nodeIds = getSemanticsNodeIds(view) ?: intArrayOf(0)
+        val nodeIds = LinkedHashSet<Int>()
+        getSemanticsNodeIds(view)?.forEach { nodeIds.add(it) }
+        getSemanticsNodeIdsFromDelegate(view)?.forEach { nodeIds.add(it) }
 
         var bestText: String? = null
         var minArea = Long.MAX_VALUE
 
-        for (id in nodeIds) {
-            val info = provider.createAccessibilityNodeInfo(id) ?: continue
+        fun visitInfo(info: android.view.accessibility.AccessibilityNodeInfo?) {
+            if (info == null) return
             info.getBoundsInScreen(bounds)
             if (bounds.contains(x, y)) {
                 val nodeText = info.text?.toString() ?: info.contentDescription?.toString()
@@ -134,7 +136,58 @@ internal class CopyTextGestureHandler {
                 }
             }
         }
+
+        if (nodeIds.isNotEmpty()) {
+            for (id in nodeIds) {
+                visitInfo(runCatching { provider.createAccessibilityNodeInfo(id) }.getOrNull())
+            }
+        }
+        if (bestText == null) {
+            // Traverse AccessibilityNodeInfo tree from root (-1 / 0) via getChildId(i)
+            val seen = HashSet<Int>()
+            fun walk(nodeId: Int, depth: Int) {
+                if (depth > 30 || !seen.add(nodeId)) return
+                val info = runCatching { provider.createAccessibilityNodeInfo(nodeId) }.getOrNull() ?: return
+                visitInfo(info)
+                val count = info.childCount
+                val getChildId = runCatching {
+                    info.javaClass.getMethod("getChildId", Int::class.javaPrimitiveType)
+                }.getOrNull() ?: return
+                for (i in 0 until count) {
+                    val rawId = runCatching { getChildId.invoke(info, i) as? Long }.getOrNull() ?: continue
+                    val virtualId = (rawId ushr 32).toInt()
+                    walk(virtualId, depth + 1)
+                }
+            }
+            walk(-1, 0)
+            if (bestText == null) walk(0, 0)
+        }
         return bestText
+    }
+
+    private fun getSemanticsNodeIdsFromDelegate(view: View): IntArray? {
+        return runCatching {
+            val delegateField = view.javaClass.declaredFields.firstOrNull {
+                it.type.simpleName.contains("AccessibilityDelegate")
+            } ?: return@runCatching null
+            delegateField.isAccessible = true
+            val delegate = delegateField.get(view) ?: return@runCatching null
+            var cls: Class<*>? = delegate.javaClass
+            while (cls != null && cls != Any::class.java) {
+                for (f in cls.declaredFields) {
+                    if (f.type.simpleName.contains("IntObjectMap") || f.name.contains("SemanticsNodes", ignoreCase = true)) {
+                        f.isAccessible = true
+                        val map = f.get(delegate) ?: continue
+                        val keysField = map.javaClass.declaredFields.firstOrNull { it.name == "keys" } ?: continue
+                        keysField.isAccessible = true
+                        val keys = keysField.get(map) as? IntArray
+                        if (keys != null && keys.isNotEmpty()) return@runCatching keys
+                    }
+                }
+                cls = cls.superclass
+            }
+            null
+        }.getOrNull()
     }
 
     private fun getAccessibilityProvider(view: View): AccessibilityNodeProvider? {

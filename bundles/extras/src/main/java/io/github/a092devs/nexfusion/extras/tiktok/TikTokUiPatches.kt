@@ -18,9 +18,11 @@ val FeedInterfaceDeclutterPatch = patch(
     use = false,
 ) {
     runCatching {
-        Fingerprint(strings = listOf("bottom_banner_container")).hookMethod {
+        Fingerprint(returnType = "V", strings = listOf("bottom_banner_container")).hookMethod {
             before { param ->
-                if (TikTokPopupHook.shouldSuppressPopLayer(param.thisObject)) {
+                if ((param.method as? java.lang.reflect.Method)?.returnType == Void.TYPE &&
+                    TikTokPopupHook.shouldSuppressPopLayer(param.thisObject)
+                ) {
                     param.result = null
                 }
             }

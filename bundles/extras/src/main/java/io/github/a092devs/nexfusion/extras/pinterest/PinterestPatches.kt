@@ -663,7 +663,8 @@ internal object PinterestMediaStore {
 
     fun capturePin(pin: Any) {
         lastPin = pin
-        val id = PinterestAdDetector.fieldValueBySerializedName(pin, "id") as? String
+        val id = (PinterestAdDetector.fieldValueBySerializedName(pin, "id") as? String)
+            ?: runCatching { pin.javaClass.getMethod("getId").invoke(pin) as? String }.getOrNull()
         if (!id.isNullOrEmpty()) {
             lastPinId = id
         }
@@ -685,7 +686,9 @@ internal object PinterestMediaStore {
 
     fun bestImageUrl(pin: Any?): String? {
         if (pin == null) return null
-        val images = PinterestAdDetector.fieldValueBySerializedName(pin, "images") as? Map<*, *> ?: return null
+        val images = (PinterestAdDetector.fieldValueBySerializedName(pin, "images") as? Map<*, *>)
+            ?: runCatching { pin.javaClass.getMethod("getImages").invoke(pin) as? Map<*, *> }.getOrNull()
+            ?: return null
         (images["orig"]?.let { PinterestAdDetector.fieldValueBySerializedName(it, "url") as? String })
             ?.takeIf { it.startsWith("http") }
             ?.let { return it }
@@ -693,7 +696,9 @@ internal object PinterestMediaStore {
         var bestUrl: String? = null
         var bestWidth = -1.0
         for (entry in images.values) {
-            val url = PinterestAdDetector.fieldValueBySerializedName(entry, "url") as? String ?: continue
+            val url = (PinterestAdDetector.fieldValueBySerializedName(entry, "url") as? String)
+                ?: runCatching { entry?.javaClass?.getMethod("getUrl")?.invoke(entry) as? String }.getOrNull()
+                ?: continue
             if (!url.startsWith("http")) continue
             val width = (PinterestAdDetector.fieldValueBySerializedName(entry, "width") as? Number)?.toDouble() ?: 0.0
             if (width > bestWidth) {
@@ -706,10 +711,74 @@ internal object PinterestMediaStore {
 
     fun bestVideoUrlFromPin(pin: Any?): String? {
         if (pin == null) return null
-        val videos = PinterestAdDetector.fieldValueBySerializedName(pin, "videos") ?: return null
-        val videoList = PinterestAdDetector.fieldValueBySerializedName(videos, "video_list") as? Map<*, *>
-            ?: videos as? Map<*, *>
-        return videoList?.let { pickBestVideoUrl(it) }
+        val videos = PinterestAdDetector.fieldValueBySerializedName(pin, "videos")
+            ?: runCatching { pin.javaClass.getMethod("getVideos").invoke(pin) }.getOrNull()
+        if (videos != null) {
+            val videoList = PinterestAdDetector.fieldValueBySerializedName(videos, "video_list") as? Map<*, *>
+                ?: runCatching { videos.javaClass.getMethod("getVideoList").invoke(videos) as? Map<*, *> }.getOrNull()
+                ?: videos as? Map<*, *>
+            val found = videoList?.let { pickBestVideoUrl(it) }
+            if (found != null) return found
+        }
+        // Deep scan Pin object graph (covers Story Pins / Idea Pins / R8-renamed video fields)
+        return findVideoUrlInObjectGraph(pin)
+    }
+
+    private fun findVideoUrlInObjectGraph(root: Any): String? {
+        val visited = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>())
+        var bestMp4: String? = null
+        var fallbackStream: String? = null
+
+        fun considerUrl(u: String) {
+            if (!u.startsWith("http")) return
+            val lower = u.lowercase()
+            if (lower.contains(".mp4") || (lower.contains("pinimg.com/videos/") && !lower.contains(".m3u8"))) {
+                // Prefer 720p/1080p mp4 over lower res if multiple
+                if (bestMp4 == null || lower.contains("1080") || (lower.contains("720") && !bestMp4!!.lowercase().contains("1080"))) {
+                    bestMp4 = u
+                }
+            } else if (fallbackStream == null && (lower.contains(".m3u8") || lower.contains(".mpd"))) {
+                fallbackStream = u
+            }
+        }
+
+        fun scan(obj: Any?, depth: Int) {
+            if (obj == null || depth > 5) return
+            if (obj is String) {
+                considerUrl(obj)
+                return
+            }
+            if (obj is Number || obj is Boolean || obj is Char) return
+            if (!visited.add(obj)) return
+            when (obj) {
+                is Map<*, *> -> {
+                    for (v in obj.values) scan(v, depth + 1)
+                }
+                is Iterable<*> -> {
+                    for (v in obj) scan(v, depth + 1)
+                }
+                else -> {
+                    val pkg = obj.javaClass.name
+                    if (!pkg.startsWith("com.pinterest") && !pkg.startsWith("java.")) return
+                    var cls: Class<*>? = obj.javaClass
+                    while (cls != null && cls != Any::class.java) {
+                        for (f in cls.declaredFields) {
+                            if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                            f.isAccessible = true
+                            val v = runCatching { f.get(obj) }.getOrNull() ?: continue
+                            if (v is String) {
+                                considerUrl(v)
+                            } else if (v is Map<*, *> || v is Iterable<*> || v.javaClass.name.startsWith("com.pinterest")) {
+                                scan(v, depth + 1)
+                            }
+                        }
+                        cls = cls.superclass
+                    }
+                }
+            }
+        }
+        scan(root, 0)
+        return bestMp4 ?: fallbackStream
     }
 
     fun pickBestVideoUrl(tracks: Map<*, *>): String? {
@@ -717,13 +786,14 @@ internal object PinterestMediaStore {
         var bestWidth = -1.0
         var fallbackStream: String? = null
         for (track in tracks.values) {
-            val url = PinterestAdDetector.fieldValueBySerializedName(track, "url") as? String
+            val url = (PinterestAdDetector.fieldValueBySerializedName(track, "url") as? String)
+                ?: runCatching { track?.javaClass?.getMethod("getUrl")?.invoke(track) as? String }.getOrNull()
                 ?: track as? String
                 ?: continue
             if (!url.startsWith("http")) continue
             val width = (PinterestAdDetector.fieldValueBySerializedName(track, "width") as? Number)?.toDouble() ?: 0.0
-            if (url.contains(".mp4", ignoreCase = true)) {
-                if (width > bestWidth) {
+            if (url.contains(".mp4", ignoreCase = true) || (url.contains("pinimg.com/videos/", ignoreCase = true) && !url.contains(".m3u8", ignoreCase = true))) {
+                if (width > bestWidth || (bestMp4 == null)) {
                     bestWidth = width
                     bestMp4 = url
                 }

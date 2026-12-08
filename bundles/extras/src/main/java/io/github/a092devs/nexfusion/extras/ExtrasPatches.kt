@@ -7,12 +7,10 @@ import io.github.a092devs.nexfusion.extras.capcut.CapCutPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
-import io.github.a092devs.nexfusion.extras.facebook.FacebookPatches
 import io.github.a092devs.nexfusion.extras.idm.IDMPatches
 import io.github.a092devs.nexfusion.extras.instagram.InstagramPatches
 import io.github.a092devs.nexfusion.extras.jiohotstar.JioHotstarPatches
 import io.github.a092devs.nexfusion.extras.linkedin.LinkedInPatches
-import io.github.a092devs.nexfusion.extras.messenger.MessengerPatches
 import io.github.a092devs.nexfusion.extras.nokoprint.NokoPrintPatches
 import io.github.a092devs.nexfusion.extras.pinterest.PinterestPatches
 import io.github.a092devs.nexfusion.extras.primevideo.PrimeVideoPatches
@@ -249,16 +247,6 @@ class ExtrasPatches : PatchBundle {
                 appName = "TikTok Lite",
                 packageName = "com.tiktok.lite.go",
                 patches = TikTokLitePatches,
-            ),
-            AppPatchInfo(
-                appName = "Facebook",
-                packageName = "com.facebook.katana",
-                patches = FacebookPatches,
-            ),
-            AppPatchInfo(
-                appName = "Messenger",
-                packageName = "com.facebook.orca",
-                patches = MessengerPatches,
             ),
             AppPatchInfo(
                 appName = "Pydroid 3",

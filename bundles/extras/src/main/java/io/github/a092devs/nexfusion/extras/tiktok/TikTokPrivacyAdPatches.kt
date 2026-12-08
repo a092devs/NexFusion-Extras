@@ -7,6 +7,8 @@ import com.kveld9.morphe.extension.tiktok.TikTokPrivacyHook
 import com.kveld9.morphe.extension.tiktok.TikTokShareHostHook
 import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodReplacement
+import io.github.a092devs.nexfusion.compat.XposedBridge
+import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.morphe.Fingerprint
 import io.github.a092devs.nexfusion.patch
 
@@ -165,9 +167,19 @@ val MandatoryLoginBypassPatch = patch(
 ) {
     if (isTikTokLite()) {
         val liteCls = "com.ss.android.ugc.aweme.mini_account_impl.MandatoryLoginService"
-        hookAllByNameConst(liteCls, "LCC", false)
-        hookAllByNameConst(liteCls, "L", false)
-        hookAllByNameConst(liteCls, "LC", null)
+        runCatching {
+            val clazz = XposedHelpers.findClassIfExists(liteCls, classLoader)
+            if (clazz != null) {
+                for (m in clazz.declaredMethods) {
+                    if (m.name in listOf("LCC", "L", "LC")) {
+                        when (m.returnType) {
+                            Boolean::class.javaPrimitiveType -> XposedBridge.hookMethod(m, XC_MethodReplacement.returnConstant(false))
+                            Void.TYPE -> XposedBridge.hookMethod(m, XC_MethodReplacement.DO_NOTHING)
+                        }
+                    }
+                }
+            }
+        }
     } else {
         val svcCls = "com.ss.android.ugc.aweme.services.MandatoryLoginService"
         hookAllByNameConst(svcCls, "shouldShowForcedLogin", false)
@@ -214,8 +226,12 @@ val DisableHistoryRecordingPatch = patch(
     use = false,
 ) {
     runCatching {
-        Fingerprint(strings = listOf("aweme/v1/history/write")).hookMethod {
-            before { param -> param.result = null }
+        Fingerprint(returnType = "V", strings = listOf("aweme/v1/history/write")).hookMethod {
+            before { param ->
+                if ((param.method as? java.lang.reflect.Method)?.returnType == Void.TYPE) {
+                    param.result = null
+                }
+            }
         }
     }.onFailure { PatcherLog.info(it) { "TikTok: DisableHistory.Record skipped" } }
 }
