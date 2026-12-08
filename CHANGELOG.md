@@ -4,6 +4,17 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.21
+
+- **LinkedIn**
+  - Fixed **Copy text** so long-pressing a post's text copies the full post, including text behind `...more`.
+  - Fixed **Save document as PDF** to properly read multi-page document slices and save single-slice or multi-slice documents as a PDF.
+  - Fixed **Download media** so the download button only appears inside full-screen photo, video, profile picture/banner, and document viewers instead of showing a stray button on the feed.
+  - Removed the non-clickable **Post menu items** (`⋯` menu extension) option.
+  - Cleaned up messaging privacy option names (**Hide typing indicator** and **No read receipts**).
+- **CapCut**
+  - Dropped **CapCut** support from the Extras bundle.
+
 ## 1.0.20
 
 - **Pinterest**

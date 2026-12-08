@@ -7,8 +7,7 @@
     <string name="patch_desc_disable_double_tap_like">फीड पोस्ट पर डबल-टैप करने से लाइक होने से रोकता है।</string>
     <string name="patch_desc_expand_posts">बिना \'...see more\' पर टैप किए पोस्ट को डिफ़ॉल्ट रूप से पूरा खुला दिखाता है।</string>
     <string name="patch_desc_feed_filters">सेलिब्रेशन, जॉब कार्ड्स, रीपोस्ट, वीडियो, रिएक्शन काउंट्स, AI कोच प्रॉम्प्ट, पज़ल गेम्स, रेकमेंडेशन और \'नए पोस्ट\' पिल्स को फ़िल्टर करता है।</string>
-    <string name="patch_desc_ghost_mode_hide_typing_indicator">LinkedIn को सामने वाले को "typing..." स्टेटस भेजने से रोकता है।</string>
-    <string name="patch_desc_ghost_mode_no_read_receipts">जब आप चैट कर रहे हों तब भी दूसरी तरफ़ चैट को अनरीड रखता है।</string>
+    <string name="patch_desc_no_read_receipts">जब आप चैट कर रहे हों तब भी दूसरी तरफ़ चैट को अनरीड रखता है।</string>
     <string name="patch_desc_hide_feed_ads">सर्वर-ड्रिवन और लेगेसी लिस्ट दोनों में फीड से प्रमोटेड पोस्ट हटाता है।</string>
     <string name="patch_desc_hide_navigation_bar_badges">बॉटम नेविगेशन बार पर नोटिफिकेशन काउंट बैज छिपाता है।</string>
     <string name="patch_desc_hide_navigation_bar_labels">बॉटम नेविगेशन आइकन के नीचे के टेक्स्ट लेबल छिपाता है।</string>
@@ -20,7 +19,6 @@
     <string name="patch_desc_material_you_theme">Android 12+ पर LinkedIn एक्सेंट्स और कार्ड बैकग्राउंड पर डायनामिक वॉलपेपर कलर्स लगाता है।</string>
     <string name="patch_desc_open_links_directly">LinkedIn के सेफ़्टी/वार्निंग पेज के बिना सीधे एक्सटर्नल लिंक्स खोलता है।</string>
     <string name="patch_desc_pitch_black_theme">डार्क मोड के ग्रे बैकग्राउंड को प्योर AMOLED पिच ब्लैक (#000000) से बदलता है।</string>
-    <string name="patch_desc_post_menu_items">पोस्ट के ⋯ मेन्यू में टेक्स्ट कॉपी करें, मीडिया डाउनलोड करें और डॉक्यूमेंट को PDF के रूप में सेव करें जैसे ऑप्शंस जोड़ता है।</string>
     <string name="patch_desc_save_document_as_pdf">मल्टी-पेज डॉक्यूमेंट्स और कैरोसेल को Downloads में एक सिंगल PDF के रूप में सेव करता है।</string>
     <string name="patch_desc_swipe_between_feeds">For you और Network के बीच स्विच करने के लिए होम फीड पर बाएँ और दाएँ स्वाइप करें।</string>
     <string name="patch_desc_tap_to_hide_in_viewers">कैप्शन और बटन छिपाने के लिए फ़ुल स्क्रीन में वीडियो या डॉक्यूमेंट पर टैप करें।</string>
@@ -31,8 +29,7 @@
     <string name="patch_name_disable_double_tap_like">डबल-टैप लाइक बंद करें</string>
     <string name="patch_name_expand_posts">पोस्ट पूरा खोलें</string>
     <string name="patch_name_feed_filters">फीड फ़िल्टर्स</string>
-    <string name="patch_name_ghost_mode_hide_typing_indicator">घोस्ट मोड: टाइपिंग इंडिकेटर छिपाएँ</string>
-    <string name="patch_name_ghost_mode_no_read_receipts">घोस्ट मोड: रीड रिसीप्ट्स बंद</string>
+    <string name="patch_name_no_read_receipts">रीड रिसीप्ट्स बंद</string>
     <string name="patch_name_hide_feed_ads">फीड ऐड्स छिपाएँ</string>
     <string name="patch_name_hide_navigation_bar_badges">नेविगेशन बार बैज छिपाएँ</string>
     <string name="patch_name_hide_navigation_bar_labels">नेविगेशन बार लेबल छिपाएँ</string>
@@ -44,7 +41,6 @@
     <string name="patch_name_material_you_theme">Material You थीम</string>
     <string name="patch_name_open_links_directly">लिंक्स सीधे खोलें</string>
     <string name="patch_name_pitch_black_theme">पिच ब्लैक थीम</string>
-    <string name="patch_name_post_menu_items">पोस्ट मेन्यू आइटम्स</string>
     <string name="patch_name_save_document_as_pdf">डॉक्यूमेंट PDF में सेव करें</string>
     <string name="patch_name_swipe_between_feeds">फीड्स के बीच स्वाइप करें</string>
     <string name="patch_name_tap_to_hide_in_viewers">व्यूअर में छिपाने के लिए टैप करें</string>

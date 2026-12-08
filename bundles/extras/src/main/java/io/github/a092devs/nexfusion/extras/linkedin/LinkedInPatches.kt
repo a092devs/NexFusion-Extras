@@ -170,7 +170,6 @@ val LinkedInPatches = arrayOf(
     HidePremiumUpsells,
     FeedFilters,
     ExpandPosts,
-    PostMenuItems,
     KeepFeed,
     CustomizeNavigationBar,
     HideTabLabels,

@@ -74,13 +74,15 @@ private fun collectMediaFromComponent(component: Any) {
             return
         }
 
+        if (!SduiMediaDownloadManager.isViewerActive()) return
         val screenName = (readProperty(component, "observabilityViewName") as? String).orEmpty()
-        val isProfileScreen = screenName.startsWith("com.linkedin.sdui.impl.profile.destinations.")
+        val isProfileScreen = screenName.startsWith("com.linkedin.sdui.impl.profile.destinations.") ||
+            screenName.startsWith("com.linkedin.sdui.flagshipnav.profile.")
 
         val scan = scanProto(payload)
         val items = extractMediaItems(scan, isProfileScreen)
         if (items.isNotEmpty()) {
-            SduiMediaDownloadManager.offer(items, screenName)
+            SduiMediaDownloadManager.offer(items, SduiMediaDownloadManager.activeScreen())
         }
     } catch (t: Throwable) {
         PatcherLog.info(t) { "NexFusion: collectMediaFromComponent failed" }
@@ -150,11 +152,19 @@ internal object SduiMediaDownloadManager {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mediaByFragment = WeakHashMap<Any, List<MediaItem>>()
+    private val documentByFragment = WeakHashMap<Any, DocumentModel>()
 
     private var resumedFragmentRef: WeakReference<Any>? = null
+    @Volatile
     private var resumedIsMedia = false
+    @Volatile
+    private var currentScreenName = ""
     private var pendingMedia: List<MediaItem>? = null
+    private var pendingDocument: DocumentModel? = null
     private var pendingAt = 0L
+
+    fun isViewerActive(): Boolean = resumedIsMedia
+    fun activeScreen(): String = currentScreenName
 
     fun offer(items: List<MediaItem>, source: String) {
         if (items.isEmpty()) return
@@ -166,8 +176,24 @@ internal object SduiMediaDownloadManager {
                 if (activity != null) {
                     showDownloadButton(activity, resumed)
                 }
-            } else {
+            } else if (isMediaScreen(source)) {
                 pendingMedia = merge(pendingMedia, items)
+                pendingAt = SystemClock.uptimeMillis()
+            }
+        }
+    }
+
+    fun offerDocument(doc: DocumentModel) {
+        mainHandler.post {
+            val resumed = resumedFragmentRef?.get()
+            if (resumed != null && (resumedIsMedia || isMediaScreen(getScreenId(resumed)))) {
+                documentByFragment[resumed] = doc
+                val activity = getActivity(resumed)
+                if (activity != null) {
+                    showDownloadButton(activity, resumed)
+                }
+            } else {
+                pendingDocument = doc
                 pendingAt = SystemClock.uptimeMillis()
             }
         }
@@ -177,8 +203,10 @@ internal object SduiMediaDownloadManager {
         try {
             resumedFragmentRef = WeakReference(fragment)
             val screen = getScreenId(fragment)
+            currentScreenName = screen
+            val isRecentDoc = pendingDocument != null && (SystemClock.uptimeMillis() - pendingAt < PENDING_WINDOW_MS)
             val isRecentPending = pendingMedia != null && (SystemClock.uptimeMillis() - pendingAt < PENDING_WINDOW_MS)
-            resumedIsMedia = isMediaScreen(screen) || isRecentPending
+            resumedIsMedia = isMediaScreen(screen) || documentByFragment.containsKey(fragment) || isRecentDoc
 
             val activity = getActivity(fragment) ?: return
             removeDownloadButton(activity)
@@ -191,7 +219,13 @@ internal object SduiMediaDownloadManager {
             }
             pendingMedia = null
 
-            if (mediaByFragment.containsKey(fragment)) {
+            val pendingDoc = pendingDocument
+            if (pendingDoc != null && isRecentDoc) {
+                documentByFragment[fragment] = pendingDoc
+            }
+            pendingDocument = null
+
+            if (mediaByFragment.containsKey(fragment) || documentByFragment.containsKey(fragment)) {
                 showDownloadButton(activity, fragment)
             }
         } catch (t: Throwable) {
@@ -222,16 +256,12 @@ internal object SduiMediaDownloadManager {
         }
     }
 
-    private fun isMediaScreen(screen: String): Boolean {
+    internal fun isMediaScreen(screen: String): Boolean {
         if (screen.isEmpty()) return false
         return screen.startsWith("com.linkedin.sdui.flagshipnav.media.") ||
             screen.startsWith("com.linkedin.sdui.flagshipnav.profile.ProfilePicture") ||
             screen == "com.linkedin.sdui.flagshipnav.profile.ProfileCoverImageViewer" ||
-            screen == "com.linkedin.sdui.flagshipnav.profile.ProfilePreviewBackgroundPhoto" ||
-            screen.contains("media", ignoreCase = true) ||
-            screen.contains("viewer", ignoreCase = true) ||
-            screen.contains("photo", ignoreCase = true) ||
-            screen.contains("video", ignoreCase = true)
+            screen == "com.linkedin.sdui.flagshipnav.profile.ProfilePreviewBackgroundPhoto"
     }
 
     private fun getScreenId(fragment: Any): String {
@@ -317,6 +347,11 @@ internal object SduiMediaDownloadManager {
     }
 
     private fun onDownloadClick(activity: Activity, fragment: Any) {
+        val doc = documentByFragment[fragment]
+        if (doc != null) {
+            DocumentPdfManager.saveDocument(activity, doc)
+            return
+        }
         val items = mediaByFragment[fragment] ?: pendingMedia
         if (items.isNullOrEmpty()) {
             Toast.makeText(activity, "Media not found", Toast.LENGTH_SHORT).show()

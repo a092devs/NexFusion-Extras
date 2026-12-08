@@ -11,9 +11,7 @@
     <string name="patch_name_use_system_font">सिस्टम फ़ॉन्ट इस्तेमाल करें</string>
     <string name="patch_desc_use_system_font">Adobe Clean कस्टम फ़ॉन्ट्स को डिवाइस के सिस्टम फ़ॉन्ट से बदलता है।</string>
     <string name="patch_name_unlock_premium">प्रीमियम अनलॉक करें</string>
-    <string name="patch_desc_unlock_premium">एडिटर और क्लाउड सर्विसेज़ में CapCut VIP/Pro सब्सक्रिप्शन गेट्स को अनलॉक करता है।</string>
     <string name="patch_name_block_telemetry_trackers">टेलीमेट्री और ट्रैकर्स ब्लॉक करें</string>
-    <string name="patch_desc_block_telemetry_trackers">CapCut AppLog, Firebase Analytics और Crashlytics टेलीमेट्री को बंद करता है।</string>
     <string name="patch_name_nexfusion_settings">NexFusion सेटिंग्स</string>
     <string name="patch_desc_nexfusion_settings">फीचर्स को ऑन/ऑफ़ करने और जल्दी रीस्टार्ट करने के लिए ऐप के अंदर एक NexFusion सेटिंग्स मेन्यू जोड़ता है।</string>
     <string name="patch_name_translate_chat_and_messages">चैट और मैसेज ट्रांसलेट करें</string>

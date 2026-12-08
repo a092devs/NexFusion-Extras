@@ -11,9 +11,7 @@
     <string name="patch_name_use_system_font">استخدام خط النظام</string>
     <string name="patch_desc_use_system_font">يستبدل خطوط Adobe Clean المخصصة بخط نظام الجهاز.</string>
     <string name="patch_name_unlock_premium">فتح الميزات المميزة</string>
-    <string name="patch_desc_unlock_premium">يفتح بوابات اشتراك CapCut VIP/Pro عبر المحرر والخدمات السحابية.</string>
     <string name="patch_name_block_telemetry_trackers">حظر القياس والمتتبعات</string>
-    <string name="patch_desc_block_telemetry_trackers">يعطّل قياس CapCut AppLog وFirebase Analytics وCrashlytics.</string>
     <string name="patch_name_nexfusion_settings">إعدادات NexFusion</string>
     <string name="patch_desc_nexfusion_settings">يضيف قائمة إعدادات NexFusion داخل التطبيق لتبديل الميزات وإعادة التشغيل بسرعة.</string>
     <string name="patch_name_translate_chat_and_messages">ترجمة الدردشة والرسائل</string>

@@ -107,8 +107,8 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 
 ### Curated Distributions
 
-- **`NexFusion-Extras`:** Extended runtime patch distribution covering **22 supported application targets**:
-  - 🎥 **Video, Streaming & Media:** Prime Video, JioHotstar, CapCut, Crunchyroll
+- **`NexFusion-Extras`:** Extended runtime patch distribution covering **21 supported application targets**:
+  - 🎥 **Video, Streaming & Media:** Prime Video, JioHotstar, Crunchyroll
   - 📄 **Productivity, Reading & Utilities:** NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3
   - 💬 **Social & Communication:** Instagram, X (Twitter), LinkedIn, Pinterest, Discord, Truecaller, Telegram (+ 21 client variants), WhatsApp, TikTok, TikTok Lite
 
@@ -117,14 +117,13 @@ A `.nxb` file is a signed APK container loaded directly into process memory by N
 ### Supported Applications Matrix
 
 <details>
-<summary><b>🎥 Streaming & Video (4 Targets)</b> — <i>Prime Video, JioHotstar, CapCut, Crunchyroll</i></summary>
+<summary><b>🎥 Streaming & Video (3 Targets)</b> — <i>Prime Video, JioHotstar, Crunchyroll</i></summary>
 <br>
 
 | Application | Package Identifier | Key Patch Capabilities |
 |---|---|---|
 | **Prime Video** | `com.amazon.avod.thirdpartyclient` | Skip ads (forces legacy player & returns empty ad plan), Disable AI (Alexa+ chat & companion mode), Block analytics & tracking (Amazon Minerva), Disable auto-updates, Hide device identifiers. |
 | **JioHotstar** | `in.startv.hotstar` | Premium unlock, Remove ads (live ads, SGAI prefetcher, ad-cue processing), Enable screenshots (`FLAG_SECURE` & `SurfaceView`), Force HDR10, Bypass signature check, Enable screen mirroring, Disable notification permission prompt. |
-| **CapCut** | `com.lemon.lvoverseas` | Unlock Premium (VIP/Pro subscription gates), Remove Watermark (export without watermark or outro), Bypass Signature Check (Godzilla hook detection & error toast), Neutralize Play Billing, Block Telemetry & Trackers. |
 | **Crunchyroll** | `com.crunchyroll.crunchyroid` | Onmitsu runtime suite: Picture-in-Picture, ASS subtitle style & margin override, player gestures, playback speed, auto-skip segments, seek interval, controls auto-hide timeout, Up Next banner window, player preference defaults, remaining time toggle, aspect mode cycle & persistence, screen & orientation lock, keep screen awake, hide maturity rating overlay, hide Cast, hide feed & show promos, suppress modals & prompts, allow screenshots, skip animated splash, disable background services, suppress bloat workers, proxy token requests, and offline playback loop fix. |
 
 </details>

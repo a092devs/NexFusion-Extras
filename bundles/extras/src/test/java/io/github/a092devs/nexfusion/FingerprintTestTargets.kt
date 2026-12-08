@@ -9,6 +9,5 @@ val fingerprintTestTargets = mapOf(
     "in.startv.hotstar" to FingerprintTestTarget("JioHotstar", "extras/jiohotstar"),
     "com.adobe.scan.android" to FingerprintTestTarget("AdobeScan", "extras/adobescan"),
     "idm.internet.download.manager" to FingerprintTestTarget("IDM", "extras/idm"),
-    "com.lemon.lvoverseas" to FingerprintTestTarget("CapCut", "extras/capcut"),
     "org.telegram.messenger" to FingerprintTestTarget("Telegram", "extras/telegram"),
 )

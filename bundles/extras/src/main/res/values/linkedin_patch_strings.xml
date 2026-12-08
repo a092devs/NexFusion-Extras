@@ -7,8 +7,7 @@
     <string name="patch_desc_disable_double_tap_like">Stops a double tap on a feed post from liking it.</string>
     <string name="patch_desc_expand_posts">Shows posts fully expanded by default without having to tap \'...see more\'.</string>
     <string name="patch_desc_feed_filters">Filters celebrations, job cards, reposts, videos, reaction counts, AI coach prompts, puzzle games, recommendations, and new posts pills.</string>
-    <string name="patch_desc_ghost_mode_hide_typing_indicator">Stops LinkedIn from sending the "typing..." state to the other person.</string>
-    <string name="patch_desc_ghost_mode_no_read_receipts">Keeps conversations unread on the other side while you are chatting.</string>
+    <string name="patch_desc_no_read_receipts">Keeps conversations unread on the other side while you are chatting.</string>
     <string name="patch_desc_hide_feed_ads">Removes promoted posts from the feed, in the server-driven and legacy lists.</string>
     <string name="patch_desc_hide_navigation_bar_badges">Hides notification count badges on the bottom navigation bar.</string>
     <string name="patch_desc_hide_navigation_bar_labels">Hides text labels under the bottom navigation icons.</string>
@@ -20,7 +19,6 @@
     <string name="patch_desc_material_you_theme">Applies dynamic wallpaper colors to LinkedIn accents and card backgrounds on Android 12+.</string>
     <string name="patch_desc_open_links_directly">Opens external links without LinkedIn\'s safety/go warning page.</string>
     <string name="patch_desc_pitch_black_theme">Replaces the dark mode gray backgrounds with pure AMOLED pitch black (#000000).</string>
-    <string name="patch_desc_post_menu_items">Adds Copy text, Download media, and Save document as PDF to the ⋯ menu of posts.</string>
     <string name="patch_desc_save_document_as_pdf">Saves multi-page documents and carousels as a unified PDF in Downloads.</string>
     <string name="patch_desc_swipe_between_feeds">Swipe left and right on the home feed to switch between For you and Network.</string>
     <string name="patch_desc_tap_to_hide_in_viewers">Tap a video or document in full screen to hide captions and buttons.</string>
@@ -31,8 +29,7 @@
     <string name="patch_name_disable_double_tap_like">Disable double-tap like</string>
     <string name="patch_name_expand_posts">Expand posts</string>
     <string name="patch_name_feed_filters">Feed filters</string>
-    <string name="patch_name_ghost_mode_hide_typing_indicator">Ghost mode: hide typing indicator</string>
-    <string name="patch_name_ghost_mode_no_read_receipts">Ghost mode: no read receipts</string>
+    <string name="patch_name_no_read_receipts">No read receipts</string>
     <string name="patch_name_hide_feed_ads">Hide feed ads</string>
     <string name="patch_name_hide_navigation_bar_badges">Hide navigation bar badges</string>
     <string name="patch_name_hide_navigation_bar_labels">Hide navigation bar labels</string>
@@ -44,7 +41,6 @@
     <string name="patch_name_material_you_theme">Material You theme</string>
     <string name="patch_name_open_links_directly">Open links directly</string>
     <string name="patch_name_pitch_black_theme">Pitch black theme</string>
-    <string name="patch_name_post_menu_items">Post menu items</string>
     <string name="patch_name_save_document_as_pdf">Save document as PDF</string>
     <string name="patch_name_swipe_between_feeds">Swipe between feeds</string>
     <string name="patch_name_tap_to_hide_in_viewers">Tap to hide in viewers</string>

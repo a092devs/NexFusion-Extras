@@ -170,16 +170,49 @@ internal data class DocumentModel(
 
 internal object DocumentPdfManager {
     val documents = ConcurrentHashMap<String, DocumentModel>()
+
+    @Volatile
+    var lastDocument: DocumentModel? = null
+
     private val worker = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    private fun resolveDocUrl(root: String, suffix: String): String {
+        if (suffix.startsWith("http://") || suffix.startsWith("https://")) return suffix
+        if (suffix.startsWith("?")) return root + suffix
+        return URI(root).resolve(suffix).toString()
+    }
+
+    fun saveDirectPdfUrl(context: Context, docId: String, urlString: String) {
+        Toast.makeText(context, "Saving document as PDF...", Toast.LENGTH_SHORT).show()
+        worker.execute {
+            try {
+                val bytes = fetchBytes(urlString)
+                if (bytes.isEmpty()) error("Empty PDF response")
+                writeToDownloads(context, "linkedin_doc_$docId.pdf") { out ->
+                    out.write(bytes)
+                }
+                postToast(context, "Document saved to Downloads/LinkedIn")
+            } catch (t: Throwable) {
+                PatcherLog.info(t) { "NexFusion: LinkedIn direct PDF save failed" }
+                postToast(context, "Failed to save PDF: ${t.message}")
+            }
+        }
+    }
 
     fun saveDocument(context: Context, doc: DocumentModel) {
         Toast.makeText(context, "Saving document as PDF...", Toast.LENGTH_SHORT).show()
         worker.execute {
             try {
                 if (!doc.downloadSuffix.isNullOrEmpty()) {
-                    val fullUrl = URI(doc.rootUrl).resolve(doc.downloadSuffix).toString()
+                    val fullUrl = resolveDocUrl(doc.rootUrl, doc.downloadSuffix)
                     val bytes = fetchBytes(fullUrl)
+                    writeToDownloads(context, "linkedin_doc_${doc.id}.pdf") { out ->
+                        out.write(bytes)
+                    }
+                } else if (doc.slices.size == 1) {
+                    val sliceUrl = resolveDocUrl(doc.rootUrl, doc.slices[0].suffix)
+                    val bytes = fetchBytes(sliceUrl)
                     writeToDownloads(context, "linkedin_doc_${doc.id}.pdf") { out ->
                         out.write(bytes)
                     }
@@ -204,7 +237,7 @@ internal object DocumentPdfManager {
         var pageNumber = 0
         try {
             for (slice in doc.slices) {
-                val sliceUrl = URI(doc.rootUrl).resolve(slice.suffix).toString()
+                val sliceUrl = resolveDocUrl(doc.rootUrl, slice.suffix)
                 val sliceBytes = fetchBytes(sliceUrl)
                 val tempFile = File.createTempFile("slice_", ".pdf")
                 try {
@@ -243,10 +276,15 @@ internal object DocumentPdfManager {
     }
 
     private fun fetchBytes(urlString: String): ByteArray {
-        val conn = URL(urlString).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
+        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 15000
+            readTimeout = 30000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+        }
         try {
+            val code = conn.responseCode
+            if (code !in 200..299) error("HTTP $code")
             conn.inputStream.use { input ->
                 val buffer = ByteArrayOutputStream()
                 val chunk = ByteArray(16384)
@@ -302,10 +340,13 @@ private fun IHook.installDocumentCaptureHook() {
         for (constructor in docClass.declaredConstructors) {
             XposedBridge.hookMethod(constructor, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    val source = param.args.firstOrNull {
+                    val args = param.args
+                    val documentAsset = args.getOrNull(2)
+                    val source = args.getOrNull(3) ?: args.firstOrNull {
                         it != null && it.javaClass.name.contains("Source")
                     } ?: return
-                    captureDocumentSource(source)
+                    val fullScreen = args.getOrNull(5) as? Boolean ?: false
+                    captureDocumentSource(documentAsset, source, fullScreen)
                 }
             })
         }
@@ -316,37 +357,71 @@ private fun IHook.installDocumentCaptureHook() {
             XposedBridge.hookMethod(constructor, object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val source = param.thisObject ?: return
-                    captureDocumentSource(source)
+                    captureDocumentSource(null, source, false)
                 }
             })
         }
     }.onFailure { PatcherLog.info(it) { "NexFusion: LinkedIn DocumentAsset.Source hook skipped" } }
 }
 
-private fun captureDocumentSource(source: Any) {
-    runCatching {
-        val root = invokeGetter(source, "getRootUrl") as? String ?: return
-        val download = invokeGetter(source, "getDownloadUrlSuffix") as? String
-        val pageCount = (invokeGetter(source, "getAvailablePageCount") as? Number)?.toInt() ?: 1
-        val urn = invokeGetter(source, "getAssetUrn")?.toString() ?: ""
-        val docId = urn.substringAfterLast(":", System.currentTimeMillis().toString())
+private fun readFieldValue(target: Any, name: String): Any? {
+    var cls: Class<*>? = target.javaClass
+    while (cls != null && cls != Any::class.java) {
+        val f = runCatching { cls.getDeclaredField(name) }.getOrNull()
+        if (f != null) {
+            f.isAccessible = true
+            return runCatching { f.get(target) }.getOrNull()
+        }
+        cls = cls.superclass
+    }
+    return null
+}
 
-        val slicesList = invokeGetter(source, "getDocumentSlices") as? List<*> ?: emptyList<Any>()
+private fun captureDocumentSource(documentAsset: Any?, source: Any, fullScreen: Boolean) {
+    runCatching {
+        val root = (invokeGetter(source, "getRootUrl\$document_viewer_compose")
+            ?: invokeGetter(source, "getRootUrl")) as? String ?: return
+        if (root.isEmpty()) return
+        val download = (invokeGetter(source, "getDownloadUrlSuffix\$document_viewer_compose")
+            ?: invokeGetter(source, "getDownloadUrlSuffix")) as? String
+        val pageCount = ((invokeGetter(source, "getAvailablePageCount\$document_viewer_compose")
+            ?: invokeGetter(source, "getAvailablePageCount")) as? Number)?.toInt() ?: 1
+        val urn = (invokeGetter(source, "getAssetUrn\$document_viewer_compose")
+            ?: invokeGetter(source, "getAssetUrn")
+            ?: documentAsset?.let { invokeGetter(it, "getAssetUrn") ?: readFieldValue(it, "assetUrn") })?.toString() ?: ""
+        val docId = if (urn.isNotEmpty()) {
+            urn.substringAfterLast(":").replace(Regex("[^A-Za-z0-9_-]"), "")
+        } else {
+            Integer.toHexString(root.hashCode())
+        }
+
+        val slicesList = (invokeGetter(source, "getDocumentSlices\$document_viewer_compose")
+            ?: invokeGetter(source, "getDocumentSlices")) as? List<*> ?: emptyList<Any>()
         val parsedSlices = ArrayList<DocumentSlice>()
         for (item in slicesList) {
             if (item == null) continue
-            val suffix = invokeGetter(item, "getDownloadUrlSuffix") as? String ?: ""
-            val start = (invokeGetter(item, "getStartPage") as? Number)?.toInt() ?: 0
-            val end = (invokeGetter(item, "getEndPage") as? Number)?.toInt() ?: 0
+            val suffix = (readFieldValue(item, "suffixUrl")
+                ?: invokeGetter(item, "getSuffixUrl")
+                ?: invokeGetter(item, "getDownloadUrlSuffix")) as? String ?: ""
+            val start = ((readFieldValue(item, "startIndex")
+                ?: invokeGetter(item, "getStartPage")) as? Number)?.toInt() ?: 0
+            val end = ((readFieldValue(item, "endIndex")
+                ?: invokeGetter(item, "getEndPage")) as? Number)?.toInt() ?: 0
             if (suffix.isNotEmpty()) {
                 parsedSlices.add(DocumentSlice(suffix, start, end))
             }
         }
 
+        if (parsedSlices.isEmpty() && download.isNullOrEmpty()) return
+
         val doc = DocumentModel(docId, root, download, parsedSlices, pageCount)
+        DocumentPdfManager.lastDocument = doc
         DocumentPdfManager.documents[docId] = doc
         if (urn.isNotEmpty()) {
             DocumentPdfManager.documents[urn] = doc
+        }
+        if (fullScreen) {
+            SduiMediaDownloadManager.offerDocument(doc)
         }
     }
 }

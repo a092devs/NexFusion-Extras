@@ -7,8 +7,7 @@
     <string name="patch_desc_disable_double_tap_like">防止双击信息流帖子时触发点赞。</string>
     <string name="patch_desc_expand_posts">默认完整展开帖子内容，无需手动点击“查看更多”。</string>
     <string name="patch_desc_feed_filters">过滤庆祝动态、招聘卡片、转发、视频、互动计数、AI 教练提示、益智游戏、推荐及新帖提示胶囊。</string>
-    <string name="patch_desc_ghost_mode_hide_typing_indicator">阻止 LinkedIn 向对方发送“正在输入...”状态。</string>
-    <string name="patch_desc_ghost_mode_no_read_receipts">聊天时在对方一侧保持消息未读状态。</string>
+    <string name="patch_desc_no_read_receipts">聊天时在对方一侧保持消息未读状态。</string>
     <string name="patch_desc_hide_feed_ads">从服务端和旧版信息流列表中移除推广帖子。</string>
     <string name="patch_desc_hide_navigation_bar_badges">隐藏底部导航栏上的未读通知计数角标。</string>
     <string name="patch_desc_hide_navigation_bar_labels">隐藏底部导航图标下方的文字标签。</string>
@@ -20,7 +19,6 @@
     <string name="patch_desc_material_you_theme">在 Android 12+ 上将动态壁纸取色应用到 LinkedIn 强调色和卡片背景。</string>
     <string name="patch_desc_open_links_directly">直接打开外部链接，跳过 LinkedIn 的安全/跳转警告页面。</string>
     <string name="patch_desc_pitch_black_theme">将深色模式灰色背景替换为纯正 AMOLED 纯黑（#000000）。</string>
-    <string name="patch_desc_post_menu_items">在帖子 ⋯ 菜单中添加“复制文本”、“下载媒体”和“将文档保存为 PDF”。</string>
     <string name="patch_desc_save_document_as_pdf">将多页文档和轮播图合并保存为 PDF 到下载目录。</string>
     <string name="patch_desc_swipe_between_feeds">在主页信息流左右滑动即可在“为你推荐”和“人脉动态”之间切换。</string>
     <string name="patch_desc_tap_to_hide_in_viewers">在全屏视频或文档查看器中点击屏幕即可隐藏字幕和按钮。</string>
@@ -31,8 +29,7 @@
     <string name="patch_name_disable_double_tap_like">禁用双击点赞</string>
     <string name="patch_name_expand_posts">自动展开帖子</string>
     <string name="patch_name_feed_filters">信息流过滤器</string>
-    <string name="patch_name_ghost_mode_hide_typing_indicator">幽灵模式：隐藏正在输入</string>
-    <string name="patch_name_ghost_mode_no_read_receipts">幽灵模式：不发送已读回执</string>
+    <string name="patch_name_no_read_receipts">不发送已读回执</string>
     <string name="patch_name_hide_feed_ads">隐藏信息流广告</string>
     <string name="patch_name_hide_navigation_bar_badges">隐藏导航栏角标</string>
     <string name="patch_name_hide_navigation_bar_labels">隐藏导航栏文字标签</string>
@@ -44,7 +41,6 @@
     <string name="patch_name_material_you_theme">Material You 动态主题</string>
     <string name="patch_name_open_links_directly">直接打开链接</string>
     <string name="patch_name_pitch_black_theme">纯黑主题</string>
-    <string name="patch_name_post_menu_items">帖子菜单扩展项</string>
     <string name="patch_name_save_document_as_pdf">将文档保存为 PDF</string>
     <string name="patch_name_swipe_between_feeds">左右滑动切换信息流</string>
     <string name="patch_name_tap_to_hide_in_viewers">点击隐藏查看器控件</string>

@@ -53,7 +53,7 @@ val HideSponsoredMessages = patch(
 }
 
 val GhostNoTypingIndicator = patch(
-    name = "Ghost mode: hide typing indicator",
+    name = "Hide typing indicator",
     description = "Stops LinkedIn from sending the \"typing...\" state to the other person.",
     use = false,
 ) {
@@ -79,7 +79,7 @@ val GhostNoTypingIndicator = patch(
 }
 
 val GhostNoReadReceipts = patch(
-    name = "Ghost mode: no read receipts",
+    name = "No read receipts",
     description = "Keeps conversations unread on the other side while you are chatting.",
     use = false,
 ) {
@@ -294,7 +294,7 @@ private fun IHook.registerSduiTransformer(transformer: (Any, String, ByteArray?)
     ensureSduiTransformerHook()
 }
 
-private fun IHook.ensureSduiTransformerHook() {
+internal fun IHook.ensureSduiTransformerHook() {
     if (sduiTransformerHookInstalled) return
     sduiTransformerHookInstalled = true
     try {
@@ -319,18 +319,7 @@ private fun IHook.ensureSduiTransformerHook() {
                     callOrNull(component, "getViewTracking")
                 } else null
                 val viewName = callOrNull(viewTracking, "getViewName") as? String ?: ""
-                val payload = callOrNull(component, "toByteArray") as? ByteArray
-
-                if (payload != null) {
-                    if (viewName == "feed-full-update") {
-                        PostMenuCache.remember(payload)
-                    } else if (viewName == "feed-control-menu-page") {
-                        val injected = PostMenuInjector.inject(component, payload)
-                        if (injected !== component) {
-                            param.args[0] = injected
-                        }
-                    }
-                }
+                CopyPostTextHandler.onComponent(component, viewName)
 
                 val transformers = synchronized(sduiTransformers) { sduiTransformers.toList() }
                 for (t in transformers) {
@@ -558,7 +547,7 @@ private fun fieldValue(target: Any?, name: String): Any? {
 }
 
 /** Invokes a public no-arg method; the call/string/is helpers of upstream's Proto. */
-private fun callOrNull(target: Any?, name: String): Any? {
+internal fun callOrNull(target: Any?, name: String): Any? {
     if (target == null) return null
     val method = methodCache.computeIfAbsent(target.javaClass) { cls ->
         cls.methods.filter { it.parameterTypes.isEmpty() }.associateBy { it.name }

@@ -7,8 +7,7 @@
     <string name="patch_desc_disable_double_tap_like">يمنع النقر المزدوج على منشور في الخلاصة من الإعجاب به.</string>
     <string name="patch_desc_expand_posts">يعرض المنشورات موسّعة بالكامل افتراضياً دون الحاجة للنقر على «...عرض المزيد».</string>
     <string name="patch_desc_feed_filters">يصفّي الاحتفالات، وبطاقات الوظائف، وإعادات النشر، والفيديوهات، وعدادات التفاعلات، ومطالبات مدرب الذكاء الاصطناعي، وألعاب الألغاز، والتوصيات، وأزرار المنشورات الجديدة.</string>
-    <string name="patch_desc_ghost_mode_hide_typing_indicator">يمنع LinkedIn من إرسال حالة «يكتب...» إلى الطرف الآخر.</string>
-    <string name="patch_desc_ghost_mode_no_read_receipts">يبقي المحادثات غير مقروءة لدى الطرف الآخر أثناء الدردشة.</string>
+    <string name="patch_desc_no_read_receipts">يبقي المحادثات غير مقروءة لدى الطرف الآخر أثناء الدردشة.</string>
     <string name="patch_desc_hide_feed_ads">يزيل المنشورات المموّلة من الخلاصة في القوائم الموجهة من الخادم والقديمة.</string>
     <string name="patch_desc_hide_navigation_bar_badges">يخفي شارات عدد الإشعارات على شريط التنقل السفلي.</string>
     <string name="patch_desc_hide_navigation_bar_labels">يخفي التسميات النصية أسفل أيقونات التنقل السفلية.</string>
@@ -20,7 +19,6 @@
     <string name="patch_desc_material_you_theme">يطبق ألوان الخلفية الديناميكية على لمسات LinkedIn وخلفيات البطاقات في نظام Android 12+.</string>
     <string name="patch_desc_open_links_directly">يفتح الروابط الخارجية مباشرة دون صفحة تحذير الأمان/الانتقال الخاصة بـ LinkedIn.</string>
     <string name="patch_desc_pitch_black_theme">يستبدل الخلفيات الرمادية في الوضع الداكن بلون أسود داكن خالص AMOLED (#000000).</string>
-    <string name="patch_desc_post_menu_items">يضيف «نسخ النص» و«تنزيل الوسائط» و«حفظ المستند كـ PDF» إلى قائمة ⋯ للمنشورات.</string>
     <string name="patch_desc_save_document_as_pdf">يحفظ المستندات متعددة الصفحات والدوّارات كملف PDF موحّد في التنزيلات.</string>
     <string name="patch_desc_swipe_between_feeds">اسحب لليسار واليمين في الخلاصة الرئيسية للتبديل بين «لك» و«الشبكة».</string>
     <string name="patch_desc_tap_to_hide_in_viewers">انقر على فيديو أو مستند في وضع ملء الشاشة لإخفاء التسميات التوضيحية والأزرار.</string>
@@ -31,8 +29,7 @@
     <string name="patch_name_disable_double_tap_like">تعطيل الإعجاب بالنقر المزدوج</string>
     <string name="patch_name_expand_posts">توسيع المنشورات</string>
     <string name="patch_name_feed_filters">مرشحات الخلاصة</string>
-    <string name="patch_name_ghost_mode_hide_typing_indicator">وضع الشبح: إخفاء مؤشر الكتابة</string>
-    <string name="patch_name_ghost_mode_no_read_receipts">وضع الشبح: بدون إيصالات قراءة</string>
+    <string name="patch_name_no_read_receipts">بدون إيصالات قراءة</string>
     <string name="patch_name_hide_feed_ads">إخفاء إعلانات الخلاصة</string>
     <string name="patch_name_hide_navigation_bar_badges">إخفاء شارات شريط التنقل</string>
     <string name="patch_name_hide_navigation_bar_labels">إخفاء تسميات شريط التنقل</string>
@@ -44,7 +41,6 @@
     <string name="patch_name_material_you_theme">سمة Material You</string>
     <string name="patch_name_open_links_directly">فتح الروابط مباشرة</string>
     <string name="patch_name_pitch_black_theme">سمة الأسود الداكن</string>
-    <string name="patch_name_post_menu_items">عناصر قائمة المنشور</string>
     <string name="patch_name_save_document_as_pdf">حفظ المستند كـ PDF</string>
     <string name="patch_name_swipe_between_feeds">التمرير بين الخلاصات</string>
     <string name="patch_name_tap_to_hide_in_viewers">النقر للإخفاء في العارضات</string>

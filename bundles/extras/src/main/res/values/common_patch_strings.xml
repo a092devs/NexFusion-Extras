@@ -11,9 +11,7 @@
     <string name="patch_name_use_system_font">Use System Font</string>
     <string name="patch_desc_use_system_font">Overrides Adobe Clean custom fonts with the device system font.</string>
     <string name="patch_name_unlock_premium">Unlock Premium</string>
-    <string name="patch_desc_unlock_premium">Unlocks CapCut VIP/Pro subscription gates across editor and cloud services.</string>
     <string name="patch_name_block_telemetry_trackers">Block Telemetry &amp; Trackers</string>
-    <string name="patch_desc_block_telemetry_trackers">Disables CapCut AppLog, Firebase Analytics, and Crashlytics telemetry.</string>
     <string name="patch_name_nexfusion_settings">NexFusion settings</string>
     <string name="patch_desc_nexfusion_settings">Adds a NexFusion settings menu inside the app to toggle features and restart quickly.</string>
     <string name="patch_name_translate_chat_and_messages">Translate chat &amp; messages</string>

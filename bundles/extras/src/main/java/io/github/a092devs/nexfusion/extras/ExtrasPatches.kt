@@ -3,7 +3,6 @@ package io.github.a092devs.nexfusion.extras
 import io.github.a092devs.nexfusion.AppPatchInfo
 import io.github.a092devs.nexfusion.PatchBundle
 import io.github.a092devs.nexfusion.extras.adobescan.AdobeScanPatches
-import io.github.a092devs.nexfusion.extras.capcut.CapCutPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
@@ -67,11 +66,6 @@ class ExtrasPatches : PatchBundle {
                 appName = "1DM: Browser & Video Download",
                 packageName = "idm.internet.download.manager",
                 patches = IDMPatches,
-            ),
-            AppPatchInfo(
-                appName = "CapCut",
-                packageName = "com.lemon.lvoverseas",
-                patches = CapCutPatches,
             ),
             AppPatchInfo(
                 appName = "Telegram",
