@@ -110,50 +110,90 @@ internal object TelegramSettingsInjector {
     private const val MENU_ITEM_ID = 0x7F902001
     private val installed = AtomicBoolean(false)
     private val hookedClickClasses = java.util.Collections.synchronizedSet(HashSet<String>())
-    private val rightContainerToDialogs = java.util.Collections.synchronizedMap(
-        java.util.WeakHashMap<Any, java.lang.ref.WeakReference<Any>>()
+    private val trackedOverflowMenus = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<Any, Boolean>()
     )
 
-    private fun updateBadgeVisibility(fragment: Any) {
+    private fun resolveActivity(context: Context?): Activity? {
+        var ctx = context
+        while (ctx is android.content.ContextWrapper) {
+            if (ctx is Activity) return ctx
+            ctx = ctx.baseContext
+        }
+        return ctx as? Activity
+    }
+
+    private fun findOverflowMenuItem(menu: Any): Any? {
+        val vg = menu as? android.view.ViewGroup ?: return null
+        for (i in 0 until vg.childCount) {
+            val child = vg.getChildAt(i) ?: continue
+            val hasSubMenu = runCatching {
+                XposedHelpers.callMethod(child, "hasSubMenu") as? Boolean == true
+            }.getOrDefault(false)
+            if (hasSubMenu) return child
+        }
+        for (i in 0 until vg.childCount) {
+            val child = vg.getChildAt(i) ?: continue
+            val desc = child.contentDescription?.toString() ?: ""
+            if (desc.contains("More", ignoreCase = true) || desc.contains("Options", ignoreCase = true)) {
+                return child
+            }
+        }
+        return null
+    }
+
+    private fun ensureSubMenuItem(overflowItem: Any) {
+        runCatching {
+            val hasSub = runCatching {
+                XposedHelpers.callMethod(overflowItem, "hasSubItem", MENU_ITEM_ID) as? Boolean == true
+            }.getOrDefault(false)
+            if (!hasSub) {
+                XposedHelpers.callMethod(overflowItem, "addSubItem", MENU_ITEM_ID, 0, "NexFusion Settings")
+            }
+        }
+    }
+
+    private fun attachToFragment(fragment: Any) {
+        val className = fragment.javaClass.name
+        if (className == "org.telegram.ui.DialogsActivity") {
+            val onlySelect = runCatching { XposedHelpers.getBooleanField(fragment, "onlySelect") }.getOrDefault(false)
+            if (onlySelect) return
+        } else if (className != "org.telegram.ui.TopicsFragment") {
+            return
+        }
+
         runCatching {
             val actionBar = XposedHelpers.getObjectField(fragment, "actionBar") ?: return
             val menu = runCatching { XposedHelpers.callMethod(actionBar, "getMenu") }.getOrNull()
                 ?: runCatching { XposedHelpers.callMethod(actionBar, "createMenu") }.getOrNull()
                 ?: return
-            val item = runCatching { XposedHelpers.callMethod(menu, "getItem", MENU_ITEM_ID) }.getOrNull() as? View
-                ?: return
+            val overflowItem = findOverflowMenuItem(menu) ?: return
+            trackedOverflowMenus[overflowItem] = true
+            ensureSubMenuItem(overflowItem)
 
-            val rightProgress = runCatching {
-                (XposedHelpers.callMethod(fragment, "getRightSlidingProgress") as? Float) ?: 0f
-            }.getOrDefault(0f)
-            val rightContainer = runCatching {
-                XposedHelpers.getObjectField(fragment, "rightSlidingDialogContainer")
+            val clickListener = runCatching {
+                XposedHelpers.getObjectField(actionBar, "actionBarMenuOnItemClick")
             }.getOrNull()
-            val hasRightFragment = rightContainer != null && runCatching {
-                XposedHelpers.callMethod(rightContainer, "hasFragment") as? Boolean == true
-            }.getOrDefault(false)
-            val rightOpenedProgress = if (rightContainer != null) {
-                runCatching { XposedHelpers.getFloatField(rightContainer, "openedProgress") }.getOrDefault(0f)
-            } else {
-                0f
+            if (clickListener != null && hookedClickClasses.add(clickListener.javaClass.name)) {
+                XposedBridge.hookAllMethods(
+                    clickListener.javaClass,
+                    "onItemClick",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(p: MethodHookParam) {
+                            val id = p.args.firstOrNull() as? Int ?: return
+                            if (id == MENU_ITEM_ID) {
+                                val activity = runCatching {
+                                    XposedHelpers.callMethod(fragment, "getParentActivity") as? Activity
+                                }.getOrNull() ?: resolveActivity((menu as? View)?.context)
+                                if (activity != null) {
+                                    showSettingsDialog(activity)
+                                }
+                                p.result = null
+                            }
+                        }
+                    },
+                )
             }
-            val searching = runCatching { XposedHelpers.getBooleanField(fragment, "searching") }.getOrDefault(false)
-            val searchIsShowed = runCatching { XposedHelpers.getBooleanField(fragment, "searchIsShowed") }.getOrDefault(false)
-            val actionModeShowed = runCatching {
-                XposedHelpers.callMethod(actionBar, "isActionModeShowed") as? Boolean == true
-            }.getOrDefault(false)
-
-            val shouldHide = rightProgress > 0.01f ||
-                rightOpenedProgress > 0.01f ||
-                hasRightFragment ||
-                searching ||
-                searchIsShowed ||
-                actionModeShowed
-
-            item.visibility = if (shouldHide) View.GONE else View.VISIBLE
-            item.alpha = if (shouldHide) 0f else 1f
-            item.isEnabled = !shouldHide
-            item.isClickable = !shouldHide
         }
     }
 
@@ -161,160 +201,57 @@ internal object TelegramSettingsInjector {
         if (!installed.compareAndSet(false, true)) return
 
         runCatching {
-            val dialogsCls = XposedHelpers.findClassIfExists("org.telegram.ui.DialogsActivity", classLoader)
-                ?: return@runCatching
-
-            XposedBridge.hookAllMethods(dialogsCls, "createView", object : XC_MethodHook() {
+            val fragmentHook = object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val fragment = param.thisObject ?: return
-                    if (fragment.javaClass.name != "org.telegram.ui.DialogsActivity") return
-                    val dialogsType = runCatching { XposedHelpers.getIntField(fragment, "dialogsType") }.getOrDefault(0)
-                    val onlySelect = runCatching { XposedHelpers.getBooleanField(fragment, "onlySelect") }.getOrDefault(false)
-                    val folderId = runCatching { XposedHelpers.getIntField(fragment, "folderId") }.getOrDefault(0)
-                    if (dialogsType != 0 || onlySelect || folderId != 0) return
-                    val args = runCatching { XposedHelpers.callMethod(fragment, "getArguments") as? android.os.Bundle }.getOrNull()
-                    if (args != null && (
-                            args.getLong("chat_id", 0L) != 0L ||
-                            args.getLong("chatId", 0L) != 0L ||
-                            args.getLong("dialog_id", 0L) != 0L ||
-                            args.getBoolean("forum", false) ||
-                            args.getBoolean("is_forum", false)
-                        )
-                    ) return
-                    val isForum = runCatching { XposedHelpers.getBooleanField(fragment, "isForum") }.getOrDefault(false)
-                    val chatId = runCatching { XposedHelpers.getLongField(fragment, "chatId") }.getOrDefault(0L)
-                    if (isForum || chatId != 0L) return
-                    val ctx = param.args.firstOrNull() as? Context ?: return
-                    runCatching {
-                        val rightContainer = runCatching {
-                            XposedHelpers.getObjectField(fragment, "rightSlidingDialogContainer")
-                        }.getOrNull()
-                        if (rightContainer != null) {
-                            rightContainerToDialogs[rightContainer] = java.lang.ref.WeakReference(fragment)
-                        }
-                        val actionBar = XposedHelpers.getObjectField(fragment, "actionBar") ?: return
-                        val menu = XposedHelpers.callMethod(actionBar, "createMenu") ?: return
-                        val existing = runCatching { XposedHelpers.callMethod(menu, "getItem", MENU_ITEM_ID) }.getOrNull()
-                        if (existing == null) {
-                            val icon = createNexFusionBadgeDrawable(ctx)
-                            val item = XposedHelpers.callMethod(menu, "addItem", MENU_ITEM_ID, icon)
-                            runCatching {
-                                XposedHelpers.callMethod(item, "setContentDescription", "NexFusion Settings")
-                            }
-                        }
-                        updateBadgeVisibility(fragment)
-                        val clickListener = runCatching {
-                            XposedHelpers.getObjectField(actionBar, "actionBarMenuOnItemClick")
-                        }.getOrNull()
-                        if (clickListener != null && hookedClickClasses.add(clickListener.javaClass.name)) {
-                            XposedBridge.hookAllMethods(
-                                clickListener.javaClass,
-                                "onItemClick",
-                                object : XC_MethodHook() {
-                                    override fun beforeHookedMethod(p: MethodHookParam) {
-                                        val id = p.args.firstOrNull() as? Int ?: return
-                                        if (id == MENU_ITEM_ID) {
-                                            val activity = runCatching {
-                                                XposedHelpers.callMethod(fragment, "getParentActivity") as? Activity
-                                            }.getOrNull() ?: (ctx as? Activity)
-                                            if (activity != null) {
-                                                showSettingsDialog(activity)
-                                            }
-                                            p.result = null
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            })
-
-            for (methodName in listOf("checkUi_menuItems", "setSlideTransitionProgress", "onSlideProgress", "onResume")) {
-                runCatching {
-                    XposedBridge.hookAllMethods(dialogsCls, methodName, object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
-                            val fragment = param.thisObject ?: return
-                            if (fragment.javaClass.name == "org.telegram.ui.DialogsActivity") {
-                                updateBadgeVisibility(fragment)
-                            }
-                        }
-                    })
+                    attachToFragment(fragment)
                 }
             }
 
-            runCatching {
-                val rightCls = XposedHelpers.findClassIfExists(
-                    "org.telegram.ui.RightSlidingDialogContainer",
-                    classLoader,
-                )
-                if (rightCls != null) {
-                    val containerHook = object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
-                            val container = param.thisObject ?: return
-                            val dialogsFragment = rightContainerToDialogs[container]?.get() ?: return
-                            updateBadgeVisibility(dialogsFragment)
-                        }
-                    }
-                    for (methodName in listOf("setOpenProgress", "updateOpenAnimationProgress", "presentFragment", "openAnimationStarted", "openAnimationFinished")) {
-                        runCatching { XposedBridge.hookAllMethods(rightCls, methodName, containerHook) }
-                    }
-                }
+            for (fragName in listOf("org.telegram.ui.DialogsActivity", "org.telegram.ui.TopicsFragment")) {
+                val cls = XposedHelpers.findClassIfExists(fragName, classLoader) ?: continue
+                XposedBridge.hookAllMethods(cls, "createView", fragmentHook)
+                runCatching { XposedBridge.hookAllMethods(cls, "onResume", fragmentHook) }
             }
 
-            PatcherLog.info { "Telegram: NexFusion settings injector registered" }
+            val menuItemCls = XposedHelpers.findClassIfExists(
+                "org.telegram.ui.ActionBar.ActionBarMenuItem",
+                classLoader,
+            )
+            if (menuItemCls != null) {
+                XposedBridge.hookAllMethods(menuItemCls, "toggleSubMenu", object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val item = param.thisObject ?: return
+                        if (trackedOverflowMenus.containsKey(item)) {
+                            ensureSubMenuItem(item)
+                        }
+                    }
+                })
+            }
+
+            val menuCls = XposedHelpers.findClassIfExists(
+                "org.telegram.ui.ActionBar.ActionBarMenu",
+                classLoader,
+            )
+            if (menuCls != null) {
+                XposedBridge.hookAllMethods(menuCls, "onItemClick", object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val id = param.args.firstOrNull() as? Int ?: return
+                        if (id == MENU_ITEM_ID) {
+                            val activity = resolveActivity((param.thisObject as? View)?.context)
+                            if (activity != null) {
+                                showSettingsDialog(activity)
+                            }
+                            param.result = null
+                        }
+                    }
+                })
+            }
+
+            PatcherLog.info { "Telegram: NexFusion settings injector registered (overflow menu)" }
         }.onFailure {
             installed.set(false)
             PatcherLog.error(it) { "Telegram: Settings injector failed" }
-        }
-    }
-
-    private fun createNexFusionBadgeDrawable(ctx: Context): Drawable {
-        val sizePx = dp(ctx, 22f)
-        return object : Drawable() {
-            private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                style = Paint.Style.STROKE
-                strokeWidth = dp(ctx, 1.8f).toFloat()
-            }
-            private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = dp(ctx, 12.5f).toFloat()
-                typeface = Typeface.DEFAULT_BOLD
-                textAlign = Paint.Align.CENTER
-            }
-
-            override fun getIntrinsicWidth(): Int = sizePx
-            override fun getIntrinsicHeight(): Int = sizePx
-
-            override fun draw(canvas: Canvas) {
-                val b = bounds
-                val pad = dp(ctx, 2f).toFloat()
-                val rect = android.graphics.RectF(
-                    b.left + pad,
-                    b.top + pad,
-                    b.right - pad,
-                    b.bottom - pad,
-                )
-                val r = dp(ctx, 6f).toFloat()
-                canvas.drawRoundRect(rect, r, r, borderPaint)
-                val fm = textPaint.fontMetrics
-                val ty = b.exactCenterY() - (fm.ascent + fm.descent) / 2f
-                canvas.drawText("N", b.exactCenterX(), ty, textPaint)
-            }
-
-            override fun setAlpha(alpha: Int) {
-                borderPaint.alpha = alpha
-                textPaint.alpha = alpha
-            }
-
-            override fun setColorFilter(colorFilter: ColorFilter?) {
-                borderPaint.colorFilter = colorFilter
-                textPaint.colorFilter = colorFilter
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
         }
     }
 

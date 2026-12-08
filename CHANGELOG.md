@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.18
+
+- **Telegram & Clients**
+  - Moved **NexFusion Settings** into the top-right 3-dots overflow menu on home and topic screens so it is available immediately without overlapping toolbar icons.
+
 ## 1.0.17
 
 - **TikTok Lite, LinkedIn & Pinterest:** Included fixes for TikTok Lite force-close issues, LinkedIn copy text / save document as PDF, and Pinterest videos saving with a `.jpg` extension instead of video.
