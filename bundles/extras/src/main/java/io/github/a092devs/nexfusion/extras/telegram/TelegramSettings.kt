@@ -110,9 +110,19 @@ internal object TelegramSettingsInjector {
     private const val MENU_ITEM_ID = 0x7F902001
     private val installed = AtomicBoolean(false)
     private val hookedClickClasses = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val trackedActionBars = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<Any, String>()
+    )
     private val trackedOverflowMenus = java.util.Collections.synchronizedMap(
         java.util.WeakHashMap<Any, Boolean>()
     )
+    private val trackedItemOptions = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<Any, Activity?>()
+    )
+    private val injectedItemOptions = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+    )
+    private val dialogsShowItemOptionsDepth = ThreadLocal<Int>()
 
     private fun resolveActivity(context: Context?): Activity? {
         var ctx = context
@@ -123,33 +133,93 @@ internal object TelegramSettingsInjector {
         return ctx as? Activity
     }
 
+    private fun findAncestorActionBar(view: View?, actionBarCls: Class<*>?): Any? {
+        var cur: Any? = view
+        while (cur is View) {
+            if ((actionBarCls != null && actionBarCls.isInstance(cur)) ||
+                cur.javaClass.name == "org.telegram.ui.ActionBar.ActionBar"
+            ) {
+                return cur
+            }
+            cur = cur.parent
+        }
+        return null
+    }
+
+    private fun isTrackedOverflowItem(item: Any, actionBarCls: Class<*>?): Boolean {
+        if (trackedOverflowMenus.containsKey(item)) return true
+        val ab = findAncestorActionBar(item as? View, actionBarCls) ?: return false
+        return trackedActionBars.containsKey(ab) && runCatching {
+            XposedHelpers.callMethod(item, "hasSubMenu") as? Boolean == true
+        }.getOrDefault(false)
+    }
+
     private fun findOverflowMenuItem(menu: Any): Any? {
         val vg = menu as? android.view.ViewGroup ?: return null
-        for (i in 0 until vg.childCount) {
+        for (i in vg.childCount - 1 downTo 0) {
+            val child = vg.getChildAt(i) ?: continue
+            val hasSubMenu = runCatching {
+                XposedHelpers.callMethod(child, "hasSubMenu") as? Boolean == true
+            }.getOrDefault(false)
+            val desc = child.contentDescription?.toString() ?: ""
+            if (hasSubMenu && (desc.contains("More", ignoreCase = true) || desc.contains("Options", ignoreCase = true))) {
+                return child
+            }
+        }
+        for (i in vg.childCount - 1 downTo 0) {
             val child = vg.getChildAt(i) ?: continue
             val hasSubMenu = runCatching {
                 XposedHelpers.callMethod(child, "hasSubMenu") as? Boolean == true
             }.getOrDefault(false)
             if (hasSubMenu) return child
         }
-        for (i in 0 until vg.childCount) {
-            val child = vg.getChildAt(i) ?: continue
-            val desc = child.contentDescription?.toString() ?: ""
-            if (desc.contains("More", ignoreCase = true) || desc.contains("Options", ignoreCase = true)) {
-                return child
+        return null
+    }
+
+    private fun hasInjectedSubItem(overflowItem: Any): Boolean {
+        val hasSub = runCatching {
+            XposedHelpers.callMethod(overflowItem, "hasSubItem", MENU_ITEM_ID) as? Boolean
+        }.getOrNull()
+        if (hasSub != null) return hasSub
+        val popupLayout = runCatching {
+            XposedHelpers.callMethod(overflowItem, "getPopupLayout") as? android.view.ViewGroup
+        }.getOrNull()
+        return popupLayout?.findViewWithTag<View>(MENU_ITEM_ID) != null
+    }
+
+    private fun applyMenuIcon(subItem: Any, ctx: Context) {
+        val icon = createMenuIconDrawable(ctx)
+        val applied = runCatching {
+            XposedHelpers.callMethod(subItem, "setTextAndIcon", "NexFusion", 0, icon)
+            true
+        }.getOrDefault(false) || runCatching {
+            XposedHelpers.callMethod(subItem, "setIcon", icon)
+            true
+        }.getOrDefault(false)
+        if (!applied && subItem is android.view.ViewGroup) {
+            for (i in 0 until subItem.childCount) {
+                val child = subItem.getChildAt(i)
+                if (child is android.widget.ImageView) {
+                    child.setImageDrawable(icon)
+                    child.visibility = View.VISIBLE
+                    break
+                }
             }
         }
-        return null
     }
 
     private fun ensureSubMenuItem(overflowItem: Any) {
         runCatching {
-            val hasSub = runCatching {
-                XposedHelpers.callMethod(overflowItem, "hasSubItem", MENU_ITEM_ID) as? Boolean == true
-            }.getOrDefault(false)
-            if (!hasSub) {
-                XposedHelpers.callMethod(overflowItem, "addSubItem", MENU_ITEM_ID, 0, "NexFusion Settings")
+            if (!hasInjectedSubItem(overflowItem)) {
+                val subItem = XposedHelpers.callMethod(overflowItem, "addSubItem", MENU_ITEM_ID, 0, "NexFusion")
+                (subItem as? View)?.tag = MENU_ITEM_ID
+                val ctx = (subItem as? View)?.context ?: (overflowItem as? View)?.context
+                if (subItem != null && ctx != null) {
+                    applyMenuIcon(subItem, ctx)
+                }
             }
+        }.onFailure {
+            PatcherLog.error(it) { "Telegram: ensureSubMenuItem failed" }
         }
     }
 
@@ -164,12 +234,23 @@ internal object TelegramSettingsInjector {
 
         runCatching {
             val actionBar = XposedHelpers.getObjectField(fragment, "actionBar") ?: return
-            val menu = runCatching { XposedHelpers.callMethod(actionBar, "getMenu") }.getOrNull()
+            trackedActionBars[actionBar] = className
+            val menu = runCatching { XposedHelpers.getObjectField(actionBar, "menu") }.getOrNull()
+                ?: runCatching { XposedHelpers.callMethod(actionBar, "getMenu") }.getOrNull()
                 ?: runCatching { XposedHelpers.callMethod(actionBar, "createMenu") }.getOrNull()
-                ?: return
-            val overflowItem = findOverflowMenuItem(menu) ?: return
-            trackedOverflowMenus[overflowItem] = true
-            ensureSubMenuItem(overflowItem)
+            if (menu != null) {
+                val overflowItem = findOverflowMenuItem(menu)
+                if (overflowItem != null) {
+                    trackedOverflowMenus[overflowItem] = true
+                    val hasLazy = runCatching {
+                        val lazy = XposedHelpers.getObjectField(overflowItem, "lazyItems") as? java.util.Collection<*>
+                        lazy != null && !lazy.isEmpty()
+                    }.getOrDefault(false)
+                    if (!hasLazy) {
+                        ensureSubMenuItem(overflowItem)
+                    }
+                }
+            }
 
             val clickListener = runCatching {
                 XposedHelpers.getObjectField(actionBar, "actionBarMenuOnItemClick")
@@ -184,7 +265,7 @@ internal object TelegramSettingsInjector {
                             if (id == MENU_ITEM_ID) {
                                 val activity = runCatching {
                                     XposedHelpers.callMethod(fragment, "getParentActivity") as? Activity
-                                }.getOrNull() ?: resolveActivity((menu as? View)?.context)
+                                }.getOrNull() ?: resolveActivity((actionBar as? View)?.context)
                                 if (activity != null) {
                                     showSettingsDialog(activity)
                                 }
@@ -210,8 +291,89 @@ internal object TelegramSettingsInjector {
 
             for (fragName in listOf("org.telegram.ui.DialogsActivity", "org.telegram.ui.TopicsFragment")) {
                 val cls = XposedHelpers.findClassIfExists(fragName, classLoader) ?: continue
-                XposedBridge.hookAllMethods(cls, "createView", fragmentHook)
-                runCatching { XposedBridge.hookAllMethods(cls, "onResume", fragmentHook) }
+                for (m in listOf("createActionBar", "createView", "onResume", "checkUi_menuItems")) {
+                    runCatching { XposedBridge.hookAllMethods(cls, m, fragmentHook) }
+                }
+            }
+
+            val dialogsCls = XposedHelpers.findClassIfExists("org.telegram.ui.DialogsActivity", classLoader)
+            if (dialogsCls != null) {
+                runCatching {
+                    XposedBridge.hookAllMethods(dialogsCls, "showItemOptions", object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            dialogsShowItemOptionsDepth.set((dialogsShowItemOptionsDepth.get() ?: 0) + 1)
+                        }
+
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val next = (dialogsShowItemOptionsDepth.get() ?: 1) - 1
+                            if (next <= 0) dialogsShowItemOptionsDepth.remove()
+                            else dialogsShowItemOptionsDepth.set(next)
+                        }
+                    })
+                }
+            }
+
+            val actionBarCls = XposedHelpers.findClassIfExists(
+                "org.telegram.ui.ActionBar.ActionBar",
+                classLoader,
+            )
+
+            val itemOptionsCls = XposedHelpers.findClassIfExists(
+                "org.telegram.ui.Components.ItemOptions",
+                classLoader,
+            )
+            if (itemOptionsCls != null) {
+                runCatching {
+                    XposedBridge.hookAllMethods(itemOptionsCls, "makeOptions", object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val itemOptions = param.result ?: return
+                            val fragArg = param.args.firstOrNull {
+                                val n = it?.javaClass?.name
+                                n == "org.telegram.ui.DialogsActivity" || n == "org.telegram.ui.TopicsFragment"
+                            }
+                            val inShowItemOptions = (dialogsShowItemOptionsDepth.get() ?: 0) > 0
+                            if (fragArg == null && !inShowItemOptions) return
+                            if (fragArg?.javaClass?.name == "org.telegram.ui.DialogsActivity") {
+                                val onlySelect = runCatching {
+                                    XposedHelpers.getBooleanField(fragArg, "onlySelect")
+                                }.getOrDefault(false)
+                                if (onlySelect) return
+                            }
+                            val anchorView = param.args.lastOrNull { it is View } as? View
+                            val isActionBarItem = anchorView?.javaClass?.name == "org.telegram.ui.ActionBar.ActionBarMenuItem" ||
+                                findAncestorActionBar(anchorView, actionBarCls) != null
+                            if (!inShowItemOptions && !isActionBarItem) return
+
+                            val activity = runCatching {
+                                fragArg?.let { XposedHelpers.callMethod(it, "getParentActivity") as? Activity }
+                            }.getOrNull() ?: resolveActivity(anchorView?.context)
+                            trackedItemOptions[itemOptions] = activity
+                        }
+                    })
+                }
+                runCatching {
+                    XposedBridge.hookAllMethods(itemOptionsCls, "show", object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val itemOptions = param.thisObject ?: return
+                            if (!trackedItemOptions.containsKey(itemOptions)) return
+                            if (!injectedItemOptions.add(itemOptions)) return
+                            val activity = trackedItemOptions[itemOptions]
+                                ?: resolveActivity(
+                                    runCatching { XposedHelpers.callMethod(itemOptions, "getContext") as? Context }.getOrNull(),
+                                )
+                                ?: return
+                            val action = Runnable { showSettingsDialog(activity) }
+                            val icon = createMenuIconDrawable(activity)
+                            runCatching {
+                                XposedHelpers.callMethod(itemOptions, "add", icon, "NexFusion", action)
+                            }.recoverCatching {
+                                XposedHelpers.callMethod(itemOptions, "add", "NexFusion", action)
+                            }.onFailure {
+                                PatcherLog.error(it) { "Telegram: ItemOptions.add failed" }
+                            }
+                        }
+                    })
+                }
             }
 
             val menuItemCls = XposedHelpers.findClassIfExists(
@@ -219,14 +381,38 @@ internal object TelegramSettingsInjector {
                 classLoader,
             )
             if (menuItemCls != null) {
-                XposedBridge.hookAllMethods(menuItemCls, "toggleSubMenu", object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val item = param.thisObject ?: return
-                        if (trackedOverflowMenus.containsKey(item)) {
-                            ensureSubMenuItem(item)
-                        }
+                for (m in listOf("layoutLazyItems", "prepareSubMenu")) {
+                    runCatching {
+                        XposedBridge.hookAllMethods(menuItemCls, m, object : XC_MethodHook() {
+                            override fun afterHookedMethod(param: MethodHookParam) {
+                                val item = param.thisObject ?: return
+                                if (isTrackedOverflowItem(item, actionBarCls)) {
+                                    trackedOverflowMenus[item] = true
+                                    ensureSubMenuItem(item)
+                                }
+                            }
+                        })
                     }
-                })
+                }
+                for (m in listOf("toggleSubMenu", "toggleSubMenuInOverlay")) {
+                    runCatching {
+                        XposedBridge.hookAllMethods(menuItemCls, m, object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                val item = param.thisObject ?: return
+                                if (isTrackedOverflowItem(item, actionBarCls)) {
+                                    trackedOverflowMenus[item] = true
+                                    val hasLazy = runCatching {
+                                        val lazy = XposedHelpers.getObjectField(item, "lazyItems") as? java.util.Collection<*>
+                                        lazy != null && !lazy.isEmpty()
+                                    }.getOrDefault(false)
+                                    if (!hasLazy) {
+                                        ensureSubMenuItem(item)
+                                    }
+                                }
+                            }
+                        })
+                    }
+                }
             }
 
             val menuCls = XposedHelpers.findClassIfExists(
@@ -257,6 +443,62 @@ internal object TelegramSettingsInjector {
 
     private fun dp(ctx: Context, v: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, ctx.resources.displayMetrics).toInt()
+
+    private fun createMenuIconDrawable(ctx: Context): android.graphics.drawable.Drawable {
+        val size = dp(ctx, 24f)
+        val stroke = dp(ctx, 1.85f).toFloat().coerceAtLeast(2f)
+        val pad = dp(ctx, 3.2f).toFloat()
+        val innerPad = dp(ctx, 7.2f).toFloat()
+        val corner = dp(ctx, 4.5f).toFloat()
+        return object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = stroke
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                strokeJoin = android.graphics.Paint.Join.ROUND
+            }
+            private val path = android.graphics.Path()
+            private val rect = android.graphics.RectF()
+
+            override fun getIntrinsicWidth(): Int = size
+            override fun getIntrinsicHeight(): Int = size
+
+            override fun draw(canvas: android.graphics.Canvas) {
+                val b = bounds
+                val w = b.width().toFloat().takeIf { it > 0f } ?: size.toFloat()
+                val h = b.height().toFloat().takeIf { it > 0f } ?: size.toFloat()
+                val sx = w / size.toFloat()
+                val sy = h / size.toFloat()
+                canvas.save()
+                canvas.translate(b.left.toFloat(), b.top.toFloat())
+                canvas.scale(sx, sy)
+
+                rect.set(pad, pad, size - pad, size - pad)
+                canvas.drawRoundRect(rect, corner, corner, paint)
+
+                path.reset()
+                path.moveTo(innerPad, size - innerPad)
+                path.lineTo(innerPad, innerPad)
+                path.lineTo(size - innerPad, size - innerPad)
+                path.lineTo(size - innerPad, innerPad)
+                canvas.drawPath(path, paint)
+
+                canvas.restore()
+            }
+
+            override fun setAlpha(alpha: Int) {
+                paint.alpha = alpha
+            }
+
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+                paint.colorFilter = colorFilter
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        }
+    }
 
     fun showSettingsDialog(activity: Activity) {
         val ctx = activity
