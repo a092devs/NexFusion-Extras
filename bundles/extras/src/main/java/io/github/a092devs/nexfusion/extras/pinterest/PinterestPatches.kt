@@ -1,13 +1,18 @@
 package io.github.a092devs.nexfusion.extras.pinterest
 
-import android.app.DownloadManager
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -25,10 +30,18 @@ import io.github.a092devs.nexfusion.hookMethod
 import io.github.a092devs.nexfusion.morphe.findMethodListDirect
 import io.github.a092devs.nexfusion.patch
 import org.luckypray.dexkit.query.enums.StringMatchType
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 // Ported from browzomje/browzomje-patches (GPL-3.0).
 
@@ -729,26 +742,58 @@ internal object PinterestMediaStore {
         var bestMp4: String? = null
         var fallbackStream: String? = null
 
+        fun isDirectMp4Url(lower: String): Boolean {
+            if (lower.contains(".mp4")) return true
+            if (!lower.contains("pinimg.com/videos/")) return false
+            return !lower.contains(".m3u8") &&
+                !lower.contains(".mpd") &&
+                !lower.contains(".jpg") &&
+                !lower.contains(".jpeg") &&
+                !lower.contains(".png") &&
+                !lower.contains(".webp") &&
+                !lower.contains(".gif")
+        }
+
         fun considerUrl(u: String) {
             if (!u.startsWith("http")) return
             val lower = u.lowercase()
-            if (lower.contains(".mp4") || (lower.contains("pinimg.com/videos/") && !lower.contains(".m3u8"))) {
+            if (isDirectMp4Url(lower)) {
                 // Prefer 720p/1080p mp4 over lower res if multiple
                 if (bestMp4 == null || lower.contains("1080") || (lower.contains("720") && !bestMp4!!.lowercase().contains("1080"))) {
                     bestMp4 = u
                 }
-            } else if (fallbackStream == null && (lower.contains(".m3u8") || lower.contains(".mpd"))) {
+            } else if (lower.contains(".m3u8") && (fallbackStream == null || !fallbackStream!!.lowercase().contains(".m3u8"))) {
+                fallbackStream = u
+            } else if (fallbackStream == null && lower.contains(".mpd")) {
                 fallbackStream = u
             }
         }
 
+        fun isSkippableClass(name: String): Boolean {
+            return name.startsWith("android.") ||
+                name.startsWith("androidx.") ||
+                name.startsWith("dalvik.") ||
+                name.startsWith("java.lang.Class") ||
+                name.startsWith("java.lang.Thread") ||
+                name.startsWith("java.lang.reflect.") ||
+                name.startsWith("kotlin.reflect.") ||
+                name.startsWith("com.google.") ||
+                name.startsWith("okhttp3.") ||
+                name.startsWith("retrofit2.") ||
+                name.startsWith("io.reactivex.") ||
+                name.startsWith("com.facebook.") ||
+                name.startsWith("org.apache.") ||
+                name.startsWith("javax.") ||
+                name.startsWith("sun.")
+        }
+
         fun scan(obj: Any?, depth: Int) {
-            if (obj == null || depth > 5) return
+            if (obj == null || depth > 7 || visited.size >= 500) return
             if (obj is String) {
                 considerUrl(obj)
                 return
             }
-            if (obj is Number || obj is Boolean || obj is Char) return
+            if (obj is Number || obj is Boolean || obj is Char || obj is Enum<*>) return
             if (!visited.add(obj)) return
             when (obj) {
                 is Map<*, *> -> {
@@ -757,18 +802,22 @@ internal object PinterestMediaStore {
                 is Iterable<*> -> {
                     for (v in obj) scan(v, depth + 1)
                 }
+                is Array<*> -> {
+                    for (v in obj) scan(v, depth + 1)
+                }
                 else -> {
                     val pkg = obj.javaClass.name
-                    if (!pkg.startsWith("com.pinterest") && !pkg.startsWith("java.")) return
+                    if (isSkippableClass(pkg)) return
                     var cls: Class<*>? = obj.javaClass
                     while (cls != null && cls != Any::class.java) {
                         for (f in cls.declaredFields) {
                             if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                            if (f.type.isPrimitive) continue
                             f.isAccessible = true
                             val v = runCatching { f.get(obj) }.getOrNull() ?: continue
                             if (v is String) {
                                 considerUrl(v)
-                            } else if (v is Map<*, *> || v is Iterable<*> || v.javaClass.name.startsWith("com.pinterest")) {
+                            } else if (v !is Number && v !is Boolean && v !is Char && !isSkippableClass(v.javaClass.name)) {
                                 scan(v, depth + 1)
                             }
                         }
@@ -781,23 +830,54 @@ internal object PinterestMediaStore {
         return bestMp4 ?: fallbackStream
     }
 
+    private fun extractTrackUrl(track: Any?): String? {
+        if (track == null) return null
+        (PinterestAdDetector.fieldValueBySerializedName(track, "url") as? String)
+            ?.takeIf { it.startsWith("http") }
+            ?.let { return it }
+        runCatching { track.javaClass.getMethod("getUrl").invoke(track) as? String }
+            .getOrNull()
+            ?.takeIf { it.startsWith("http") }
+            ?.let { return it }
+        if (track is String && track.startsWith("http")) return track
+        var cls: Class<*>? = track.javaClass
+        while (cls != null && cls != Any::class.java) {
+            for (f in cls.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(f.modifiers) || f.type != String::class.java) continue
+                f.isAccessible = true
+                val s = runCatching { f.get(track) as? String }.getOrNull() ?: continue
+                if (s.startsWith("http")) return s
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
     fun pickBestVideoUrl(tracks: Map<*, *>): String? {
         var bestMp4: String? = null
         var bestWidth = -1.0
         var fallbackStream: String? = null
         for (track in tracks.values) {
-            val url = (PinterestAdDetector.fieldValueBySerializedName(track, "url") as? String)
-                ?: runCatching { track?.javaClass?.getMethod("getUrl")?.invoke(track) as? String }.getOrNull()
-                ?: track as? String
-                ?: continue
-            if (!url.startsWith("http")) continue
+            val url = extractTrackUrl(track) ?: continue
+            val lower = url.lowercase()
             val width = (PinterestAdDetector.fieldValueBySerializedName(track, "width") as? Number)?.toDouble() ?: 0.0
-            if (url.contains(".mp4", ignoreCase = true) || (url.contains("pinimg.com/videos/", ignoreCase = true) && !url.contains(".m3u8", ignoreCase = true))) {
-                if (width > bestWidth || (bestMp4 == null)) {
+            val isMp4 = lower.contains(".mp4") || (
+                lower.contains("pinimg.com/videos/") &&
+                    !lower.contains(".m3u8") &&
+                    !lower.contains(".mpd") &&
+                    !lower.contains(".jpg") &&
+                    !lower.contains(".jpeg") &&
+                    !lower.contains(".png") &&
+                    !lower.contains(".webp")
+                )
+            if (isMp4) {
+                if (width > bestWidth || bestMp4 == null) {
                     bestWidth = width
                     bestMp4 = url
                 }
-            } else if (fallbackStream == null && (url.contains(".m3u8", ignoreCase = true) || url.contains(".mpd", ignoreCase = true))) {
+            } else if (lower.contains(".m3u8") && (fallbackStream == null || !fallbackStream!!.lowercase().contains(".m3u8"))) {
+                fallbackStream = url
+            } else if (fallbackStream == null && lower.contains(".mpd")) {
                 fallbackStream = url
             }
         }
@@ -900,28 +980,224 @@ internal object PinterestMediaStore {
         return null
     }
 
-    private fun enqueueDownload(context: Context, url: String, isVideo: Boolean, pinId: String?) {
-        runCatching {
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-                ?: error("DownloadManager unavailable")
-            val ext = when {
-                isVideo && url.contains(".m3u8", ignoreCase = true) -> "m3u8"
-                isVideo -> "mp4"
-                url.contains(".png", ignoreCase = true) -> "png"
-                url.contains(".webp", ignoreCase = true) -> "webp"
-                url.contains(".gif", ignoreCase = true) -> "gif"
-                else -> "jpg"
+    private val downloadExecutor by lazy { Executors.newSingleThreadExecutor() }
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    private fun showToast(context: Context, message: String) {
+        val appCtx = context.applicationContext ?: context
+        mainHandler.post {
+            Toast.makeText(appCtx, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openConnectionFollowingRedirects(rawUrl: String): HttpURLConnection {
+        var currentUrl = rawUrl
+        for (hop in 0 until 6) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                setRequestProperty("Referer", "https://www.pinterest.com/")
+                setRequestProperty("Accept", "*/*")
             }
-            val name = "pinterest_${pinId ?: System.currentTimeMillis()}.$ext"
-            val dir = if (isVideo) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_PICTURES
-            val req = DownloadManager.Request(Uri.parse(url))
-                .setTitle(name)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(dir, "Pinterest/$name")
-            dm.enqueue(req)
-            Toast.makeText(context, "Downloading $name", Toast.LENGTH_SHORT).show()
-        }.onFailure { err ->
-            Toast.makeText(context, "Download failed: ${err.message}", Toast.LENGTH_SHORT).show()
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) error("HTTP $code redirect without Location")
+                currentUrl = URI(currentUrl).resolve(loc).toString()
+                continue
+            }
+            if (code !in 200..299) {
+                conn.disconnect()
+                error("HTTP $code")
+            }
+            return conn
+        }
+        error("Too many redirects")
+    }
+
+    private fun downloadBytes(rawUrl: String): ByteArray {
+        val conn = openConnectionFollowingRedirects(rawUrl)
+        return try {
+            conn.inputStream.use { it.readBytes() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun resolveHlsSegments(playlistUrl: String): Pair<Boolean, List<String>> {
+        var currentUrl = playlistUrl
+        var text = String(downloadBytes(currentUrl), Charsets.UTF_8)
+        if (text.contains("#EXT-X-STREAM-INF")) {
+            var bestBandwidth = -1L
+            var bestVariant: String? = null
+            var pendingBandwidth = 0L
+            for (rawLine in text.lineSequence()) {
+                val line = rawLine.trim()
+                if (line.startsWith("#EXT-X-STREAM-INF")) {
+                    val bwMatch = Regex("BANDWIDTH=(\\d+)").find(line)
+                    pendingBandwidth = bwMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                } else if (line.isNotEmpty() && !line.startsWith("#")) {
+                    if (bestVariant == null || pendingBandwidth >= bestBandwidth) {
+                        bestBandwidth = pendingBandwidth
+                        bestVariant = URI(currentUrl).resolve(line).toString()
+                    }
+                }
+            }
+            if (bestVariant != null) {
+                currentUrl = bestVariant
+                text = String(downloadBytes(currentUrl), Charsets.UTF_8)
+            }
+        }
+
+        val segments = ArrayList<String>()
+        var isFmp4 = false
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.startsWith("#EXT-X-MAP:")) {
+                val uriMatch = Regex("URI=\"([^\"]+)\"").find(line)
+                val mapUri = uriMatch?.groupValues?.getOrNull(1)
+                if (!mapUri.isNullOrBlank()) {
+                    isFmp4 = true
+                    segments.add(URI(currentUrl).resolve(mapUri).toString())
+                }
+            } else if (line.isNotEmpty() && !line.startsWith("#")) {
+                segments.add(URI(currentUrl).resolve(line).toString())
+            }
+        }
+        return isFmp4 to segments
+    }
+
+    private fun copyStream(input: InputStream, output: OutputStream): Long {
+        val buffer = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            output.write(buffer, 0, read)
+            total += read
+        }
+        return total
+    }
+
+    private fun saveStreamToPublicStorage(
+        context: Context,
+        fileName: String,
+        mimeType: String,
+        baseDir: String,
+        writer: (OutputStream) -> Long,
+    ): Long {
+        val appCtx = context.applicationContext ?: context
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = appCtx.contentResolver
+            val collection = if (baseDir == Environment.DIRECTORY_PICTURES) {
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$baseDir/Pinterest")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val itemUri = resolver.insert(collection, values)
+                ?: error("MediaStore insert failed")
+            var bytes = 0L
+            try {
+                resolver.openOutputStream(itemUri)?.use { out ->
+                    bytes = writer(out)
+                    out.flush()
+                } ?: error("Failed to open output stream")
+                if (bytes <= 0L) error("Downloaded 0 bytes")
+                val done = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                resolver.update(itemUri, done, null, null)
+                return bytes
+            } catch (t: Throwable) {
+                runCatching { resolver.delete(itemUri, null, null) }
+                throw t
+            }
+        } else {
+            val dir = File(Environment.getExternalStoragePublicDirectory(baseDir), "Pinterest")
+            if (!dir.exists() && !dir.mkdirs()) error("Failed to create ${dir.absolutePath}")
+            val outFile = File(dir, fileName)
+            var bytes = 0L
+            try {
+                FileOutputStream(outFile).use { out ->
+                    bytes = writer(out)
+                    out.flush()
+                }
+                if (bytes <= 0L) error("Downloaded 0 bytes")
+                MediaScannerConnection.scanFile(appCtx, arrayOf(outFile.absolutePath), arrayOf(mimeType), null)
+                return bytes
+            } catch (t: Throwable) {
+                runCatching { outFile.delete() }
+                throw t
+            }
+        }
+    }
+
+    private fun enqueueDownload(context: Context, url: String, isVideo: Boolean, pinId: String?) {
+        val appCtx = context.applicationContext ?: context
+        val safeId = pinId ?: System.currentTimeMillis().toString()
+        showToast(appCtx, "Downloading Pinterest media...")
+        downloadExecutor.execute {
+            runCatching {
+                val isHls = isVideo && url.contains(".m3u8", ignoreCase = true)
+                val (ext, mime, hlsSegments) = if (isHls) {
+                    val (isFmp4, segments) = resolveHlsSegments(url)
+                    if (segments.isEmpty()) error("Empty HLS playlist")
+                    if (isFmp4) {
+                        Triple("mp4", "video/mp4", segments)
+                    } else {
+                        Triple("ts", "video/mp2t", segments)
+                    }
+                } else {
+                    val e = when {
+                        isVideo -> "mp4"
+                        url.contains(".png", ignoreCase = true) -> "png"
+                        url.contains(".webp", ignoreCase = true) -> "webp"
+                        url.contains(".gif", ignoreCase = true) -> "gif"
+                        else -> "jpg"
+                    }
+                    val m = when (e) {
+                        "mp4" -> "video/mp4"
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "gif" -> "image/gif"
+                        else -> "image/jpeg"
+                    }
+                    Triple(e, m, emptyList())
+                }
+                val name = "pinterest_${safeId}_${System.currentTimeMillis() % 10000}.$ext"
+                val dir = if (isVideo) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_PICTURES
+                val written = saveStreamToPublicStorage(appCtx, name, mime, dir) { out ->
+                    if (hlsSegments.isNotEmpty()) {
+                        var total = 0L
+                        for (segUrl in hlsSegments) {
+                            val segBytes = downloadBytes(segUrl)
+                            out.write(segBytes)
+                            total += segBytes.size
+                        }
+                        total
+                    } else {
+                        val conn = openConnectionFollowingRedirects(url)
+                        try {
+                            conn.inputStream.use { input -> copyStream(input, out) }
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }
+                }
+                showToast(appCtx, "Saved $name (${written / 1024} KB)")
+            }.onFailure { err ->
+                PatcherLog.info(err) { "NexFusion: Pinterest download failed for $url" }
+                showToast(appCtx, "Download failed: ${err.message}")
+            }
         }
     }
 

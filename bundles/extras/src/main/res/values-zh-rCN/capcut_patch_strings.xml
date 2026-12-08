@@ -4,4 +4,16 @@
     <string name="patch_desc_remove_watermark">允许 CapCut 导出无水印、无默认片尾的视频。</string>
     <string name="patch_name_neutralize_play_billing">禁用 Play 结算</string>
     <string name="patch_desc_neutralize_play_billing">阻止 CapCut 连接 Google Play 结算服务。</string>
+    <string name="patch_name_unlock_ultra_hd_export">解锁超高清导出</string>
+    <string name="patch_desc_unlock_ultra_hd_export">解锁 CapCut 超高清与高分辨率导出限制，使 4K 导出选项保持可用。</string>
+    <string name="patch_name_unlock_premium_templates">解锁高级模板</string>
+    <string name="patch_desc_unlock_premium_templates">将高级模板样式标记为可用，使受限模板功能保持可用。</string>
+    <string name="patch_name_bypass_effects_region_restriction">绕过特效地区限制</string>
+    <string name="patch_desc_bypass_effects_region_restriction">恢复因地区检测而被屏蔽的特效、转场和模板。</string>
+    <string name="patch_name_bypass_geoblock_region_restriction">绕过地理封锁地区限制</string>
+    <string name="patch_desc_bypass_geoblock_region_restriction">清空 CapCut 地理封锁配置列表，使受地区限制的界面与功能保持启用。</string>
+    <string name="patch_name_skip_unsafe_package_warning">跳过不安全安装包警告</string>
+    <string name="patch_desc_skip_unsafe_package_warning">将不安全安装包警告重定向至模板页，而非阻止使用应用。</string>
+    <string name="patch_name_vpn_proxy_compatibility">VPN 与代理兼容</string>
+    <string name="patch_desc_vpn_proxy_compatibility">在通过 VPN 或 HTTP 代理连接时仍保持受地区限制的特效和工具可用。</string>
 </resources>

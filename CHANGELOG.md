@@ -4,6 +4,14 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.20
+
+- **Pinterest**
+  - Fixed video downloads saving as 0 bytes or falling back to `.jpg` images by streaming directly via `HttpURLConnection` + `MediaStore` (with HLS `.m3u8` support), filtering out `.mpd`/thumbnail false matches, and scanning obfuscated video model objects.
+- **CapCut**
+  - Added **Unlock Ultra HD / 4K / 60fps Export**, **Unlock Premium Templates**, **Bypass Geo-Block**, **Bypass Effects Region Restriction**, **Bypass Unsafe App Modal**, and **VPN & Proxy Compatibility**.
+  - Enhanced **Unlock Premium**, **Bypass Signature Check**, and **Neutralize Play Billing** with additional entitlement, PGL SSDK/CrackingInterceptor/Painter SDK, and Google Billing hooks.
+
 ## 1.0.19
 
 - **Telegram & Clients**

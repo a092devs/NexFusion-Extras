@@ -4,4 +4,16 @@
     <string name="patch_desc_remove_watermark">बिना वॉटरमार्क या डिफ़ॉल्ट आउट्रो के CapCut एक्सपोर्ट करने देता है।</string>
     <string name="patch_name_neutralize_play_billing">Play Billing ब्लॉक करें</string>
     <string name="patch_desc_neutralize_play_billing">CapCut को Google Play Billing से कनेक्ट होने से रोकता है।</string>
+    <string name="patch_name_unlock_ultra_hd_export">Ultra HD एक्सपोर्ट अनलॉक करें</string>
+    <string name="patch_desc_unlock_ultra_hd_export">CapCut के Ultra HD और हाई-रिज़ॉल्यूशन एक्सपोर्ट गेट अनलॉक करता है ताकि 4K एक्सपोर्ट विकल्प उपलब्ध रहें।</string>
+    <string name="patch_name_unlock_premium_templates">प्रीमियम टेम्प्लेट अनलॉक करें</string>
+    <string name="patch_desc_unlock_premium_templates">प्रीमियम टेम्प्लेट स्टाइल को उपलब्ध चिह्नित करता है ताकि लॉक की गई टेम्प्लेट सुविधाएँ उपयोग की जा सकें।</string>
+    <string name="patch_name_bypass_effects_region_restriction">इफेक्ट्स क्षेत्रीय प्रतिबंध बायपास करें</string>
+    <string name="patch_desc_bypass_effects_region_restriction">क्षेत्र जांच द्वारा ब्लॉक किए गए इफेक्ट्स, ट्रांज़िशन और टेम्प्लेट को पुनर्स्थापित करता है।</string>
+    <string name="patch_name_bypass_geoblock_region_restriction">जियोब्लॉक क्षेत्रीय प्रतिबंध बायपास करें</string>
+    <string name="patch_desc_bypass_geoblock_region_restriction">CapCut की जियोब्लॉक कॉन्फ़िग सूचियों को खाली करता है ताकि क्षेत्र-प्रतिबंधित सुविधाएँ सक्षम रहें।</string>
+    <string name="patch_name_skip_unsafe_package_warning">असुरक्षित पैकेज चेतावनी छोड़ें</string>
+    <string name="patch_desc_skip_unsafe_package_warning">ऐप को ब्लॉक करने के बजाय असुरक्षित-पैकेज चेतावनी को टेम्प्लेट पोर्टल पर रीडायरेक्ट करता है।</string>
+    <string name="patch_name_vpn_proxy_compatibility">VPN और प्रॉक्सी संगतता</string>
+    <string name="patch_desc_vpn_proxy_compatibility">VPN या HTTP प्रॉक्सी से कनेक्ट होने पर भी क्षेत्र-प्रतिबंधित इफेक्ट्स और टूल्स को चालू रखता है।</string>
 </resources>
