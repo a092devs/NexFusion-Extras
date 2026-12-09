@@ -189,7 +189,8 @@ internal object DocumentPdfManager {
             try {
                 val bytes = fetchBytes(urlString)
                 if (bytes.isEmpty()) error("Empty PDF response")
-                writeToDownloads(context, "linkedin_doc_$docId.pdf") { out ->
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                writeToDownloads(context, "LinkedIn_Document_$stamp.pdf") { out ->
                     out.write(bytes)
                 }
                 postToast(context, "Document saved to Downloads/LinkedIn")
@@ -203,21 +204,23 @@ internal object DocumentPdfManager {
     fun saveDocument(context: Context, doc: DocumentModel) {
         Toast.makeText(context, "Saving document as PDF...", Toast.LENGTH_SHORT).show()
         worker.execute {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            val outName = "LinkedIn_Document_$stamp.pdf"
             try {
                 if (!doc.downloadSuffix.isNullOrEmpty()) {
                     val fullUrl = resolveDocUrl(doc.rootUrl, doc.downloadSuffix)
                     val bytes = fetchBytes(fullUrl)
-                    writeToDownloads(context, "linkedin_doc_${doc.id}.pdf") { out ->
+                    writeToDownloads(context, outName) { out ->
                         out.write(bytes)
                     }
                 } else if (doc.slices.size == 1) {
                     val sliceUrl = resolveDocUrl(doc.rootUrl, doc.slices[0].suffix)
                     val bytes = fetchBytes(sliceUrl)
-                    writeToDownloads(context, "linkedin_doc_${doc.id}.pdf") { out ->
+                    writeToDownloads(context, outName) { out ->
                         out.write(bytes)
                     }
                 } else if (doc.slices.isNotEmpty()) {
-                    writeToDownloads(context, "linkedin_doc_${doc.id}.pdf") { out ->
+                    writeToDownloads(context, outName) { out ->
                         renderSlicesToPdf(doc, out)
                     }
                 } else {

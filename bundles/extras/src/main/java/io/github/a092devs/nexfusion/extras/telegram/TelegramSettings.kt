@@ -225,11 +225,19 @@ internal object TelegramSettingsInjector {
 
     private fun attachToFragment(fragment: Any) {
         val className = fragment.javaClass.name
-        if (className == "org.telegram.ui.DialogsActivity") {
+        val cl = fragment.javaClass.classLoader
+        val isDialogs = className == "org.telegram.ui.DialogsActivity" ||
+            (cl != null && XposedHelpers.findClassIfExists("org.telegram.ui.DialogsActivity", cl)?.isInstance(fragment) == true)
+        val isTopics = className == "org.telegram.ui.TopicsFragment" ||
+            (cl != null && XposedHelpers.findClassIfExists("org.telegram.ui.TopicsFragment", cl)?.isInstance(fragment) == true)
+        val isSettings = className == "org.telegram.ui.SettingsActivity" ||
+            (cl != null && XposedHelpers.findClassIfExists("org.telegram.ui.SettingsActivity", cl)?.isInstance(fragment) == true)
+        val isMainTabs = className == "org.telegram.ui.MainTabsActivity" ||
+            (cl != null && XposedHelpers.findClassIfExists("org.telegram.ui.MainTabsActivity", cl)?.isInstance(fragment) == true)
+        if (!isDialogs && !isTopics && !isSettings && !isMainTabs) return
+        if (isDialogs) {
             val onlySelect = runCatching { XposedHelpers.getBooleanField(fragment, "onlySelect") }.getOrDefault(false)
             if (onlySelect) return
-        } else if (className != "org.telegram.ui.TopicsFragment") {
-            return
         }
 
         runCatching {
@@ -289,7 +297,12 @@ internal object TelegramSettingsInjector {
                 }
             }
 
-            for (fragName in listOf("org.telegram.ui.DialogsActivity", "org.telegram.ui.TopicsFragment")) {
+            for (fragName in listOf(
+                "org.telegram.ui.DialogsActivity",
+                "org.telegram.ui.TopicsFragment",
+                "org.telegram.ui.SettingsActivity",
+                "org.telegram.ui.MainTabsActivity",
+            )) {
                 val cls = XposedHelpers.findClassIfExists(fragName, classLoader) ?: continue
                 for (m in listOf("createActionBar", "createView", "onResume", "checkUi_menuItems")) {
                     runCatching { XposedBridge.hookAllMethods(cls, m, fragmentHook) }
@@ -327,21 +340,29 @@ internal object TelegramSettingsInjector {
                     XposedBridge.hookAllMethods(itemOptionsCls, "makeOptions", object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             val itemOptions = param.result ?: return
+                            val dialogsCls = XposedHelpers.findClassIfExists("org.telegram.ui.DialogsActivity", classLoader)
+                            val topicsCls = XposedHelpers.findClassIfExists("org.telegram.ui.TopicsFragment", classLoader)
+                            val settingsCls = XposedHelpers.findClassIfExists("org.telegram.ui.SettingsActivity", classLoader)
+                            val mainTabsCls = XposedHelpers.findClassIfExists("org.telegram.ui.MainTabsActivity", classLoader)
                             val fragArg = param.args.firstOrNull {
-                                val n = it?.javaClass?.name
-                                n == "org.telegram.ui.DialogsActivity" || n == "org.telegram.ui.TopicsFragment"
+                                it != null && (
+                                    dialogsCls?.isInstance(it) == true ||
+                                        topicsCls?.isInstance(it) == true ||
+                                        settingsCls?.isInstance(it) == true ||
+                                        mainTabsCls?.isInstance(it) == true
+                                    )
                             }
+                            val anchorView = param.args.lastOrNull { it is View } as? View
+                            val isActionBarItem = anchorView?.javaClass?.name == "org.telegram.ui.ActionBar.ActionBarMenuItem" ||
+                                findAncestorActionBar(anchorView, actionBarCls) != null
                             val inShowItemOptions = (dialogsShowItemOptionsDepth.get() ?: 0) > 0
-                            if (fragArg == null && !inShowItemOptions) return
-                            if (fragArg?.javaClass?.name == "org.telegram.ui.DialogsActivity") {
+                            if (fragArg == null && !inShowItemOptions && !isActionBarItem) return
+                            if (fragArg != null && dialogsCls?.isInstance(fragArg) == true) {
                                 val onlySelect = runCatching {
                                     XposedHelpers.getBooleanField(fragArg, "onlySelect")
                                 }.getOrDefault(false)
                                 if (onlySelect) return
                             }
-                            val anchorView = param.args.lastOrNull { it is View } as? View
-                            val isActionBarItem = anchorView?.javaClass?.name == "org.telegram.ui.ActionBar.ActionBarMenuItem" ||
-                                findAncestorActionBar(anchorView, actionBarCls) != null
                             if (!inShowItemOptions && !isActionBarItem) return
 
                             val activity = runCatching {
@@ -410,6 +431,13 @@ internal object TelegramSettingsInjector {
                                     }
                                 }
                             }
+                            override fun afterHookedMethod(param: MethodHookParam) {
+                                val item = param.thisObject ?: return
+                                if (isTrackedOverflowItem(item, actionBarCls)) {
+                                    trackedOverflowMenus[item] = true
+                                    ensureSubMenuItem(item)
+                                }
+                            }
                         })
                     }
                 }
@@ -450,9 +478,20 @@ internal object TelegramSettingsInjector {
         val pad = dp(ctx, 3.2f).toFloat()
         val innerPad = dp(ctx, 7.2f).toFloat()
         val corner = dp(ctx, 4.5f).toFloat()
+        val isDark = (ctx.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val defaultIconColor = if (isDark) android.graphics.Color.WHITE else 0xFF222222.toInt()
+        val resolvedIconColor = runCatching {
+            val themeCls = XposedHelpers.findClassIfExists("org.telegram.ui.ActionBar.Theme", ctx.classLoader)
+            val key = themeCls?.getField("key_actionBarDefaultSubmenuItemIcon")?.get(null) as? Int
+            if (key != null) {
+                XposedHelpers.callStaticMethod(themeCls, "getColor", key) as? Int
+            } else null
+        }.getOrNull() ?: defaultIconColor
         return object : android.graphics.drawable.Drawable() {
             private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
+                color = resolvedIconColor
                 style = android.graphics.Paint.Style.STROKE
                 strokeWidth = stroke
                 strokeCap = android.graphics.Paint.Cap.ROUND

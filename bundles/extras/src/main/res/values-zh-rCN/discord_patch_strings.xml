@@ -1,15 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="patch_desc_enable_developer_support">在 Discord 中启用 React Native 开发者支持。</string>
-    <string name="patch_desc_fix_repackaged_resources">当 Discord 被重打包时，将 Resources.getIdentifier 包名查找重写为 com.discord。</string>
-    <string name="patch_desc_revenge_fonts">通过 Revenge 启用自定义 Discord 字体（fonts.json）。</string>
-    <string name="patch_desc_revenge_loader">将 Revenge 客户端修改包加载到 Discord，提供原生桥接、文件系统和缓存支持。</string>
-    <string name="patch_desc_revenge_system_colors">向 Revenge 主题提供 Android 12+ Material You 动态配色。</string>
-    <string name="patch_desc_revenge_themes">通过 Revenge 启用自定义 Discord 主题（current-theme.json）。</string>
+    <string name="patch_desc_fix_repackaged_resources">在重新打包 Discord 时将 Resources.getIdentifier 包名查找重写为 com.discord。</string>
+    <string name="patch_desc_valenced_loader">将 Valenced 客户端修改包加载到 Discord 中，支持桥接、插件仓库、文件系统和缓存。</string>
     <string name="patch_name_enable_developer_support">启用开发者支持</string>
     <string name="patch_name_fix_repackaged_resources">修复重打包资源</string>
-    <string name="patch_name_revenge_fonts">Revenge 字体</string>
-    <string name="patch_name_revenge_loader">Revenge 加载器</string>
-    <string name="patch_name_revenge_system_colors">Revenge 系统配色</string>
-    <string name="patch_name_revenge_themes">Revenge 主题</string>
+    <string name="patch_name_valenced_loader">Valenced 加载器</string>
 </resources>

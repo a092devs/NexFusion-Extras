@@ -25,8 +25,8 @@ android {
 
     defaultConfig {
         applicationId = "io.github.a092devs.nexfusion.extras"
-        versionCode = 22
-        versionName = "1.0.21"
+        versionCode = 23
+        versionName = "1.0.22"
         buildConfigField("String", "PATCH_VERSION", "\"1.0.03\"")
     }
     packaging {
@@ -37,6 +37,13 @@ android {
                 "**.bin",
                 "**/*.proto",
                 "**/*.textproto",
+            )
+        }
+        jniLibs {
+            excludes += listOf(
+                "**/x86/**",
+                "**/x86_64/**",
+                "**/riscv64/**",
             )
         }
     }
@@ -72,6 +79,7 @@ dependencies {
     implementation(libs.collections4)
     implementation(libs.lang3)
     implementation(libs.hiddenapi)
+    runtimeOnly(libs.dexkit)
 }
 
 // Fingerprint tests run against the APKs in `binaries/`, named `<package name>…apk`.

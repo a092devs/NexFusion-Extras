@@ -73,6 +73,7 @@ internal object WhatsAppThemeState {
     const val KEY_FLOATING_BORDER_WIDTH = "theme_floating_border_width" // dp 0..4
     const val KEY_FLOATING_PADDING_V = "theme_floating_padding_v" // dp 0..16
     const val KEY_FLOATING_PADDING_H = "theme_floating_padding_h" // dp 0..24
+    const val KEY_FLOATING_BAR_HEIGHT = "theme_floating_bar_height" // dp 0=auto, 44..96
     const val KEY_FLOATING_ICON_SIZE = "theme_floating_icon_size" // dp 18..32
     const val KEY_FLOATING_TEXT_SIZE = "theme_floating_text_size" // sp 9..15
     const val KEY_FLOATING_SHADOW = "theme_floating_shadow"
@@ -112,6 +113,7 @@ internal object WhatsAppThemeState {
     @Volatile var floatingBorderWidthDp = 1
     @Volatile var floatingPaddingVDp = 4
     @Volatile var floatingPaddingHDp = 4
+    @Volatile var floatingBarHeightDp = 0 // 0 = auto (wrap content)
     @Volatile var floatingIconSizeDp = 0 // 0 = WhatsApp default
     @Volatile var floatingTextSizeSp = 0 // 0 = WhatsApp default
     @Volatile var floatingShadow = true
@@ -153,6 +155,7 @@ internal object WhatsAppThemeState {
         floatingBorderWidthDp = sp.getInt(KEY_FLOATING_BORDER_WIDTH, 1).coerceIn(0, 4)
         floatingPaddingVDp = sp.getInt(KEY_FLOATING_PADDING_V, 4).coerceIn(0, 24)
         floatingPaddingHDp = sp.getInt(KEY_FLOATING_PADDING_H, 4).coerceIn(0, 32)
+        floatingBarHeightDp = sp.getInt(KEY_FLOATING_BAR_HEIGHT, 0).let { if (it == 0) 0 else it.coerceIn(44, 96) }
         floatingIconSizeDp = sp.getInt(KEY_FLOATING_ICON_SIZE, 0).let { if (it == 0) 0 else it.coerceIn(18, 34) }
         floatingTextSizeSp = sp.getInt(KEY_FLOATING_TEXT_SIZE, 0).let { if (it == 0) 0 else it.coerceIn(9, 15) }
         floatingShadow = sp.getBoolean(KEY_FLOATING_SHADOW, true)
@@ -195,6 +198,7 @@ internal object WhatsAppThemeState {
             putInt(KEY_FLOATING_OPACITY, 85)
             putInt(KEY_FLOATING_BORDER_WIDTH, 1)
             putInt(KEY_FLOATING_PADDING_V, 4)
+            putInt(KEY_FLOATING_BAR_HEIGHT, 0)
             putBoolean(KEY_FLOATING_SHADOW, true)
             putBoolean(KEY_FLOATING_ICONS_ONLY, false)
             putBoolean(KEY_GLASS_NAV, false)
@@ -234,6 +238,7 @@ internal object WhatsAppThemeState {
         obj.put(KEY_FLOATING_BORDER_WIDTH, floatingBorderWidthDp)
         obj.put(KEY_FLOATING_PADDING_V, floatingPaddingVDp)
         obj.put(KEY_FLOATING_PADDING_H, floatingPaddingHDp)
+        obj.put(KEY_FLOATING_BAR_HEIGHT, floatingBarHeightDp)
         obj.put(KEY_FLOATING_ICON_SIZE, floatingIconSizeDp)
         obj.put(KEY_FLOATING_TEXT_SIZE, floatingTextSizeSp)
         obj.put(KEY_FLOATING_SHADOW, floatingShadow)
@@ -288,6 +293,10 @@ internal object WhatsAppThemeState {
         if (obj.has(KEY_FLOATING_OPACITY)) ed.putInt(KEY_FLOATING_OPACITY, obj.optInt(KEY_FLOATING_OPACITY, 85).coerceIn(0, 100))
         if (obj.has(KEY_FLOATING_BORDER_WIDTH)) ed.putInt(KEY_FLOATING_BORDER_WIDTH, obj.optInt(KEY_FLOATING_BORDER_WIDTH, 1).coerceIn(0, 4))
         if (obj.has(KEY_FLOATING_PADDING_V)) ed.putInt(KEY_FLOATING_PADDING_V, obj.optInt(KEY_FLOATING_PADDING_V, 4).coerceIn(0, 24))
+        if (obj.has(KEY_FLOATING_BAR_HEIGHT)) {
+            val h = obj.optInt(KEY_FLOATING_BAR_HEIGHT, 0)
+            ed.putInt(KEY_FLOATING_BAR_HEIGHT, if (h == 0) 0 else h.coerceIn(44, 96))
+        }
         if (obj.has(KEY_FLOATING_PADDING_H)) ed.putInt(KEY_FLOATING_PADDING_H, obj.optInt(KEY_FLOATING_PADDING_H, 4).coerceIn(0, 32))
         if (obj.has(KEY_FLOATING_ICON_SIZE)) ed.putInt(KEY_FLOATING_ICON_SIZE, obj.optInt(KEY_FLOATING_ICON_SIZE, 0).let { if (it <= 0) 0 else it.coerceIn(18, 34) })
         if (obj.has(KEY_FLOATING_TEXT_SIZE)) ed.putInt(KEY_FLOATING_TEXT_SIZE, obj.optInt(KEY_FLOATING_TEXT_SIZE, 0).let { if (it <= 0) 0 else it.coerceIn(9, 15) })
@@ -948,20 +957,30 @@ internal object WhatsAppThemeHooks {
             val container = bar.parent as? ViewGroup ?: return
             val rootView = findRootFrameLayout(bar) ?: return
             val bottomMarginPx = navBarInset(rootView) + dp(bar.context, WhatsAppThemeState.floatingBottomMarginDp.toFloat())
+            val sideMargin = dp(bar.context, WhatsAppThemeState.floatingSideMarginDp.toFloat())
+            val dm = bar.context.resources.displayMetrics
+            val rootW = rootView.width.takeIf { it > 0 } ?: dm.widthPixels
+            val rootH = rootView.height.takeIf { it > 0 } ?: dm.heightPixels
+            val isLandscape = rootW > rootH
+            val availW = (rootW - sideMargin * 2).coerceAtLeast(1)
+            val targetContainerW = if (isLandscape) (availW * 0.72f).toInt().coerceAtLeast(1) else ViewGroup.LayoutParams.MATCH_PARENT
+            val targetGravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             if (container.parent !== rootView) {
                 (container.parent as? ViewGroup)?.removeView(container)
                 val rootParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    targetContainerW,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply {
-                    gravity = Gravity.BOTTOM
+                    gravity = targetGravity
                     bottomMargin = bottomMarginPx
                 }
                 rootView.addView(container, rootParams)
             } else {
                 val params = container.layoutParams as? FrameLayout.LayoutParams
                 if (params != null) {
-                    params.gravity = Gravity.BOTTOM
+                    params.width = targetContainerW
+                    params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    params.gravity = targetGravity
                     params.bottomMargin = bottomMarginPx
                     container.layoutParams = params
                 }
@@ -987,12 +1006,16 @@ internal object WhatsAppThemeHooks {
 
             applyBarStyle(bar, isFloating = true)
 
-            val sideMargin = dp(bar.context, WhatsAppThemeState.floatingSideMarginDp.toFloat())
+            val effectiveSideMargin = if (targetContainerW == ViewGroup.LayoutParams.MATCH_PARENT) sideMargin else 0
             val barParams = bar.layoutParams as? ViewGroup.MarginLayoutParams
             if (barParams != null) {
                 barParams.width = ViewGroup.LayoutParams.MATCH_PARENT
-                barParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                barParams.setMargins(sideMargin, 0, sideMargin, 0)
+                barParams.height = if (WhatsAppThemeState.floatingBarHeightDp > 0) {
+                    dp(bar.context, WhatsAppThemeState.floatingBarHeightDp.toFloat())
+                } else {
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                }
+                barParams.setMargins(effectiveSideMargin, 0, effectiveSideMargin, 0)
                 bar.layoutParams = barParams
             }
 
@@ -1211,6 +1234,10 @@ internal object WhatsAppThemeHooks {
             bar.javaClass.getMethod("setItemActiveIndicatorEnabled", Boolean::class.javaPrimitiveType)
                 .invoke(bar, false)
         }
+        runCatching {
+            bar.javaClass.getMethod("setItemActiveIndicatorColor", ColorStateList::class.java)
+                .invoke(bar, ColorStateList.valueOf(Color.TRANSPARENT))
+        }
         val activeColor = WhatsAppThemeState.navSelectedColor
             ?: WhatsAppThemeState.accentColor
             ?: if (isLight) Color.BLACK else Color.WHITE
@@ -1235,12 +1262,27 @@ internal object WhatsAppThemeHooks {
         // When LiquidDock is active, it renders the single continuous gliding pill,
         // so clear static tab backgrounds and ripples to avoid disconnected highlights.
         if (WhatsAppThemeState.floatingBar) {
-            for (i in 0 until menuGroup.childCount) {
-                val tab = menuGroup.getChildAt(i)
-                tab.background = null
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    tab.foreground = null
+            fun clearTabIndicatorBackgrounds(v: View, isRootTab: Boolean) {
+                if (isRootTab || (v !is TextView && v !is android.widget.ImageView)) {
+                    v.background = null
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        v.foreground = null
+                    }
+                } else if (v is View && v !is TextView) {
+                    // Material3 active indicator view has no drawable on ImageView or uses background drawable
+                    val bg = v.background
+                    if (bg is GradientDrawable || bg is android.graphics.drawable.ShapeDrawable) {
+                        v.background = null
+                    }
                 }
+                if (v is ViewGroup) {
+                    for (j in 0 until v.childCount) {
+                        clearTabIndicatorBackgrounds(v.getChildAt(j), false)
+                    }
+                }
+            }
+            for (i in 0 until menuGroup.childCount) {
+                clearTabIndicatorBackgrounds(menuGroup.getChildAt(i), true)
             }
             return
         }
@@ -1278,6 +1320,7 @@ internal object WhatsAppThemeHooks {
 
     private fun installPaddingGuard(bar: ViewGroup) {
         if (paddingGuarded.put(bar, true) != null) return
+        val originalMinHeight = bar.minimumHeight.takeIf { it > 0 } ?: dp(bar.context, 64f)
         bar.setOnApplyWindowInsetsListener { view, insets ->
             stripBottomInset(view as ViewGroup)
             hideBarLabelsIfRequested(view)
@@ -1286,9 +1329,42 @@ internal object WhatsAppThemeHooks {
         }
         bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             stripBottomInset(bar)
+            val container = bar.parent as? ViewGroup
+            val rootView = findRootFrameLayout(bar)
+            if (container != null && rootView != null) {
+                val sideMargin = dp(bar.context, WhatsAppThemeState.floatingSideMarginDp.toFloat())
+                val dm = bar.context.resources.displayMetrics
+                val rootW = rootView.width.takeIf { it > 0 } ?: dm.widthPixels
+                val rootH = rootView.height.takeIf { it > 0 } ?: dm.heightPixels
+                val isLandscape = rootW > rootH
+                val availW = (rootW - sideMargin * 2).coerceAtLeast(1)
+                val targetContainerW = if (isLandscape) (availW * 0.72f).toInt().coerceAtLeast(1) else ViewGroup.LayoutParams.MATCH_PARENT
+                val cParams = container.layoutParams as? FrameLayout.LayoutParams
+                if (cParams != null && cParams.width != targetContainerW) {
+                    cParams.width = targetContainerW
+                    cParams.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    container.layoutParams = cParams
+                }
+                val effMargin = if (targetContainerW == ViewGroup.LayoutParams.MATCH_PARENT) sideMargin else 0
+                val bParams = bar.layoutParams as? ViewGroup.MarginLayoutParams
+                if (bParams != null && (bParams.leftMargin != effMargin || bParams.rightMargin != effMargin)) {
+                    bParams.setMargins(effMargin, 0, effMargin, 0)
+                    bar.layoutParams = bParams
+                }
+            }
             val params = bar.layoutParams
-            if (params != null && params.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
-                params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            val customH = if (WhatsAppThemeState.floatingBar && WhatsAppThemeState.floatingBarHeightDp > 0) {
+                dp(bar.context, WhatsAppThemeState.floatingBarHeightDp.toFloat())
+            } else {
+                0
+            }
+            val desiredMinH = if (customH > 0) customH else originalMinHeight
+            if (bar.minimumHeight != desiredMinH) {
+                bar.minimumHeight = desiredMinH
+            }
+            val targetH = if (customH > 0) customH else ViewGroup.LayoutParams.WRAP_CONTENT
+            if (params != null && params.height != targetH) {
+                params.height = targetH
                 bar.layoutParams = params
             }
             bar.invalidateOutline()
@@ -2255,6 +2331,19 @@ internal object WhatsAppThemePicker {
             {
                 sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_BORDER_WIDTH, it).apply()
                 WhatsAppThemeState.floatingBorderWidthDp = it
+            },
+        )
+        addSliderRow(
+            navCard,
+            "Bar height (0 = auto)",
+            "dp",
+            0,
+            96,
+            { WhatsAppThemeState.floatingBarHeightDp },
+            {
+                val normalized = if (it in 1..43) 44 else it
+                sp.edit().putInt(WhatsAppThemeState.KEY_FLOATING_BAR_HEIGHT, normalized).apply()
+                WhatsAppThemeState.floatingBarHeightDp = normalized
             },
         )
         addSliderRow(

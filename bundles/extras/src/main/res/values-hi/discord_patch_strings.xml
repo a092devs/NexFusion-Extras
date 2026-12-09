@@ -1,15 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="patch_desc_enable_developer_support">Discord में React Native डेवलपर सपोर्ट चालू करता है।</string>
-    <string name="patch_desc_fix_repackaged_resources">जब Discord को रीपैकेज किया जाता है, तो Resources.getIdentifier पैकेज लुकअप को com.discord पर रीराइट करता है।</string>
-    <string name="patch_desc_revenge_fonts">Revenge (fonts.json) के ज़रिए कस्टम Discord फ़ॉन्ट्स चालू करता है।</string>
-    <string name="patch_desc_revenge_loader">ब्रिज, फ़ाइलसिस्टम और कैश सपोर्ट के साथ Discord में Revenge क्लाइंट मॉड बंडल लोड करता है।</string>
-    <string name="patch_desc_revenge_system_colors">Revenge थीम्स को Android 12+ Material You डायनामिक कलर्स का एक्सेस देता है।</string>
-    <string name="patch_desc_revenge_themes">Revenge (current-theme.json) के ज़रिए कस्टम Discord थीम्स चालू करता है।</string>
+    <string name="patch_desc_fix_repackaged_resources">रीपैकेज किए गए Discord में Resources.getIdentifier पैकेज खोज को com.discord पर भेजता है।</string>
+    <string name="patch_desc_valenced_loader">Discord में ब्रिज, प्लगइन रिपोजिटरी, फ़ाइल सिस्टम और कैश सपोर्ट के साथ Valenced क्लाइंट मॉड बंडल लोड करता है।</string>
     <string name="patch_name_enable_developer_support">डेवलपर सपोर्ट चालू करें</string>
-    <string name="patch_name_fix_repackaged_resources">रीपैकेज्ड रिसोर्सेज फ़िक्स करें</string>
-    <string name="patch_name_revenge_fonts">Revenge फ़ॉन्ट्स</string>
-    <string name="patch_name_revenge_loader">Revenge लोडर</string>
-    <string name="patch_name_revenge_system_colors">Revenge सिस्टम कलर्स</string>
-    <string name="patch_name_revenge_themes">Revenge थीम्स</string>
+    <string name="patch_name_fix_repackaged_resources">रीपैकेज्ड रिसोर्स सुधारें</string>
+    <string name="patch_name_valenced_loader">Valenced लोडर</string>
 </resources>

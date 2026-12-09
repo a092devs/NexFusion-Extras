@@ -108,10 +108,13 @@ val ShowSeekbarPatch = patch(
         "getVideoControl",
         onAfter = { param ->
             val vc = param.result ?: return@hookAllByName
+            val aweme = param.thisObject ?: return@hookAllByName
             runCatching {
-                val clazz = vc.javaClass
-                clazz.getDeclaredField("draftProgressBar").apply { isAccessible = true }.setInt(vc, 1)
-                clazz.getDeclaredField("showProgressBar").apply { isAccessible = true }.setInt(vc, showProgressVal)
+                val isLive = runCatching { aweme.javaClass.getMethod("isLive").invoke(aweme) as? Boolean }.getOrNull() == true
+                if (isLive) return@hookAllByName
+                val video = runCatching { aweme.javaClass.getMethod("getVideo").invoke(aweme) }.getOrNull()
+                if (video == null) return@hookAllByName
+                vc.javaClass.getDeclaredField("showProgressBar").apply { isAccessible = true }.setInt(vc, showProgressVal)
             }
         },
     )

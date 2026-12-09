@@ -405,7 +405,9 @@ internal object SduiMediaDownloadManager {
         return try {
             val extension = if (isVideo) ".mp4" else ".jpg"
             val mimeType = if (isVideo) "video/mp4" else "image/jpeg"
-            val fileName = "linkedin_${assetId}${extension}"
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            val shortId = assetId.replace(Regex("[^A-Za-z0-9_-]"), "").takeLast(6)
+            val fileName = if (shortId.isNotEmpty()) "LinkedIn_${stamp}_${shortId}${extension}" else "LinkedIn_${stamp}${extension}"
             val subDir = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
 
             val request = DownloadManager.Request(Uri.parse(url))

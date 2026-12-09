@@ -4,6 +4,20 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.22
+
+- **Discord**
+  - Switched from Revenge to **Valenced** so newer Discord versions are supported, including live plugin installation, **Themes**, and plugin repositories.
+- **WhatsApp**
+  - Added a new **Bar height** option so you can customize how tall the floating bottom bar is.
+  - Fixed a crash on startup and improved the floating bar layout so it adjusts cleanly across portrait and landscape screens.
+- **Telegram**
+  - Improved the **NexFusion** settings menu so it appears reliably in the three-dots menu across official Telegram and supported Telegram clients, with proper icon visibility in both light and dark themes.
+- **TikTok**
+  - Fixed issues with **Show Author Region**, **Exact Counts**, and **Seekbar** breaking the app.
+- **Media Downloads (Instagram, Pinterest, LinkedIn, TikTok)**
+  - Cleaned up and standardized saved file names across supported apps.
+
 ## 1.0.21
 
 - **LinkedIn**

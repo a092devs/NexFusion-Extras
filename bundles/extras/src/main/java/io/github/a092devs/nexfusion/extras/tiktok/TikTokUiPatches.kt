@@ -39,11 +39,13 @@ val ShowExactCountsPatch = patch(
         Fingerprint(
             returnType = "Ljava/lang/String;",
             parameters = listOf("J"),
-            strings = listOf("0.0"),
+            strings = listOf("0.0", "K", "M"),
         ).hookMethod {
             before { param ->
                 val count = param.args.firstOrNull() as? Long ?: return@before
-                param.result = TikTokCountsHook.exact(count)
+                if (count >= 1000L) {
+                    param.result = TikTokCountsHook.exact(count)
+                }
             }
         }
     }.onFailure { PatcherLog.info(it) { "TikTok: ShowExactCounts skipped" } }

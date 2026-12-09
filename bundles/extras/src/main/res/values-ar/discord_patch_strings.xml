@@ -1,15 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="patch_desc_enable_developer_support">يفعّل دعم مطوّري React Native في Discord.</string>
-    <string name="patch_desc_fix_repackaged_resources">يعيد كتابة عمليات بحث حزمة Resources.getIdentifier إلى com.discord عند إعادة تحزيم Discord.</string>
-    <string name="patch_desc_revenge_fonts">يفعّل خطوط Discord المخصصة عبر Revenge (fonts.json).</string>
-    <string name="patch_desc_revenge_loader">يحمّل حزمة تعديل العميل Revenge في Discord مع دعم الجسر ونظام الملفات وذاكرة التخزين المؤقت.</string>
-    <string name="patch_desc_revenge_system_colors">يعرض ألوان Material You الديناميكية لنظام Android 12+ لسمات Revenge.</string>
-    <string name="patch_desc_revenge_themes">يفعّل سمات Discord المخصصة عبر Revenge (current-theme.json).</string>
-    <string name="patch_name_enable_developer_support">تفعيل دعم المطوّرين</string>
-    <string name="patch_name_fix_repackaged_resources">إصلاح الموارد المعاد تحزيمها</string>
-    <string name="patch_name_revenge_fonts">خطوط Revenge</string>
-    <string name="patch_name_revenge_loader">محمّل Revenge</string>
-    <string name="patch_name_revenge_system_colors">ألوان نظام Revenge</string>
-    <string name="patch_name_revenge_themes">سمات Revenge</string>
+    <string name="patch_desc_enable_developer_support">تفعيل دعم مطوري React Native في Discord.</string>
+    <string name="patch_desc_fix_repackaged_resources">إعادة توجيه استدعاءات Resources.getIdentifier إلى com.discord عند إعادة حزم التطبيق.</string>
+    <string name="patch_desc_valenced_loader">تحميل حزمة Valenced المعدلة في Discord مع دعم الجسر ومستودعات الإضافات ونظام الملفات والذاكرة المؤقتة.</string>
+    <string name="patch_name_enable_developer_support">تفعيل دعم المطورين</string>
+    <string name="patch_name_fix_repackaged_resources">إصلاح الموارد المعاد حزمها</string>
+    <string name="patch_name_valenced_loader">محمّل Valenced</string>
 </resources>

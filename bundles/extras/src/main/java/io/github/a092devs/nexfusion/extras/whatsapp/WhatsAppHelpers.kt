@@ -325,7 +325,9 @@ internal object WhatsAppMediaHelper {
     }
 
     fun saveBitmapToDownloads(context: android.content.Context, bmp: android.graphics.Bitmap, subDir: String): Boolean {
-        val fileName = "WA_${System.currentTimeMillis()}.png"
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val tag = subDir.replace(Regex("[^A-Za-z0-9_-]"), "")
+        val fileName = if (tag.isNotEmpty()) "WhatsApp_${tag}_$stamp.png" else "WhatsApp_$stamp.png"
         writeToDownloads(context, fileName, "image/png", subDir) { out ->
             bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
         }
@@ -483,7 +485,9 @@ internal object WhatsAppMediaHelper {
 
     fun saveToDownloads(context: android.content.Context, source: File, subDir: String) {
         val ext = source.extension.ifBlank { "bin" }
-        val fileName = "WA_${System.currentTimeMillis()}.$ext"
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val tag = subDir.replace(Regex("[^A-Za-z0-9_-]"), "")
+        val fileName = if (tag.isNotEmpty()) "WhatsApp_${tag}_$stamp.$ext" else "WhatsApp_$stamp.$ext"
         writeToDownloads(context, fileName, mimeTypeForExtension(ext), subDir) { output ->
             source.inputStream().use { input -> input.copyTo(output) }
         }

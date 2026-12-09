@@ -1173,7 +1173,9 @@ internal object PinterestMediaStore {
                     }
                     Triple(e, m, emptyList())
                 }
-                val name = "pinterest_${safeId}_${System.currentTimeMillis() % 10000}.$ext"
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                val cleanId = pinId?.replace(Regex("[^A-Za-z0-9_-]"), "")?.take(16).orEmpty()
+                val name = if (cleanId.isNotEmpty()) "Pinterest_${cleanId}_$stamp.$ext" else "Pinterest_$stamp.$ext"
                 val dir = if (isVideo) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_PICTURES
                 val written = saveStreamToPublicStorage(appCtx, name, mime, dir) { out ->
                     if (hlsSegments.isNotEmpty()) {

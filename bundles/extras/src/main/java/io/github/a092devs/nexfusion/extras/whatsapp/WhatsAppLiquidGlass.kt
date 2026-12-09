@@ -580,20 +580,24 @@ private class LiquidLensView(
         tabCenters.clear()
         tabWidths.clear()
         val tabLoc = IntArray(2)
+        val insetV = bar.height * 0.08f
+        tabHeight = (bar.height - insetV * 2f).coerceAtLeast(bar.height * 0.72f)
+        val innerGapH = (bar.width * 0.015f).coerceAtLeast(2f * density)
+        val slotW = (bar.width.toFloat() / tabs.size.coerceAtLeast(1))
+        val maxSlotW = (slotW - innerGapH * 2f).coerceAtLeast(1f)
+        val minPillW = (tabHeight * 1.05f).coerceAtMost(maxSlotW)
+        val maxPillW = (tabHeight * 2.2f).coerceIn(minPillW, maxSlotW)
         val uniformTabW = (tabs.maxOfOrNull { it.width } ?: 0).toFloat()
-        val innerGapH = bar.height * 0.03f
-        val pillW = (uniformTabW - innerGapH).coerceAtLeast(bar.height * 0.9f)
+        val pillW = (uniformTabW - innerGapH * 2f).coerceIn(minPillW, maxPillW)
         for (t in tabs) {
             t.getLocationInWindow(tabLoc)
-            val cx = (tabLoc[0] - rootWinLoc[0]) + t.width * 0.5f
+            val cx = (tabLoc[0] - overlayWinLoc[0]) + t.width * 0.5f
             tabCenters.add(cx)
             tabWidths.add(pillW)
         }
         val barLeftInOverlay = (barWinLoc[0] - overlayWinLoc[0]).toFloat()
         barLeftX = barLeftInOverlay
         barRightX = barLeftInOverlay + bar.width
-        val insetV = bar.height * 0.06f
-        tabHeight = (bar.height - insetV * 2f).coerceAtLeast(bar.height * 0.72f)
         val barTopInOverlay = (barWinLoc[1] - overlayWinLoc[1]).toFloat()
         barCenterY = if (barTopInOverlay >= 0f && barTopInOverlay + bar.height <= desiredH + 2f) {
             barTopInOverlay + bar.height * 0.5f
@@ -614,9 +618,13 @@ private class LiquidLensView(
             } else if (!isDragging) {
                 targetX = tabCenters[clampedIdx]
                 targetW = tabWidths[clampedIdx]
-                if (lastActiveIdx != clampedIdx || abs(targetX - curX) > 1.5f) {
+                if (lastActiveIdx != clampedIdx) {
                     lastActiveIdx = clampedIdx
                     startPhysics()
+                } else if (abs(targetX - curX) > 1.5f || abs(targetW - curW) > 1.5f) {
+                    curX = targetX
+                    curW = targetW
+                    invalidate()
                 }
             }
         }
@@ -821,8 +829,9 @@ private class LiquidLensView(
         // Draw resting/gliding translucent pill when not zoomed into drag lens
         val restingAlpha = (1f - p.coerceIn(0f, 1f)).coerceIn(0f, 1f)
         if (restingAlpha > 0.02f) {
-            val rw = curW
-            val rh = tabHeight.coerceAtMost((bar.height - bar.height * 0.08f).coerceAtLeast(1f))
+            val maxBarW = if (barRightX > barLeftX) (barRightX - barLeftX - edgePad * 2f).coerceAtLeast(1f) else curW
+            val rw = curW.coerceAtMost(maxBarW)
+            val rh = tabHeight.coerceAtMost((bar.height - bar.height * 0.12f).coerceAtLeast(1f))
             val rRadius = rh * 0.5f
             val rCx = clampCenter(curX, rw * 0.5f)
             drawRect.set(rCx - rw * 0.5f, cy - rh * 0.5f, rCx + rw * 0.5f, cy + rh * 0.5f)

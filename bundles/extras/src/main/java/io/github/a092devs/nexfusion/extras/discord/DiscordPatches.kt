@@ -9,6 +9,7 @@ import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.patch
+import java.io.File
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -19,15 +20,16 @@ private fun isMainProcess(packageName: String): Boolean {
     return true
 }
 
-val DiscordRevengeLoader = patch(
-    name = "Revenge Loader",
-    description = "Loads the Revenge client mod bundle into Discord with bridge, filesystem, and cache support.",
+val DiscordValencedLoader = patch(
+    name = "Valenced Loader",
+    description = "Loads the Valenced client mod bundle into Discord with bridge, plugin repository, filesystem, and cache support.",
     use = false,
 ) {
     if (!isMainProcess(appContext.packageName)) return@patch
 
-    DiscordRevengeBridge.install(appContext, classLoader)
-    DiscordRevengeUpdater.startAsyncDownload(appContext)
+    DiscordValencedBridge.install(appContext, classLoader)
+    DiscordValencedPlugins.install(appContext, classLoader)
+    DiscordValencedUpdater.startAsyncDownload(appContext)
 
     val delegateClass = XposedHelpers.findClassIfExists(
         $$"com.facebook.react.runtime.ReactInstance$loadJSBundle$1",
@@ -35,7 +37,7 @@ val DiscordRevengeLoader = patch(
     ) ?: runCatching { ::jsBundleLoaderDelegateMethod.method.declaringClass }.getOrNull()
 
     if (delegateClass == null) {
-        PatcherLog.info { "Discord Revenge: unable to find JSBundleLoaderDelegate" }
+        PatcherLog.info { "Discord Valenced: unable to find JSBundleLoaderDelegate" }
         return@patch
     }
 
@@ -58,7 +60,7 @@ val DiscordRevengeLoader = patch(
     }.getOrNull()
 
     if (loadFromFile == null) {
-        PatcherLog.info { "Discord Revenge: loadScriptFromFile missing on ${delegateClass.name}" }
+        PatcherLog.info { "Discord Valenced: loadScriptFromFile missing on ${delegateClass.name}" }
         return@patch
     }
 
@@ -69,7 +71,7 @@ val DiscordRevengeLoader = patch(
             val thisObj = param.thisObject ?: return
             val sync = param.args.getOrNull(2) ?: false
             val expectedHbcVersion = detectExpectedHermesVersion(param.args)
-            injectRevengeScripts(thisObj, loadFromFile, sync, expectedHbcVersion)
+            injectValencedBundle(thisObj, loadFromFile, sync, expectedHbcVersion)
         }
     }
 
@@ -105,7 +107,7 @@ private fun detectExpectedHermesVersion(args: Array<Any?>?): Int? = runCatching 
             first.open(assetPath).use { it.read(header) }
         }
         is String -> {
-            val file = java.io.File(first.removePrefix("file://"))
+            val file = File(first.removePrefix("file://"))
             if (!file.isFile) return@runCatching null
             file.inputStream().use { it.read(header) }
         }
@@ -114,69 +116,30 @@ private fun detectExpectedHermesVersion(args: Array<Any?>?): Int? = runCatching 
     parseHermesVersion(header, read)
 }.getOrNull()
 
-private fun readHermesBytecodeVersion(file: java.io.File): Int? = runCatching {
+private fun readHermesBytecodeVersion(file: File): Int? = runCatching {
     if (!file.isFile || file.length() < 12L) return@runCatching null
     val header = ByteArray(12)
     val read = file.inputStream().use { it.read(header) }
     parseHermesVersion(header, read)
 }.getOrNull()
 
-private fun injectRevengeScripts(delegate: Any, loadFromFile: Method, loadSync: Any, expectedHbcVersion: Int?) {
-    val (preloads, mainBundle) = DiscordRevengeUpdater.awaitBundleAndGetPaths()
-    val payloadPreload = runCatching { DiscordRevengeUpdater.writePayloadPreload() }.getOrNull()
-    payloadPreload?.let {
-        XposedBridge.invokeOriginalMethod(loadFromFile, delegate, arrayOf(it.absolutePath, it.absolutePath, loadSync))
+private fun injectValencedBundle(delegate: Any, loadFromFile: Method, loadSync: Any, expectedHbcVersion: Int?) {
+    val mainBundle = DiscordValencedUpdater.awaitBundle() ?: run {
+        PatcherLog.info { "Discord Valenced: bundle not available yet" }
+        return
     }
-    for (file in preloads) {
-        if (file.name == payloadPreload?.name) continue
-        val hbcVer = readHermesBytecodeVersion(file)
-        if (expectedHbcVersion != null && hbcVer != null && hbcVer != expectedHbcVersion) {
-            PatcherLog.info {
-                "Discord Revenge: skipping incompatible Hermes bytecode preload ${file.name} (got $hbcVer, expected $expectedHbcVersion)"
-            }
-            continue
+    val hbcVer = readHermesBytecodeVersion(mainBundle)
+    if (expectedHbcVersion != null && hbcVer != null && hbcVer != expectedHbcVersion) {
+        PatcherLog.info {
+            "Discord Valenced: skipping incompatible Hermes bytecode bundle ${mainBundle.name} (got $hbcVer, expected $expectedHbcVersion)"
         }
-        runCatching {
-            XposedBridge.invokeOriginalMethod(loadFromFile, delegate, arrayOf(file.absolutePath, file.absolutePath, loadSync))
-        }
+        return
     }
-    if (mainBundle != null) {
-        val hbcVer = readHermesBytecodeVersion(mainBundle)
-        if (expectedHbcVersion != null && hbcVer != null && hbcVer != expectedHbcVersion) {
-            PatcherLog.info {
-                "Discord Revenge: skipping incompatible Hermes bytecode main bundle ${mainBundle.name} (got $hbcVer, expected $expectedHbcVersion)"
-            }
-        } else {
-            XposedBridge.invokeOriginalMethod(loadFromFile, delegate, arrayOf(mainBundle.absolutePath, mainBundle.absolutePath, loadSync))
-        }
-    }
-}
-
-val DiscordThemes = patch(
-    name = "Revenge Themes",
-    description = "Enables custom Discord themes via Revenge (current-theme.json).",
-    use = false,
-) {
-    if (!isMainProcess(appContext.packageName)) return@patch
-    DiscordAppearance.installThemes(appContext, classLoader)
-}
-
-val DiscordFonts = patch(
-    name = "Revenge Fonts",
-    description = "Enables custom Discord fonts via Revenge (fonts.json).",
-    use = false,
-) {
-    if (!isMainProcess(appContext.packageName)) return@patch
-    DiscordAppearance.installFonts(appContext, classLoader)
-}
-
-val DiscordSysColors = patch(
-    name = "Revenge System Colors",
-    description = "Exposes Android 12+ Material You dynamic colors to Revenge themes.",
-    use = false,
-) {
-    if (!isMainProcess(appContext.packageName)) return@patch
-    DiscordAppearance.installSysColors(appContext)
+    XposedBridge.invokeOriginalMethod(
+        loadFromFile,
+        delegate,
+        arrayOf(mainBundle.absolutePath, mainBundle.absolutePath, loadSync),
+    )
 }
 
 val DiscordFixResources = patch(
@@ -193,13 +156,16 @@ val DiscordFixResources = patch(
         String::class.java,
         String::class.java,
     )
-    XposedBridge.hookMethod(getId, object : XC_MethodHook() {
-        override fun beforeHookedMethod(param: MethodHookParam) {
-            if (param.args.getOrNull(2) == hostPkg) {
-                param.args[2] = DiscordConstants.TARGET_PACKAGE
+    XposedBridge.hookMethod(
+        getId,
+        object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                if (param.args.getOrNull(2) == hostPkg) {
+                    param.args[2] = DiscordConstants.TARGET_PACKAGE
+                }
             }
-        }
-    })
+        },
+    )
 }
 
 val DiscordDevSupport = patch(
@@ -211,18 +177,18 @@ val DiscordDevSupport = patch(
     val hostClass = XposedHelpers.findClassIfExists("com.discord.bridge.DCDReactNativeHost", classLoader) ?: return@patch
     val method = hostClass.declaredMethods.firstOrNull { it.name == "getUseDeveloperSupport" } ?: return@patch
     method.isAccessible = true
-    XposedBridge.hookMethod(method, object : XC_MethodHook() {
-        override fun beforeHookedMethod(param: MethodHookParam) {
-            param.result = true
-        }
-    })
+    XposedBridge.hookMethod(
+        method,
+        object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = true
+            }
+        },
+    )
 }
 
 val DiscordPatches = arrayOf(
-    DiscordRevengeLoader,
-    DiscordThemes,
-    DiscordFonts,
-    DiscordSysColors,
+    DiscordValencedLoader,
     DiscordFixResources,
     DiscordDevSupport,
 )

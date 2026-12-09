@@ -123,14 +123,25 @@ private fun wholeImageUrl(url: String): String {
         .toString()
 }
 
-private fun fileName(item: MediaExtractor.Item, timestamp: Boolean): String {
-    val extension = if (item.isVideo) ".mp4" else ".jpg"
-    val name = Uri.parse(item.url).lastPathSegment?.takeIf { it.contains('.') }
-        ?: "instagram_${System.currentTimeMillis()}$extension"
-    val dated = name.withTimestamp(timestamp)
-    // A cover image keeps the name of its video file otherwise.
-    return if (!item.isVideo && !dated.endsWith(".jpg") && !dated.endsWith(".webp") && !dated.endsWith(".heic")) "$dated.jpg"
-    else dated
+private fun sanitizeFilePart(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    return raw.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_').take(32)
+}
+
+private fun fileName(item: MediaExtractor.Item, timestamp: Boolean, username: String? = null): String {
+    val extension = if (item.isVideo) "mp4" else {
+        val seg = Uri.parse(item.url).lastPathSegment?.lowercase().orEmpty()
+        when {
+            seg.endsWith(".webp") -> "webp"
+            seg.endsWith(".heic") -> "heic"
+            seg.endsWith(".png") -> "png"
+            else -> "jpg"
+        }
+    }
+    val userPart = sanitizeFilePart(username)
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val base = if (userPart.isNotEmpty()) "instagram_${userPart}_$stamp" else "instagram_$stamp"
+    return "$base.$extension"
 }
 
 /**
@@ -148,7 +159,7 @@ private fun String.withTimestamp(timestamp: Boolean): String {
  * itself, as not every device has the download manager.
  */
 private fun save(context: Context, item: MediaExtractor.Item, settings: DownloadSettings, username: String?) {
-    val name = fileName(item, settings.timestamp)
+    val name = fileName(item, settings.timestamp, username)
     val mimeType = if (item.isVideo) "video/mp4" else if (name.endsWith(".webp")) "image/webp" else "image/jpeg"
     val targetUrl = if (item.isVideo) item.url else wholeImageUrl(item.url)
     val connection = URL(targetUrl).openConnection() as HttpURLConnection
@@ -331,10 +342,9 @@ private fun extractAndSaveAudio(
     settings: DownloadSettings,
     username: String?,
 ): Boolean {
-    val rawName = Uri.parse(item.url).lastPathSegment?.takeIf { it.contains('.') }
-        ?: "audio_${System.currentTimeMillis()}.mp4"
-    val base = if (rawName.contains('.')) rawName.substring(0, rawName.lastIndexOf('.')) else rawName
-    val name = "$base.m4a".withTimestamp(settings.timestamp)
+    val userPart = sanitizeFilePart(username)
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val name = if (userPart.isNotEmpty()) "instagram_${userPart}_audio_$stamp.m4a" else "instagram_audio_$stamp.m4a"
     val mimeType = "audio/mp4"
 
     val cacheDir = context.cacheDir ?: return false

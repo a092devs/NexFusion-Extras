@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.util.Log;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.Locale;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Runtime extension controller for displaying author region / country code.
@@ -15,6 +18,8 @@ import java.util.Locale;
 public final class TikTokAuthorRegionHook {
 
     private static final String TAG = "MorpheTikTok";
+    private static final Set<Object> TAGGED_AUTHORS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private TikTokAuthorRegionHook() {}
 
@@ -59,22 +64,25 @@ public final class TikTokAuthorRegionHook {
 
             String countryCode = region.trim().toUpperCase(Locale.ROOT);
             Object author = getAuthorFromAweme(aweme);
-            if (author == null) return;
+            if (author == null || TAGGED_AUTHORS.contains(author)) return;
 
-            Method getNicknameMethod = author.getClass().getMethod("getNickname");
-            String nickname = (String) getNicknameMethod.invoke(author);
-            if (nickname != null && !nickname.contains("[" + countryCode + "]")) {
-                String taggedName = nickname + " [" + countryCode + "]";
-                Method setNicknameMethod = null;
-                try {
-                    setNicknameMethod = author.getClass().getMethod("setNickname", String.class);
-                    setNicknameMethod.invoke(author, taggedName);
-                } catch (NoSuchMethodException ignored) {
-                    Field nicknameField = author.getClass().getDeclaredField("nickname");
-                    nicknameField.setAccessible(true);
-                    nicknameField.set(author, taggedName);
+            synchronized (author) {
+                if (TAGGED_AUTHORS.contains(author)) return;
+                TAGGED_AUTHORS.add(author);
+                Method getNicknameMethod = author.getClass().getMethod("getNickname");
+                String nickname = (String) getNicknameMethod.invoke(author);
+                if (nickname != null && !nickname.contains("[" + countryCode + "]")) {
+                    String taggedName = nickname + " [" + countryCode + "]";
+                    try {
+                        Method setNicknameMethod = author.getClass().getMethod("setNickname", String.class);
+                        setNicknameMethod.invoke(author, taggedName);
+                    } catch (NoSuchMethodException ignored) {
+                        Field nicknameField = author.getClass().getDeclaredField("nickname");
+                        nicknameField.setAccessible(true);
+                        nicknameField.set(author, taggedName);
+                    }
+                    Log.d(TAG, "[Show Author Region] Tagged creator with region: " + countryCode);
                 }
-                Log.d(TAG, "[Show Author Region] Tagged creator with region: " + countryCode);
             }
         } catch (Throwable t) {
             Log.w(TAG, "[Show Author Region] applyAuthorRegion failed: " + t.getMessage());
