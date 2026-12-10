@@ -501,6 +501,7 @@ private object WhatsAppConversationActions {
     private val currentConv = AtomicReference<Activity?>(null)
     private var fmessageClass: Class<*>? = null
     private var originalKeyMethod: java.lang.reflect.Method? = null
+    @Volatile private var originalKeyLookedUp = false
     private var editStore: WhatsAppEditHistoryStore? = null
     private val bgExecutor = Executors.newSingleThreadExecutor()
 
@@ -642,7 +643,8 @@ private object WhatsAppConversationActions {
         if (fmessageClass == null) {
             fmessageClass = runCatching { with(patchExecutor) { ::wa_fmessageClass.clazz } }.getOrNull()
         }
-        if (originalKeyMethod == null) {
+        if (!originalKeyLookedUp) {
+            originalKeyLookedUp = true
             originalKeyMethod = runCatching { with(patchExecutor) { ::wa_originalKeyMethod.method } }.getOrNull()
         }
         if (editStore == null) {
@@ -1517,19 +1519,83 @@ private object WhatsAppBootstrap {
         }
     }
 
+    private fun extractRevokedTargetKey(msg: Any): String? {
+        // On FMessageProtocol/Revoked objects, key.id is the revoke packet's ID while a String field (e.g. A01)
+        // holds the original deleted message's ID.
+        var cur: Class<*>? = msg.javaClass
+        while (cur != null && cur != Any::class.java) {
+            for (f in cur.declaredFields) {
+                if (f.type != String::class.java || java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                f.isAccessible = true
+                val v = runCatching { f.get(msg) as? String }.getOrNull()
+                if (!v.isNullOrBlank() && v.length in 10..64 && !v.contains('@') && !v.contains(' ')) {
+                    return v
+                }
+            }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun blockedMessageRevokeResult(returnType: Class<*>, classLoader: ClassLoader): Any? {
+        if (returnType == Void.TYPE) return null
+        if (returnType == Boolean::class.javaPrimitiveType || returnType == Boolean::class.javaObjectType) return true
+        return runCatching {
+            val ctor = returnType.constructors.firstOrNull() ?: return null
+            val params = ctor.parameterTypes.map { type ->
+                when {
+                    type == Boolean::class.javaPrimitiveType -> false
+                    type == Int::class.javaPrimitiveType -> 0
+                    type == Long::class.javaPrimitiveType -> 0L
+                    type.isPrimitive -> 0
+                    Enum::class.java.isAssignableFrom(type) -> {
+                        type.declaredFields
+                            .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == type }
+                            .mapNotNull { it.apply { isAccessible = true }.get(null) as? Enum<*> }
+                            .firstOrNull { it.name == "NONE" }
+                            ?: type.enumConstants?.firstOrNull()
+                    }
+                    else -> null
+                }
+            }.toTypedArray()
+            ctor.apply { isAccessible = true }.newInstance(*params)
+        }.getOrNull()
+    }
+
+    private fun blockedStatusRevokeResult(returnType: Class<*>): Any? {
+        if (returnType == Void.TYPE) return null
+        return when {
+            Enum::class.java.isAssignableFrom(returnType) -> {
+                val constants = returnType.declaredFields
+                    .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == returnType }
+                    .mapNotNull { it.apply { isAccessible = true }.get(null) as? Enum<*> }
+                    .sortedBy { it.ordinal }
+                constants.firstOrNull { it.name == "DIDNT_STORE" }
+                    ?: constants.getOrNull(3)
+                    ?: constants.lastOrNull()
+            }
+            returnType == Int::class.javaObjectType -> 3
+            returnType == Int::class.javaPrimitiveType -> 0
+            returnType == Boolean::class.javaPrimitiveType || returnType == Boolean::class.javaObjectType -> false
+            else -> null
+        }
+    }
+
     fun ensureAntiRevokeHooked(patchExecutor: PatchExecutor, appContext: Context) {
         if (!antiRevokeHooked.compareAndSet(false, true)) return
         val fmCls = runCatching { with(patchExecutor) { ::wa_fmessageClass.clazz } }.getOrNull()
         runCatching {
-            XposedBridge.hookMethod(with(patchExecutor) { ::wa_antiRevokeMessageMethod.method }, object : XC_MethodHook() {
+            val revokeMethod = with(patchExecutor) { ::wa_antiRevokeMessageMethod.method }
+            XposedBridge.hookMethod(revokeMethod, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     if (!WhatsAppFeatureFlags.antiRevoke) return
                     val msg = WhatsAppConversationActions.findFMessageInArgs(param.args, fmCls)
                         ?: param.thisObject?.let { WhatsAppConversationActions.findFMessageInArgs(arrayOf(it), fmCls) }
                     if (msg != null) {
                         WhatsAppConversationActions.markRevoked(appContext, WhatsAppConversationActions.extractMsgKey(msg))
+                        WhatsAppConversationActions.markRevoked(appContext, extractRevokedTargetKey(msg))
                     }
-                    param.result = null
+                    param.result = blockedMessageRevokeResult(revokeMethod.returnType, patchExecutor.classLoader)
                 }
             })
         }.onFailure { PatcherLog.error(it) { "WhatsApp: AntiRevoke failed" } }
@@ -1555,7 +1621,10 @@ private object WhatsAppBootstrap {
                             if (!key.isNullOrBlank()) {
                                 WhatsAppConversationActions.markRevoked(appContext, key)
                             }
-                            param.result = null
+                            if (msg != null) {
+                                WhatsAppConversationActions.markRevoked(appContext, extractRevokedTargetKey(msg))
+                            }
+                            param.result = blockedStatusRevokeResult(m.returnType)
                         }
                     })
                 }
@@ -1844,6 +1913,76 @@ private object WhatsAppBootstrap {
         }.onFailure { PatcherLog.error(it) { "WhatsApp: PlayStoreSpoof failed" } }
     }
 
+    private fun resolveStatusUserMethod(appContext: Context, classLoader: ClassLoader): java.lang.reflect.Method {
+        val sp = appContext.getSharedPreferences("nf_wa_res_cache", Context.MODE_PRIVATE)
+        val pkgInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        val ver = if (android.os.Build.VERSION.SDK_INT >= 28) pkgInfo.longVersionCode else pkgInfo.versionCode.toLong()
+        val cachedVer = sp.getLong("status_user_ver", -1L)
+        val cachedSig = sp.getString("status_user_sig", null)
+        if (cachedVer == ver && !cachedSig.isNullOrBlank()) {
+            val parts = cachedSig.split("#")
+            if (parts.size >= 2) {
+                runCatching {
+                    val cls = classLoader.loadClass(parts[0])
+                    val params = if (parts.size > 2 && parts[2].isNotEmpty()) {
+                        parts[2].split(",").map { loadType(classLoader, it) }.toTypedArray()
+                    } else {
+                        emptyArray()
+                    }
+                    return cls.getDeclaredMethod(parts[1], *params).apply { isAccessible = true }
+                }
+            }
+        }
+        val conf = android.content.res.Configuration(appContext.resources.configuration).apply {
+            setLocale(java.util.Locale.ENGLISH)
+        }
+        val enRes = appContext.createConfigurationContext(conf).resources
+        var targetId = 0
+        for (id in 0x7f120000..0x7f127fff) {
+            val s = try { enRes.getString(id) } catch (_: Throwable) { continue }
+            val norm = s.lowercase(java.util.Locale.ROOT).replace("\\s".toRegex(), "")
+            if (norm == "lastseen%s") {
+                targetId = id
+                break
+            }
+        }
+        require(targetId != 0) { "last seen %s string resource not found" }
+        val found = org.luckypray.dexkit.DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+            val direct = bridge.findMethod {
+                matcher {
+                    usingNumbers(targetId)
+                    returnType = "java.lang.String"
+                }
+            }.firstOrNull() ?: bridge.findMethod {
+                matcher { usingNumbers(targetId) }
+            }.firstOrNull()?.callers?.firstOrNull { it.paramCount == 3 }
+            direct ?: error("GetStatusUser method not found for id $targetId")
+        }
+        val clsName = found.declaredClassName
+        val mName = found.name
+        val pNames = found.paramTypeNames
+        sp.edit()
+            .putLong("status_user_ver", ver)
+            .putString("status_user_sig", "$clsName#$mName#${pNames.joinToString(",")}")
+            .apply()
+        val cls = classLoader.loadClass(clsName)
+        val pTypes = pNames.map { loadType(classLoader, it) }.toTypedArray()
+        return cls.getDeclaredMethod(mName, *pTypes).apply { isAccessible = true }
+    }
+
+    private fun loadType(classLoader: ClassLoader, name: String): Class<*> = when (name) {
+        "boolean" -> Boolean::class.javaPrimitiveType!!
+        "int" -> Int::class.javaPrimitiveType!!
+        "long" -> Long::class.javaPrimitiveType!!
+        "float" -> Float::class.javaPrimitiveType!!
+        "double" -> Double::class.javaPrimitiveType!!
+        "byte" -> Byte::class.javaPrimitiveType!!
+        "short" -> Short::class.javaPrimitiveType!!
+        "char" -> Char::class.javaPrimitiveType!!
+        "void" -> Void.TYPE
+        else -> classLoader.loadClass(name)
+    }
+
     fun ensureShowLastSeenHooked(patchExecutor: PatchExecutor, classLoader: ClassLoader, appContext: Context) {
         if (!showOnlineHooked.compareAndSet(false, true)) return
         runCatching {
@@ -1856,14 +1995,15 @@ private object WhatsAppBootstrap {
                 "online"
             }
 
-            val getStatusUser = with(patchExecutor) { ::wa_getStatusUserMethod.method }.apply { isAccessible = true }
+            val getStatusUser = resolveStatusUserMethod(appContext, classLoader)
             val sendPresenceMethod = with(patchExecutor) { ::wa_sendPresenceMethod.method }.apply { isAccessible = true }
             val tcTokenMethod = with(patchExecutor) { ::wa_tcTokenMethod.method }.apply { isAccessible = true }
             val onChangeStatus = with(patchExecutor) { ::wa_onChangeStatusMethod.method }.apply { isAccessible = true }
             val absViewHolderClass = with(patchExecutor) { ::wa_absViewHolderClass.clazz }
 
             val viewField = absViewHolderClass.declaredFields.firstOrNull { it.type == View::class.java }
-                ?.apply { isAccessible = true } ?: return
+                ?.apply { isAccessible = true }
+                ?: return.also { android.util.Log.i("NexFusion", "WhatsApp ShowLastSeenOnline: viewField null on ${absViewHolderClass.name}") }
 
             var viewHolderField: Field? = null
             var cur: Class<*>? = onChangeStatus.declaringClass.superclass
@@ -1871,18 +2011,24 @@ private object WhatsAppBootstrap {
                 viewHolderField = cur.declaredFields.firstOrNull { absViewHolderClass.isAssignableFrom(it.type) }
                 cur = cur.superclass
             }
-            val vhField = viewHolderField?.apply { isAccessible = true } ?: return
+            val vhField = viewHolderField?.apply { isAccessible = true }
+                ?: return.also { android.util.Log.i("NexFusion", "WhatsApp ShowLastSeenOnline: vhField null on ${onChangeStatus.declaringClass.name}") }
             val viewHolderClass = vhField.type
+            android.util.Log.i("NexFusion", "WhatsApp ShowLastSeenOnline: hooked vhClass=${viewHolderClass.name} onChange=${onChangeStatus.declaringClass.name}#${onChangeStatus.name} getStatusUser=${getStatusUser.declaringClass.name}#${getStatusUser.name}(${getStatusUser.parameterTypes.joinToString(",") { it.simpleName }})")
 
             val tokenClass = sendPresenceMethod.parameterTypes[2]
             val tokenConstructor = tokenClass.constructors.firstOrNull()?.apply { isAccessible = true }
             var fieldTokenDb: Field? = null
-            cur = sendPresenceMethod.declaringClass
-            while (cur != null && fieldTokenDb == null) {
-                fieldTokenDb = cur.declaredFields.firstOrNull {
-                    tcTokenMethod.declaringClass.isAssignableFrom(it.type)
+            val presenceCls = sendPresenceMethod.parameterTypes.getOrNull(3) ?: sendPresenceMethod.declaringClass
+            for (startCls in listOfNotNull(presenceCls, sendPresenceMethod.declaringClass)) {
+                cur = startCls
+                while (cur != null && fieldTokenDb == null) {
+                    fieldTokenDb = cur.declaredFields.firstOrNull {
+                        tcTokenMethod.declaringClass.isAssignableFrom(it.type)
+                    }
+                    cur = cur.superclass
                 }
-                cur = cur.superclass
+                if (fieldTokenDb != null) break
             }
             fieldTokenDb?.isAccessible = true
 
@@ -1897,22 +2043,30 @@ private object WhatsAppBootstrap {
             val executor = Executors.newFixedThreadPool(6)
             val mainHandler = Handler(Looper.getMainLooper())
 
-            fun readStatusText(statusInst: Any, waContact: Any): String? {
-                return if (getStatusUser.returnType == String::class.java) {
-                    getStatusUser.invoke(statusInst, waContact, false) as? String
-                } else {
-                    val resObj = getStatusUser.invoke(statusInst, waContact, 0, false)
-                    resObj?.javaClass?.declaredFields?.firstOrNull {
-                        it.type == String::class.java
-                    }?.let { f -> f.isAccessible = true; f.get(resObj) as? String }
-                }
+            fun readStatusText(statusInst: Any?, waContact: Any): String? {
+                val args = getStatusUser.parameterTypes.map { t ->
+                    when {
+                        t.isInstance(waContact) -> waContact
+                        t == Int::class.javaPrimitiveType || t == Int::class.javaObjectType -> 0
+                        t == Boolean::class.javaPrimitiveType || t == Boolean::class.javaObjectType -> false
+                        t == Long::class.javaPrimitiveType || t == Long::class.javaObjectType -> 0L
+                        else -> null
+                    }
+                }.toTypedArray()
+                val resObj = getStatusUser.invoke(statusInst, *args) ?: return null
+                if (resObj is String) return resObj
+                return resObj.javaClass.declaredFields.firstOrNull {
+                    it.type == String::class.java
+                }?.let { f -> f.isAccessible = true; f.get(resObj) as? String }
             }
+
+            val statusIsStatic = java.lang.reflect.Modifier.isStatic(getStatusUser.modifiers)
 
             fun requestAndBindStatus(rowView: View, tv: TextView?, waContact: Any, rawJid: String, retryAttempt: Int = 0) {
                 if (rowView.getTag(idJidTag) != rawJid) return
                 val statusInst = statusUserInstance.get()
                 val presence = presenceInstance.get()
-                if (statusInst == null || presence == null) {
+                if ((!statusIsStatic && statusInst == null) || presence == null) {
                     pendingRows[rowView] = Triple(tv, rawJid, waContact)
                     if (retryAttempt < 4) {
                         mainHandler.postDelayed({ requestAndBindStatus(rowView, tv, waContact, rawJid, retryAttempt + 1) }, 350L)
@@ -1928,21 +2082,22 @@ private object WhatsAppBootstrap {
                     return
                 }
 
-                val immediateStatus = runCatching { readStatusText(statusInst, waContact) }.getOrNull()
+                val immediateRes = runCatching { readStatusText(statusInst, waContact) }
+                val immediateStatus = immediateRes.getOrNull()
                 if (!immediateStatus.isNullOrBlank()) {
                     statusCache.put(rawJid, immediateStatus to (now + 15_000L))
                     applyStatusTextUi(immediateStatus, tv, onlineLabel)
                 }
 
                 val jidObj = WhatsAppNodeHelper.extractJid(waContact, classLoader) ?: return
-                val tokenDb = fieldTokenDb?.get(presence) ?: return
+                val tokenDb = fieldTokenDb?.get(presence)
                 val tokenArgType = tokenConstructor?.parameterTypes?.firstOrNull()
 
                 if (!inFlightJids.add(rawJid)) return
                 executor.execute {
                     try {
                         runCatching {
-                            val tokenData = if (tcTokenMethod.parameterTypes.firstOrNull()?.isInstance(jidObj) == true) {
+                            val tokenData = if (tokenDb != null && tcTokenMethod.parameterTypes.firstOrNull()?.isInstance(jidObj) == true) {
                                 tcTokenMethod.invoke(tokenDb, jidObj)
                             } else null
                             val tokenArg = if (tokenData == null || tokenArgType == null) null else {
@@ -1954,6 +2109,9 @@ private object WhatsAppBootstrap {
                             sendPresenceMethod.invoke(null, jidObj, null, tokenObj, presence)
 
                             val statusText = readStatusText(statusInst, waContact)
+                            if (retryAttempt == 0) {
+                                android.util.Log.i("NexFusion", "WhatsApp ShowLastSeenOnline: queried $rawJid immediate=$immediateStatus after=$statusText")
+                            }
                             if (!statusText.isNullOrBlank()) {
                                 mainHandler.post {
                                     if (rowView.getTag(idJidTag) == rawJid) {
@@ -1987,7 +2145,7 @@ private object WhatsAppBootstrap {
             }
 
             fun flushPendingRows() {
-                if (statusUserInstance.get() == null || presenceInstance.get() == null) return
+                if ((!statusIsStatic && statusUserInstance.get() == null) || presenceInstance.get() == null) return
                 val snapshot = synchronized(pendingRows) { pendingRows.entries.map { it.key to it.value } }
                 if (snapshot.isEmpty()) return
                 mainHandler.post {
@@ -1997,16 +2155,34 @@ private object WhatsAppBootstrap {
                 }
             }
 
-            XposedBridge.hookAllConstructors(getStatusUser.declaringClass, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    statusUserInstance.set(param.thisObject)
-                    flushPendingRows()
-                }
-            })
+            if (!statusIsStatic) {
+                XposedBridge.hookAllConstructors(getStatusUser.declaringClass, object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        statusUserInstance.set(param.thisObject)
+                        flushPendingRows()
+                    }
+                })
+                XposedBridge.hookMethod(getStatusUser, object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val inst = param.thisObject ?: return
+                        if (statusUserInstance.compareAndSet(null, inst)) {
+                            flushPendingRows()
+                        }
+                    }
+                })
+            }
             XposedBridge.hookAllConstructors(sendPresenceMethod.declaringClass, object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     presenceInstance.set(param.thisObject)
                     flushPendingRows()
+                }
+            })
+            XposedBridge.hookMethod(sendPresenceMethod, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val inst = param.thisObject ?: return
+                    if (presenceInstance.compareAndSet(null, inst)) {
+                        flushPendingRows()
+                    }
                 }
             })
 
@@ -2030,16 +2206,105 @@ private object WhatsAppBootstrap {
                 }
             })
 
+            val onChangeStatusLogged = java.util.concurrent.atomic.AtomicBoolean(false)
             XposedBridge.hookMethod(onChangeStatus, object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     if (!WhatsAppFeatureFlags.showLastSeenOnline) return
                     runCatching {
                         val holder = vhField.get(param.thisObject) ?: return
                         val rowView = viewField.get(holder) as? View ?: return
-                        val tv = rowView.findViewById<TextView>(idLastSeenText)
+                        var tv = rowView.findViewById<TextView>(idLastSeenText)
+                        if (tv == null) {
+                            val content = WhatsAppNodeHelper.findRowContentLayout(rowView)
+                            if (content != null) {
+                                val ctx = rowView.context
+                                val container = LinearLayout(ctx).apply { gravity = Gravity.END or Gravity.TOP }
+                                tv = TextView(ctx).apply {
+                                    id = idLastSeenText
+                                    textSize = 11.5f
+                                    text = ""
+                                    gravity = Gravity.CENTER_VERTICAL
+                                }
+                                container.addView(tv)
+                                content.addView(container)
+                            }
+                        }
+                        if (!statusIsStatic && statusUserInstance.get() == null) {
+                            val targetCls = getStatusUser.declaringClass
+                            val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>())
+                            fun scanObj(obj: Any?, depth: Int): Any? {
+                                if (obj == null || depth > 2 || !seen.add(obj)) return null
+                                if (targetCls.isInstance(obj)) return obj
+                                val clsName = obj.javaClass.name
+                                if (clsName.startsWith("android.") || clsName.startsWith("java.") || clsName.startsWith("androidx.")) return null
+                                var c: Class<*>? = obj.javaClass
+                                while (c != null && !c.name.startsWith("android.") && !c.name.startsWith("java.")) {
+                                    for (f in c.declaredFields) {
+                                        if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                                        val ft = f.type
+                                        if (ft.isPrimitive || ft.name.startsWith("android.") || ft.name.startsWith("java.")) continue
+                                        f.isAccessible = true
+                                        val v = runCatching { f.get(obj) }.getOrNull() ?: continue
+                                        if (targetCls.isInstance(v)) return v
+                                        if (depth < 2) {
+                                            scanObj(v, depth + 1)?.let { return it }
+                                        }
+                                    }
+                                    c = c.superclass
+                                }
+                                return null
+                            }
+                            scanObj(param.thisObject, 0)?.let { statusUserInstance.compareAndSet(null, it) }
+                            if (statusUserInstance.get() == null) {
+                                // Scan Application (Dagger/Hilt component graph) up to depth 3
+                                fun scanApp(obj: Any?, depth: Int): Any? {
+                                    if (obj == null || depth > 3 || !seen.add(obj)) return null
+                                    if (targetCls.isInstance(obj)) return obj
+                                    val clsName = obj.javaClass.name
+                                    if (clsName.startsWith("android.") || clsName.startsWith("java.") || clsName.startsWith("androidx.")) return null
+                                    var c: Class<*>? = obj.javaClass
+                                    while (c != null && !c.name.startsWith("android.") && !c.name.startsWith("java.")) {
+                                        for (f in c.declaredFields) {
+                                            if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                                            val ft = f.type
+                                            if (ft.isPrimitive || ft.name.startsWith("android.") || ft.name.startsWith("java.")) continue
+                                            f.isAccessible = true
+                                            val v = runCatching { f.get(obj) }.getOrNull() ?: continue
+                                            if (targetCls.isInstance(v)) return v
+                                            if (depth < 3) {
+                                                scanApp(v, depth + 1)?.let { return it }
+                                            }
+                                        }
+                                        c = c.superclass
+                                    }
+                                    return null
+                                }
+                                scanApp(appContext.applicationContext, 0)?.let { statusUserInstance.compareAndSet(null, it) }
+                            }
+                            if (statusUserInstance.get() == null) {
+                                for (f in targetCls.declaredFields) {
+                                    if (java.lang.reflect.Modifier.isStatic(f.modifiers) && targetCls.isAssignableFrom(f.type)) {
+                                        f.isAccessible = true
+                                        val v = f.get(null)
+                                        if (v != null && statusUserInstance.compareAndSet(null, v)) break
+                                    }
+                                }
+                            }
+                            if (statusUserInstance.get() == null) {
+                                runCatching {
+                                    targetCls.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+                                }.getOrNull()?.let { statusUserInstance.compareAndSet(null, it) }
+                            }
+                            if (statusUserInstance.get() == null) {
+                                android.util.Log.i("NexFusion", "WhatsApp ShowLastSeenOnline: statusCls ctors=${targetCls.declaredConstructors.joinToString { c -> c.parameterTypes.joinToString(",") { it.simpleName } }}")
+                            }
+                        }
                         val waContact = param.args.firstOrNull()
                         val jidObj = waContact?.let { WhatsAppNodeHelper.extractJid(it, classLoader) }
                         val rawJid = WhatsAppNodeHelper.jidRawString(jidObj)
+                        if (onChangeStatusLogged.compareAndSet(false, true)) {
+                            android.util.Log.i("NexFusion", "WhatsApp ShowLastSeenOnline: first row tv=${tv != null} jid=$rawJid statusInst=${statusUserInstance.get() != null} static=$statusIsStatic presence=${presenceInstance.get() != null} statusCls=${getStatusUser.declaringClass.name}#${getStatusUser.name}")
+                        }
                         val isUserChat = rawJid != null &&
                             (rawJid.endsWith("@s.whatsapp.net") || rawJid.endsWith("@lid")) &&
                             !rawJid.startsWith("0@") &&

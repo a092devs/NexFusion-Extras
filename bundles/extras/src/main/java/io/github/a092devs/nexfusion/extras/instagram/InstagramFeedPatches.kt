@@ -23,7 +23,7 @@ import java.lang.reflect.Proxy
 import java.util.Collections
 import java.util.WeakHashMap
 
-// Ported from SysAdminDoc/HushGram (GPL-3.0).
+import io.github.a092devs.nexfusion.extras.instagram.download.resolveMediaClassData
 
 private const val MEDIA_FRAME_LAYOUT = "com.instagram.ui.widget.framelayout.MediaFrameLayout"
 private const val MEDIA_CLASS = "com.instagram.feed.media.Media"
@@ -36,7 +36,7 @@ private val touchHolderConstructor = findMethodDirect {
         matcher {
             fields {
                 add { type = MEDIA_FRAME_LAYOUT }
-                add { type = MEDIA_CLASS }
+                add { type = resolveMediaClassData().name }
             }
         }
     }.single { cd ->

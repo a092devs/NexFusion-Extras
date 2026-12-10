@@ -51,7 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 // Ported from crimera/piko (GPL-3.0).
 
 private const val DOWNLOAD_OPTION = "NEXFUSION_DOWNLOAD"
-private const val DOWNLOAD_LABEL = "NexFusion"
+private const val DOWNLOAD_LABEL = "Download"
 private const val PROFILE_PICTURE_LABEL = "Download"
 private const val HIGHLIGHT_COVER_LABEL = "Download highlight cover"
 private const val HIGHLIGHT_MENU_MODULE = "HighlightsTrayDialogHelper"
@@ -871,11 +871,12 @@ val DownloadMedia = patch(
         }
     })
 
-    val mediaClass = classLoader.loadClass(MEDIA_CLASS)
     fun <T> optional(name: String, find: () -> T) =
         runCatching(find).onFailure { PatcherLog.error(it) { "$name not found" } }.getOrNull()
+    val mediaClass = optional("Media class") { ::mediaClassRef.clazz }
     val extractor = MediaExtractor(
         classLoader,
+        mediaClass,
         optional("Media image getter") { ::mediaImageInfoGetter.method },
         optional("Media video getter") { ::mediaVideoVersionsGetter.method },
         optional("Media carousel getter") { ::mediaCarouselGetter.method },
@@ -989,7 +990,7 @@ val DownloadMedia = patch(
         val style = addOption.parameterTypes[0].enumConstants?.firstOrNull { (it as? Enum<*>)?.name == "NORMAL" }
             ?: addOption.parameterTypes[0].enumConstants?.firstOrNull()
             ?: return@runCatching
-        val option = newMenuOption(optionClass, DOWNLOAD_OPTION, 500, icon)
+        val option = newMenuOption(optionClass, DOWNLOAD_OPTION, 500, moreIcon)
 
         ::overflowMenuOptionsMethod.hookMethod {
             after { param ->
@@ -1056,9 +1057,23 @@ val DownloadMedia = patch(
                 if (!handledBuilders.add(param.thisObject)) return@after
                 try {
                     val owners = listOfNotNull(outerParam.thisObject) + outerParam.args.filterNotNull() + listOfNotNull(param.thisObject) + param.args.filterNotNull()
-                    val media = owners.firstOrNull { mediaClass.isInstance(it) }
-                        ?: owners.firstNotNullOfOrNull { captured(it, mediaClass) }
-                        ?: return@after log("no post for $module")
+                    val mc = mediaClass
+                    val media = (if (mc != null) {
+                        owners.firstOrNull { mc.isInstance(it) }
+                            ?: owners.firstNotNullOfOrNull { captured(it, mc) }
+                    } else null)
+                        ?: owners.firstOrNull { o ->
+                            o != null && runCatching {
+                                val cl = o.javaClass.classLoader
+                                val extImg = cl?.loadClass("com.instagram.model.mediasize.ExtendedImageUrl")
+                                val imgInfo = cl?.loadClass("com.instagram.model.mediasize.ImageInfo")
+                                o.javaClass.declaredFields.any { f ->
+                                    (extImg != null && extImg.isAssignableFrom(f.type)) ||
+                                        (imgInfo != null && imgInfo.isAssignableFrom(f.type))
+                                }
+                            }.getOrDefault(false)
+                        }
+                        ?: return@after log("no post for $module mc=${mc?.name} owners=${owners.map { it?.javaClass?.name }}")
                     val activity = owners.firstNotNullOfOrNull(::activityIn) ?: lastResumedActivity?.get()
                         ?: return@after log("no activity for $module")
 
@@ -1116,7 +1131,7 @@ val DownloadMedia = patch(
                 method.parameterTypes.contentEquals(arrayOf(helperClass, CharSequence::class.java))
         }.forEach { method ->
             method.hookMethod {
-                after { param -> if (param.args[1]?.toString() == DOWNLOAD_LABEL) param.result = icon }
+                after { param -> if (param.args[1]?.toString() == DOWNLOAD_LABEL) param.result = moreIcon }
             }
         }
 

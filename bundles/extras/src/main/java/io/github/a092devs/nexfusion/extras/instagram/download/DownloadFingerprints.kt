@@ -20,6 +20,94 @@ internal const val USER_SESSION_CLASS = "com.instagram.common.session.UserSessio
 internal const val MEDIA_CLASS = "com.instagram.feed.media.Media"
 internal const val MEDIA_OPTION_CLASS = "com.instagram.feed.media.mediaoption.MediaOption\$Option"
 
+internal fun DexKitBridge.resolveMediaClassData(): ClassData {
+    val creatorFieldTypes = runCatching {
+        methodsUsingStrings("MediaOptionsOverflowMenuCreator").single()
+            .declaredClass?.fields?.map { it.typeName }?.toSet() ?: emptySet()
+    }.getOrDefault(emptySet())
+    val reelFieldTypes = runCatching {
+        findClass { matcher { className("com.instagram.model.reels.ReelItem", StringMatchType.Equals) } }
+            .firstOrNull()?.fields?.map { it.typeName }?.toSet() ?: emptySet()
+    }.getOrDefault(emptySet())
+    val preferred = creatorFieldTypes + reelFieldTypes
+
+    val byStrings = findClass {
+        matcher {
+            addMethod { usingStrings(listOf("image_versions2"), StringMatchType.Equals) }
+            addMethod { usingStrings(listOf("video_versions"), StringMatchType.Equals) }
+            addMethod { usingStrings(listOf("carousel_media"), StringMatchType.Equals) }
+        }
+    }
+    byStrings.firstOrNull { it.name in preferred }?.let { return it }
+
+    val byHashes = findClass {
+        matcher {
+            addMethod { usingNumbers("image_versions2".hashCode()) }
+            addMethod { usingNumbers("video_versions".hashCode()) }
+            addMethod { usingNumbers("carousel_media".hashCode()) }
+        }
+    }
+    byHashes.firstOrNull { it.name in preferred }?.let { return it }
+
+    val shared = creatorFieldTypes.intersect(reelFieldTypes).filter {
+        it != USER_SESSION_CLASS && !it.startsWith("java.") && !it.startsWith("android.")
+    }
+    shared.firstNotNullOfOrNull { name ->
+        findClass { matcher { className(name, StringMatchType.Equals) } }.firstOrNull()
+    }?.let { return it }
+
+    // Check creatorFieldTypes + sheetHelperTypes directly for any class that has ImageInfo, ExtendedImageUrl, or User getter
+    val sheetHelperTypes = runCatching {
+        (methodsUsingStrings("MediaOverflowBottomSheetHelper") + methodsUsingStrings("SimplifiedMediaOverflowBottomSheet"))
+            .flatMap { m -> (m.declaredClass?.fields?.map { it.typeName }.orEmpty()) + m.paramTypeNames }
+            .toSet()
+    }.getOrDefault(emptySet())
+    val candidateNames = (creatorFieldTypes + sheetHelperTypes).filter {
+        it != USER_SESSION_CLASS &&
+            !it.startsWith("java.") &&
+            !it.startsWith("android.") &&
+            !it.startsWith("androidx.") &&
+            !it.startsWith("com.instagram.common.")
+    }
+    for (name in candidateNames) {
+        val cls = findClass {
+            matcher {
+                className(name, StringMatchType.Equals)
+                addField { type = "com.instagram.model.mediasize.ExtendedImageUrl" }
+            }
+        }.firstOrNull() ?: findClass {
+            matcher {
+                className(name, StringMatchType.Equals)
+                addMethod {
+                    returnType = "com.instagram.model.mediasize.ImageInfo"
+                }
+            }
+        }.firstOrNull() ?: findClass {
+            matcher {
+                className(name, StringMatchType.Equals)
+                addMethod {
+                    returnType = USER_CLASS
+                    paramCount = 0
+                }
+            }
+        }.firstOrNull()
+        if (cls != null) return cls
+    }
+
+    return (byStrings + byHashes).firstOrNull { !it.name.contains("AudioExample") }
+        ?: findClass {
+            matcher {
+                addField { type = "com.instagram.model.mediasize.ExtendedImageUrl" }
+                addField { type = "java.util.List" }
+                addField { type = "long" }
+            }
+        }.firstOrNull()
+        ?: (byStrings + byHashes).firstOrNull()
+        ?: findClass { matcher { className(MEDIA_CLASS, StringMatchType.Equals) } }.single()
+}
+
+val mediaClassRef = findClassDirect { resolveMediaClassData() }
+
 /** Methods using all [strings], preferring exact matches over partial ones. */
 private fun DexKitBridge.findMethodWithStrings(
     strings: List<String>,
@@ -66,12 +154,14 @@ val overflowMenuOptionClickMethod = findMethodDirect {
  * The getter of a media value by its JSON key. Instagram 447 keeps many posts in a native live tree instead of the
  * fields of `Media`, and these getters read either.
  */
-private fun DexKitBridge.mediaGetter(key: String, returnType: String) =
-    findMethodWithStrings(listOf(key)) {
-        declaredClass(MEDIA_CLASS)
+private fun DexKitBridge.mediaGetter(key: String, returnType: String): MethodData {
+    val mediaName = resolveMediaClassData().name
+    return findMethodWithStrings(listOf(key)) {
+        declaredClass(mediaName)
         paramCount = 0
         this.returnType = returnType
-    }.single()
+    }.firstOrNull() ?: pandoGetter(mediaName, key, returnType)
+}
 
 val mediaImageInfoGetter = findMethodDirect {
     mediaGetter("image_versions2", "com.instagram.model.mediasize.ImageInfo")
@@ -86,7 +176,8 @@ val mediaCarouselGetter = findMethodDirect {
 }
 
 val mediaDashManifestGetter = findMethodDirect {
-    runCatching { pandoGetter(MEDIA_CLASS, "video_dash_manifest", "java.lang.String") }
+    val mediaName = resolveMediaClassData().name
+    runCatching { pandoGetter(mediaName, "video_dash_manifest", "java.lang.String") }
         .getOrElse { mediaGetter("video_dash_manifest", "java.lang.String") }
 }
 
@@ -108,11 +199,31 @@ private fun DexKitBridge.pandoGetter(type: String, key: String, returnType: Stri
         }
     }.single()
 
+private fun DexKitBridge.resolveUserGetter(): MethodData =
+    findMethod {
+        matcher {
+            declaredClass(resolveMediaClassData().name)
+            paramCount = 0
+            usingNumbers("user".hashCode())
+        }
+    }.firstOrNull { m ->
+        m.returnType?.findMethod {
+            matcher {
+                paramCount = 0
+                returnType = "java.lang.String"
+                usingNumbers("username".hashCode())
+            }
+        }?.isNotEmpty() == true
+    } ?: pandoGetter(resolveMediaClassData().name, "user", USER_CLASS)
+
 /** The poster of a media, its `user`. */
-val mediaUserGetter = findMethodDirect { pandoGetter(MEDIA_CLASS, "user", USER_CLASS) }
+val mediaUserGetter = findMethodDirect { resolveUserGetter() }
 
 /** A user's `username`, for the per-username folders. */
-val userUsernameGetter = findMethodDirect { pandoGetter(USER_CLASS, "username", "java.lang.String") }
+val userUsernameGetter = findMethodDirect {
+    val userType = resolveUserGetter().returnTypeName ?: USER_CLASS
+    pandoGetter(userType, "username", "java.lang.String")
+}
 
 /**
  * Module names of the bottom sheets showing the menu of a post: the reels menu, also used for posts shown like
@@ -340,10 +451,11 @@ val mediaPositionField = findFieldDirect {
         val position = instructions[2].takeIf { it.opcodeEnum == Opcode.IGET }?.fieldRef ?: return null
         if (position.declaredClassName != state.typeName || position.typeName != "int") return null
 
+        val mediaName = resolveMediaClassData().name
         val staticMedia = instructions[9].takeIf { it.opcodeEnum == Opcode.INVOKE_STATIC }?.methodRef
         val hasStaticMedia = staticMedia != null &&
             staticMedia.paramTypeNames == listOf("java.util.List", "int") &&
-            staticMedia.returnTypeName == MEDIA_CLASS
+            (staticMedia.returnTypeName == mediaName || staticMedia.returnTypeName == MEDIA_CLASS)
         val hasListGet = instructions.any { instruction ->
             instruction.opcodeEnum == Opcode.INVOKE_INTERFACE &&
                 instruction.methodRef?.declaredClassName == "java.util.List" &&

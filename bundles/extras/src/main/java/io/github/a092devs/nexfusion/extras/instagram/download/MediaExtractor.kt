@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Fields are only read when a getter returns nothing.
  */
 internal class MediaExtractor(
-    private val mediaClass: Class<*>,
+    private val mediaClass: Class<*>?,
     private val imageInfoClass: Class<*>,
     private val imageUrlClass: Class<*>,
     private val videoVersionClass: Class<*>,
@@ -30,6 +30,7 @@ internal class MediaExtractor(
 ) {
     constructor(
         classLoader: ClassLoader,
+        mediaClass: Class<*>?,
         imageInfoGetter: Method?,
         videoVersionsGetter: Method?,
         carouselGetter: Method?,
@@ -38,7 +39,7 @@ internal class MediaExtractor(
         dashManifestGetter: Method? = null,
         log: (String) -> Unit,
     ) : this(
-        classLoader.loadClass("com.instagram.feed.media.Media"),
+        mediaClass,
         classLoader.loadClass("com.instagram.model.mediasize.ImageInfo"),
         classLoader.loadClass("com.instagram.model.mediasize.ExtendedImageUrl"),
         classLoader.loadClass("com.instagram.api.schemas.VideoVersionIntf"),
@@ -75,7 +76,7 @@ internal class MediaExtractor(
      */
     fun items(media: Any): List<Item> {
         val children = get(carouselGetter, media) as? List<*>
-            ?: lists(mediaData(media)).firstOrNull { list -> list.firstOrNull()?.let(mediaClass::isInstance) == true }
+            ?: lists(mediaData(media)).firstOrNull { list -> list.firstOrNull()?.let { mediaClass?.isInstance(it) == true } == true }
         if (!children.isNullOrEmpty()) {
             log("carousel of ${children.size} items")
             return children.mapNotNull { child -> child?.let(::item) }
@@ -98,7 +99,18 @@ internal class MediaExtractor(
             ?: mediaData(media).let { data ->
                 fields(data.javaClass).firstOrNull { imageInfoClass.isAssignableFrom(it.type) }?.get(data)
             }
-        val imageVariants = imageInfo?.let(::imageVariants).orEmpty()
+        val imageVariants = imageInfo?.let(::imageVariants).orEmpty().ifEmpty {
+            val data = mediaData(media)
+            (fields(media.javaClass) + fields(data.javaClass))
+                .filter { imageUrlClass.isAssignableFrom(it.type) }
+                .mapNotNull { f ->
+                    val candidate = f.get(if (f.declaringClass.isInstance(media)) media else data) ?: return@mapNotNull null
+                    val url = invoke(candidate, "getUrl") as? String ?: return@mapNotNull null
+                    Variant(url, invoke(candidate, "getWidth") as? Int ?: 0, invoke(candidate, "getHeight") as? Int ?: 0)
+                }
+                .distinctBy { it.url }
+                .sortedByDescending { it.width.toLong() * it.height }
+        }
         val manifest = get(dashManifestGetter, media) as? String
         val audioUrl = DashManifest.bestAudioUrl(manifest)
         val video = videoVariants.firstOrNull()?.url

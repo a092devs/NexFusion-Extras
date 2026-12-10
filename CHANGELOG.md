@@ -4,6 +4,14 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.23
+
+- **Instagram**
+  - Fixed the download option missing from post and reel menus and fixed media detection on newer Instagram versions.
+  - Updated the menu icon to indicate multiple download actions.
+- **WhatsApp**
+  - Updated anti-revoke message and status detection and improved compatibility for showing last seen and online status on newer WhatsApp versions.
+
 ## 1.0.22
 
 - **Discord**

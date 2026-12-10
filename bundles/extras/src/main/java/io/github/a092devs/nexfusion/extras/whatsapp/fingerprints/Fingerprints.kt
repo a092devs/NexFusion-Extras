@@ -5,6 +5,7 @@ import io.github.a092devs.nexfusion.morphe.findFieldDirect
 import io.github.a092devs.nexfusion.morphe.findMethodDirect
 import io.github.a092devs.nexfusion.morphe.findMethodListDirect
 import org.luckypray.dexkit.query.enums.StringMatchType
+import org.luckypray.dexkit.query.enums.UsingType
 import java.lang.reflect.Modifier
 
 val wa_freezeLastSeenMethod = findMethodDirect {
@@ -332,7 +333,41 @@ val wa_sharedMsgProcPlaintextMethod = findMethodDirect {
 val wa_originalKeyMethod = findMethodDirect {
     findMethod {
         matcher { usingStrings(listOf("FMessageUtil/getOriginalMessageKeyIfEdited"), StringMatchType.Contains) }
-    }.first()
+    }.firstOrNull() ?: run {
+        val fmessageClass = findClass {
+            matcher { usingStrings(listOf("FMessage/getSenderUserJid/key.id"), StringMatchType.Contains) }
+        }.first()
+        val keyClass = findClass {
+            matcher {
+                fieldCount(3)
+                addMethod {
+                    usingStrings(listOf("Key"), StringMatchType.Contains)
+                    name = "toString"
+                }
+            }
+        }.first()
+        val keyField = fmessageClass.fields.first { it.typeName == keyClass.name }
+        findMethod {
+            matcher {
+                modifiers = Modifier.STATIC
+                paramTypes(fmessageClass.name)
+                returnType = keyClass.name
+                usingFields {
+                    add {
+                        declaredClass = keyField.declaredClassName
+                        name = keyField.name
+                        type = keyField.typeName
+                        usingType = UsingType.Read
+                    }
+                }
+                addInvoke {
+                    declaredClass(fmessageClass.name)
+                    returnType = "boolean"
+                    paramCount = 0
+                }
+            }
+        }.first()
+    }
 }
 
 val wa_channelRecClass = findClassDirect {
