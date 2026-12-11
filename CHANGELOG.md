@@ -4,6 +4,14 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.24
+
+- **WhatsApp**
+  - Fixed message key detection and startup reliability so patches initialize cleanly without repeated errors.
+  - Added support for **WhatsApp Business**.
+- **Removed Apps**
+  - Dropped support for **Telegram** (and Telegram clients), **Amazon Prime Video**, and **JioHotstar**.
+
 ## 1.0.23
 
 - **Instagram**

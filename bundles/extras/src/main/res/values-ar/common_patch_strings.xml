@@ -5,9 +5,7 @@
     <string name="patch_name_disable_telemetry">تعطيل القياس عن بُعد</string>
     <string name="patch_desc_disable_telemetry">يمنع تهيئة قياس AppStartTracker عن بُعد في Truecaller.</string>
     <string name="patch_name_remove_ads">إزالة الإعلانات</string>
-    <string name="patch_desc_remove_ads">يحظر الإعلانات المباشرة في JioHotstar، والجلب المسبق SGAI، ومعالجة إشارات الإعلانات.</string>
     <string name="patch_name_bypass_signature_check">تجاوز التحقق من التوقيع</string>
-    <string name="patch_desc_bypass_signature_check">يتجاوز التحقق من توقيع تطبيق JioHotstar للسماح بالوصول إلى واجهة برمجة التطبيقات.</string>
     <string name="patch_name_use_system_font">استخدام خط النظام</string>
     <string name="patch_desc_use_system_font">يستبدل خطوط Adobe Clean المخصصة بخط نظام الجهاز.</string>
     <string name="patch_name_unlock_premium">فتح الميزات المميزة</string>

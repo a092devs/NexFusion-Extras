@@ -499,9 +499,10 @@ private object WhatsAppMenuDownloadHelper {
 private object WhatsAppConversationActions {
     private val installed = AtomicBoolean(false)
     private val currentConv = AtomicReference<Activity?>(null)
-    private var fmessageClass: Class<*>? = null
-    private var originalKeyMethod: java.lang.reflect.Method? = null
-    @Volatile private var originalKeyLookedUp = false
+    @Volatile private var fmessageClass: Class<*>? = null
+    @Volatile private var originalKeyMethod: java.lang.reflect.Method? = null
+    private val fmessageLookedUp = AtomicBoolean(false)
+    private val originalKeyLookedUp = AtomicBoolean(false)
     private var editStore: WhatsAppEditHistoryStore? = null
     private val bgExecutor = Executors.newSingleThreadExecutor()
 
@@ -639,18 +640,18 @@ private object WhatsAppConversationActions {
         return null
     }
 
+    @Synchronized
     fun ensureHooked(patchExecutor: PatchExecutor, context: Context) {
-        if (fmessageClass == null) {
+        if (!installed.compareAndSet(false, true)) return
+        if (fmessageLookedUp.compareAndSet(false, true)) {
             fmessageClass = runCatching { with(patchExecutor) { ::wa_fmessageClass.clazz } }.getOrNull()
         }
-        if (!originalKeyLookedUp) {
-            originalKeyLookedUp = true
+        if (originalKeyLookedUp.compareAndSet(false, true)) {
             originalKeyMethod = runCatching { with(patchExecutor) { ::wa_originalKeyMethod.method } }.getOrNull()
         }
         if (editStore == null) {
             editStore = WhatsAppEditHistoryStore(context)
         }
-        if (!installed.compareAndSet(false, true)) return
 
         val trackConv = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {

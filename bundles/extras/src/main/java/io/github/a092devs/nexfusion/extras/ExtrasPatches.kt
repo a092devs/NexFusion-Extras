@@ -8,15 +8,12 @@ import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
 import io.github.a092devs.nexfusion.extras.idm.IDMPatches
 import io.github.a092devs.nexfusion.extras.instagram.InstagramPatches
-import io.github.a092devs.nexfusion.extras.jiohotstar.JioHotstarPatches
 import io.github.a092devs.nexfusion.extras.linkedin.LinkedInPatches
 import io.github.a092devs.nexfusion.extras.nokoprint.NokoPrintPatches
 import io.github.a092devs.nexfusion.extras.pinterest.PinterestPatches
-import io.github.a092devs.nexfusion.extras.primevideo.PrimeVideoPatches
 import io.github.a092devs.nexfusion.extras.protonvpn.ProtonVpnPatches
 import io.github.a092devs.nexfusion.extras.pydroid3.Pydroid3Patches
 import io.github.a092devs.nexfusion.extras.readera.ReadEraPatches
-import io.github.a092devs.nexfusion.extras.telegram.TelegramPatches
 import io.github.a092devs.nexfusion.extras.tiktok.TikTokLitePatches
 import io.github.a092devs.nexfusion.extras.tiktok.TikTokPatches
 import io.github.a092devs.nexfusion.extras.truecaller.TruecallerPatches
@@ -38,11 +35,6 @@ class ExtrasPatches : PatchBundle {
                 patches = ReadEraPatches,
             ),
             AppPatchInfo(
-                appName = "Prime Video",
-                packageName = "com.amazon.avod.thirdpartyclient",
-                patches = PrimeVideoPatches,
-            ),
-            AppPatchInfo(
                 appName = "Truecaller",
                 packageName = "com.truecaller",
                 patches = TruecallerPatches,
@@ -51,11 +43,6 @@ class ExtrasPatches : PatchBundle {
                 appName = "WPS Office",
                 packageName = "cn.wps.moffice_eng",
                 patches = WPSOfficePatches,
-            ),
-            AppPatchInfo(
-                appName = "JioHotstar",
-                packageName = "in.startv.hotstar",
-                patches = JioHotstarPatches,
             ),
             AppPatchInfo(
                 appName = "Adobe Scan",
@@ -68,123 +55,13 @@ class ExtrasPatches : PatchBundle {
                 patches = IDMPatches,
             ),
             AppPatchInfo(
-                appName = "Telegram",
-                packageName = "org.telegram.messenger",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Telegram Web",
-                packageName = "org.telegram.messenger.web",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Telegram Beta",
-                packageName = "org.telegram.messenger.beta",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Plus Messenger",
-                packageName = "org.telegram.plus",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Cherrygram",
-                packageName = "uz.unnarsx.cherrygram",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "exteraGram",
-                packageName = "com.exteragram.messenger",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "exteraGram Beta",
-                packageName = "com.exteragram.messenger.beta",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "AyuGram",
-                packageName = "com.radolyn.ayugram",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Forkgram",
-                packageName = "org.forkgram.messenger",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "ForkClient",
-                packageName = "org.forkclient.messenger",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Nekogram",
-                packageName = "tw.nekomimi.nekogram",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "NekoX",
-                packageName = "nekox.messenger",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Nagram",
-                packageName = "xyz.nextalone.nagram",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Nagram X Fork",
-                packageName = "fork.risin42.nagramx",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Momogram",
-                packageName = "nekox.messenger.broken",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "iMe",
-                packageName = "com.iMe.android",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Nicegram",
-                packageName = "app.nicegram",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Telegraph",
-                packageName = "ir.ilmili.telegraph",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Turrit",
-                packageName = "org.telegram.group",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "OctoGram",
-                packageName = "it.octogram.android",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "OwlGram",
-                packageName = "it.owlgram.android",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "Telega",
-                packageName = "ru.dahl.messenger",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
-                appName = "X Plus",
-                packageName = "com.xplus.messenger",
-                patches = TelegramPatches,
-            ),
-            AppPatchInfo(
                 appName = "WhatsApp",
                 packageName = "com.whatsapp",
+                patches = WhatsAppPatches,
+            ),
+            AppPatchInfo(
+                appName = "WhatsApp Business",
+                packageName = "com.whatsapp.w4b",
                 patches = WhatsAppPatches,
             ),
             AppPatchInfo(

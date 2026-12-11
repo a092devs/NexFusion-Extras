@@ -5,9 +5,7 @@
     <string name="patch_name_disable_telemetry">टेलीमेट्री बंद करें</string>
     <string name="patch_desc_disable_telemetry">Truecaller AppStartTracker टेलीमेट्री को शुरू होने से रोकता है।</string>
     <string name="patch_name_remove_ads">ऐड्स हटाएँ</string>
-    <string name="patch_desc_remove_ads">JioHotstar लाइव ऐड्स, SGAI प्रीफ़ेचर और ऐड-क्यू प्रोसेसिंग को ब्लॉक करता है।</string>
     <string name="patch_name_bypass_signature_check">सिग्नेचर चेक बायपास करें</string>
-    <string name="patch_desc_bypass_signature_check">API एक्सेस की अनुमति देने के लिए JioHotstar ऐप सिग्नेचर वेरिफ़िकेशन को बायपास करता है।</string>
     <string name="patch_name_use_system_font">सिस्टम फ़ॉन्ट इस्तेमाल करें</string>
     <string name="patch_desc_use_system_font">Adobe Clean कस्टम फ़ॉन्ट्स को डिवाइस के सिस्टम फ़ॉन्ट से बदलता है।</string>
     <string name="patch_name_unlock_premium">प्रीमियम अनलॉक करें</string>

@@ -5,9 +5,7 @@
     <string name="patch_name_disable_telemetry">Disable telemetry</string>
     <string name="patch_desc_disable_telemetry">Prevents Truecaller AppStartTracker telemetry initialization.</string>
     <string name="patch_name_remove_ads">Remove ads</string>
-    <string name="patch_desc_remove_ads">Blocks JioHotstar live ads, SGAI prefetcher, and ad-cue processing.</string>
     <string name="patch_name_bypass_signature_check">Bypass signature check</string>
-    <string name="patch_desc_bypass_signature_check">Bypasses JioHotstar app signature verification to allow API access.</string>
     <string name="patch_name_use_system_font">Use System Font</string>
     <string name="patch_desc_use_system_font">Overrides Adobe Clean custom fonts with the device system font.</string>
     <string name="patch_name_unlock_premium">Unlock Premium</string>

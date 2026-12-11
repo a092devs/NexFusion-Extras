@@ -341,12 +341,19 @@ val wa_originalKeyMethod = findMethodDirect {
             matcher {
                 fieldCount(3)
                 addMethod {
+                    usingStrings(listOf("Key("), StringMatchType.Contains)
+                    name = "toString"
+                }
+            }
+        }.firstOrNull() ?: findClass {
+            matcher {
+                fieldCount(3)
+                addMethod {
                     usingStrings(listOf("Key"), StringMatchType.Contains)
                     name = "toString"
                 }
             }
         }.first()
-        val keyField = fmessageClass.fields.first { it.typeName == keyClass.name }
         findMethod {
             matcher {
                 modifiers = Modifier.STATIC
@@ -354,12 +361,21 @@ val wa_originalKeyMethod = findMethodDirect {
                 returnType = keyClass.name
                 usingFields {
                     add {
-                        declaredClass = keyField.declaredClassName
-                        name = keyField.name
-                        type = keyField.typeName
+                        type = keyClass.name
                         usingType = UsingType.Read
                     }
                 }
+                addInvoke {
+                    declaredClass(fmessageClass.name)
+                    returnType = "boolean"
+                    paramCount = 0
+                }
+            }
+        }.firstOrNull() ?: findMethod {
+            matcher {
+                modifiers = Modifier.STATIC
+                paramTypes(fmessageClass.name)
+                returnType = keyClass.name
                 addInvoke {
                     declaredClass(fmessageClass.name)
                     returnType = "boolean"

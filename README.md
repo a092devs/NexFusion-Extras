@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon.png" width="128" height="128" alt="NexFusion-Extras Logo" />
   <h1>NexFusion Extras</h1>
-  <p><strong>Extended patch bundle for NexFusion covering WhatsApp, Telegram, Discord, Instagram, TikTok, X, and more.</strong></p>
+  <p><strong>Extended patch bundle for NexFusion covering WhatsApp, Discord, Instagram, TikTok, X, and more.</strong></p>
   <p>
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/v/release/a092devs/NexFusion-Extras?style=flat&color=1f6feb&labelColor=21262d&logo=github&label=Release" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Targets-21%20App%20Families-238636?style=flat&labelColor=21262d" alt="Targets: 21 App Families" />
@@ -39,13 +39,12 @@ You don't need to install files manually — **NexFusion** downloads and updates
 ## Supported Apps
 
 <details>
-<summary><b>Social & Messaging (10 App Families)</b> — <i>WhatsApp, Telegram (+21 clients), Discord, Instagram, X, LinkedIn, Pinterest, TikTok, TikTok Lite, Truecaller</i></summary>
+<summary><b>Social & Messaging (9 App Families)</b> — <i>WhatsApp, WhatsApp Business, Discord, Instagram, X, LinkedIn, Pinterest, TikTok, TikTok Lite, Truecaller</i></summary>
 <br>
 
 | App | Package | What's Included |
 |---|---|---|
-| **WhatsApp** | `com.whatsapp` | In-app NexFusion settings, Ghost mode, freeze last seen, anti-revoke messages/statuses, edited message history, view-once & status downloader, call blocker, custom theming & adjustable floating bar |
-| **Telegram & Clients** | `org.telegram.messenger` (+21 clients) | In-app NexFusion settings, Local Premium, hide sponsored messages, allow saving restricted content/stories, Ghost mode, faster downloads |
+| **WhatsApp** | `com.whatsapp` / `com.whatsapp.w4b` | In-app NexFusion settings, Ghost mode, freeze last seen, anti-revoke messages/statuses, edited message history, view-once & status downloader, call blocker, custom theming & adjustable floating bar |
 | **Discord** | `com.discord` | **Valenced** loader for newer Discord versions, live plugin installation, **Themes**, and plugin repositories |
 | **Instagram** | `com.instagram.android` | Download posts/Reels/Stories/Highlights, hide ads, anonymous Story/DM/Live viewing, clean share links, Ghost mode |
 | **X (Twitter)** | `com.twitter.android` | Hide promoted posts/ads, video & GIF download, clean share links, hide Premium upsells |
@@ -58,13 +57,11 @@ You don't need to install files manually — **NexFusion** downloads and updates
 </details>
 
 <details>
-<summary><b>Streaming & Video (3 Apps)</b> — <i>Prime Video, JioHotstar, Crunchyroll</i></summary>
+<summary><b>Streaming & Video (1 App)</b> — <i>Crunchyroll</i></summary>
 <br>
 
 | App | Package | What's Included |
 |---|---|---|
-| **Prime Video** | `com.amazon.avod.thirdpartyclient` | Skip ads, disable AI clutter, block tracking |
-| **JioHotstar** | `in.startv.hotstar` | Premium unlock, remove ads, allow screenshots, HDR10 |
 | **Crunchyroll** | `com.crunchyroll.crunchyroid` | Picture-in-Picture, custom subtitle styles, auto-skip segments, player gestures, allow screenshots |
 
 </details>

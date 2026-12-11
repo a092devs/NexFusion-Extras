@@ -67,6 +67,8 @@ internal object WhatsAppSettingsInjector {
             val homeClasses = listOfNotNull(
                 XposedHelpers.findClassIfExists("com.whatsapp.home.ui.HomeActivity", classLoader),
                 XposedHelpers.findClassIfExists("com.whatsapp.HomeActivity", classLoader),
+                XposedHelpers.findClassIfExists("com.whatsapp.w4b.home.ui.HomeActivity", classLoader),
+                XposedHelpers.findClassIfExists("com.whatsapp.w4b.HomeActivity", classLoader),
             ).distinct()
             val menuHook = object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
