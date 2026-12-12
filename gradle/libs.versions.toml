@@ -12,7 +12,7 @@ kotlinxCoroutinesAndroid = "1.11.0"
 fuel = "3.0.0-alpha04"
 junit = "6.1.0"
 jadx = "1.5.5"
-slf4j = "2.0.18"
+slf4j = "2.0.20"
 flatbuffers = "25.2.10"
 
 androidx-javascriptengine = "1.1.0"
