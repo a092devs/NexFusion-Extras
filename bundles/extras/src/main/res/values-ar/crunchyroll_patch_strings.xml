@@ -46,4 +46,6 @@
     <string name="patch_name_suppress_bloat_workers">كتم عمال الخلفية غير الضروريين</string>
     <string name="patch_name_suppress_modals_prompts">كتم النوافذ والمطالبات</string>
     <string name="patch_name_up_next_banner_window">نافذة شريط التالي</string>
+    <string name="patch_desc_keep_downloads_alive_on_screen_off">يحافظ على استمرار التنزيلات دون اتصال عند إيقاف تشغيل الشاشة عبر قفل تنبيه جزئي محدود ومنع الإيقاف المبكر لخدمة التنزيل.</string>
+    <string name="patch_name_keep_downloads_alive_on_screen_off">إبقاء التنزيلات نشطة عند إطفاء الشاشة</string>
 </resources>

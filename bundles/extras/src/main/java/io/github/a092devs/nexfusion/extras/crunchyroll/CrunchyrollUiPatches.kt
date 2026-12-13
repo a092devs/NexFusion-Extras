@@ -1,12 +1,11 @@
 package io.github.a092devs.nexfusion.extras.crunchyroll
 
 import android.app.Activity
-import android.view.Window
-import android.view.WindowManager
 import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XC_MethodReplacement
 import io.github.a092devs.nexfusion.compat.XposedBridge
+import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
 import io.github.a092devs.nexfusion.hookMethod
 import io.github.a092devs.nexfusion.patch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -140,32 +139,10 @@ val CrunchyrollSuppressModals = patch(
 
 val CrunchyrollAllowScreenshots = patch(
     name = "Allow screenshots",
-    description = "Removes FLAG_SECURE from membership card and Compose dialogs to permit screenshots and disables Android 14+ screen capture detection in the Arc reader.",
+    description = "Removes FLAG_SECURE, SurfaceView/SurfaceControl secure flags, and Android 14+ screen capture detection so screenshots work in player, membership card, and reader.",
     use = false,
 ) {
-    runCatching {
-        XposedBridge.hookMethod(
-            Window::class.java.getDeclaredMethod("setFlags", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType),
-            object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    val flags = param.args.getOrNull(0) as? Int ?: return
-                    val mask = param.args.getOrNull(1) as? Int ?: return
-                    if ((flags and WindowManager.LayoutParams.FLAG_SECURE) != 0) {
-                        param.args[0] = flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
-                    }
-                    if ((mask and WindowManager.LayoutParams.FLAG_SECURE) != 0 && (flags and WindowManager.LayoutParams.FLAG_SECURE) != 0) {
-                        param.args[1] = mask and WindowManager.LayoutParams.FLAG_SECURE.inv()
-                    }
-                }
-            },
-        )
-    }.onFailure { PatcherLog.info(it) { "Crunchyroll: Window.setFlags FLAG_SECURE hook failed" } }
-
-    runCatching {
-        if (android.os.Build.VERSION.SDK_INT >= 34) {
-            XposedBridge.hookAllMethods(Activity::class.java, "registerScreenCaptureCallback", XC_MethodReplacement.DO_NOTHING)
-        }
-    }.onFailure { PatcherLog.info(it) { "Crunchyroll: registerScreenCaptureCallback hook failed" } }
+    installScreenshotBypass(tag = "Crunchyroll", classLoader = classLoader, downgradeMediaDrmToL3 = true)
 }
 
 val CrunchyrollSkipAnimatedSplash = patch(

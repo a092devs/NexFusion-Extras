@@ -9,6 +9,7 @@ import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
+import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
 import io.github.a092devs.nexfusion.patch
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
@@ -276,40 +277,13 @@ private object TelegramBootstrap {
             )
         }
 
-        // 6. Global Allow Screenshots (strip FLAG_SECURE)
-        runCatching {
-            val secureMask = WindowManager.LayoutParams.FLAG_SECURE
-            XposedBridge.hookAllMethods(
-                Window::class.java,
-                "setFlags",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (!TelegramFeatureState.allowScreenshots) return
-                        val flags = param.args.getOrNull(0) as? Int ?: return
-                        val mask = param.args.getOrNull(1) as? Int ?: return
-                        if ((flags and secureMask) != 0) {
-                            param.args[0] = flags and secureMask.inv()
-                        }
-                        if ((mask and secureMask) != 0) {
-                            param.args[1] = mask and secureMask.inv()
-                        }
-                    }
-                },
-            )
-            XposedBridge.hookAllMethods(
-                Window::class.java,
-                "addFlags",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (!TelegramFeatureState.allowScreenshots) return
-                        val flags = param.args.getOrNull(0) as? Int ?: return
-                        if ((flags and secureMask) != 0) {
-                            param.args[0] = flags and secureMask.inv()
-                        }
-                    }
-                },
-            )
-        }
+        // 6. Global Allow Screenshots (strip FLAG_SECURE + SurfaceView/SurfaceControl + capture callbacks)
+        installScreenshotBypass(
+            tag = "Telegram",
+            classLoader = classLoader,
+            downgradeMediaDrmToL3 = false,
+            shouldEnable = { TelegramFeatureState.allowScreenshots },
+        )
 
         // 7. Anti-Delete & Anti-Disappearing Messages / Media
         runCatching {

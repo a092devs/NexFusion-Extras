@@ -12,14 +12,16 @@ val CrunchyrollDisableBackgroundServices = patch(
     description = "Disables background broadcast receivers, schedulers, widget polling, Firebase sessions initialization and service binding, and DataTransport JobScheduler tasks to eliminate background wakeups and idle battery drain.",
     use = false,
 ) {
-    val voidTargets = listOf(
-        "GoogleEngageBroadcastReceiver" to { GoogleEngageBroadcastReceiverFingerprint },
-        "GoogleEngagePublisher" to { GoogleEngagePublisherFingerprint },
-        "ContinueWatchingWidgetReceiver" to { ContinueWatchingWidgetReceiverOnEnabledFingerprint },
-        "ContinueWatchingPeriodicScheduler" to { ContinueWatchingPeriodicSchedulerFingerprint },
-        "FirebaseSessionServiceBinder" to { FirebaseSessionServiceBinderFingerprint },
-        "DataTransportJobInfoScheduler" to { DataTransportJobInfoSchedulerFingerprint },
-    )
+    val voidTargets = buildList {
+        add("GoogleEngageBroadcastReceiver" to { GoogleEngageBroadcastReceiverFingerprint })
+        add("GoogleEngagePublisher" to { GoogleEngagePublisherFingerprint })
+        add("ContinueWatchingWidgetReceiver" to { ContinueWatchingWidgetReceiverOnEnabledFingerprint })
+        add("ContinueWatchingPeriodicScheduler" to { ContinueWatchingPeriodicSchedulerFingerprint })
+        if (runCatching { classLoader.loadClass("com.google.firebase.sessions.SessionLifecycleServiceBinderImpl") }.isSuccess) {
+            add("FirebaseSessionServiceBinder" to { FirebaseSessionServiceBinderFingerprint })
+        }
+        add("DataTransportJobInfoScheduler" to { DataTransportJobInfoSchedulerFingerprint })
+    }
     for ((label, fpProvider) in voidTargets) {
         runCatching {
             fpProvider().hookMethod { before { it.result = null } }

@@ -9,6 +9,7 @@ import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodReplacement
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
+import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
 import io.github.a092devs.nexfusion.morphe.Fingerprint
 import io.github.a092devs.nexfusion.patch
 
@@ -206,6 +207,7 @@ val BypassScreenCapturePatch = patch(
     description = "Removes screenshot and screen recording restrictions.",
     use = false,
 ) {
+    installScreenshotBypass(tag = "TikTok", classLoader = classLoader, downgradeMediaDrmToL3 = false)
     listOf(
         "com.ss.android.ugc.aweme.legoImp.task.ScreenShotTaskHolder\$BootFinish",
         "com.ss.android.ugc.aweme.legoImp.task.ScreenShotFeedbackTaskHolder\$BootFinish",

@@ -46,4 +46,6 @@
     <string name="patch_name_suppress_bloat_workers">फालतू वर्कर्स बंद करें</string>
     <string name="patch_name_suppress_modals_prompts">पॉपअप और प्रॉम्प्ट रोकें</string>
     <string name="patch_name_up_next_banner_window">Up Next बैनर टाइमिंग</string>
+    <string name="patch_desc_keep_downloads_alive_on_screen_off">स्क्रीन बंद होने पर भी ऑफ़लाइन डाउनलोड को सीमित वेक लॉक के साथ चालू रखता है और डाउनलोड सेवा को समय से पहले बंद होने से रोकता है।</string>
+    <string name="patch_name_keep_downloads_alive_on_screen_off">स्क्रीन बंद रहने पर डाउनलोड चालू रखें</string>
 </resources>

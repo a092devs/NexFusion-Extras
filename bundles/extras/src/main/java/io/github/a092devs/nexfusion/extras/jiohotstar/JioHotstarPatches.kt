@@ -11,6 +11,7 @@ import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XC_MethodReplacement
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
+import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
 import io.github.a092devs.nexfusion.extras.jiohotstar.fingerprints.abConfig_getUseSecureViewMethod
 import io.github.a092devs.nexfusion.extras.jiohotstar.fingerprints.downloadInfo_getIsPremiumMethod
 import io.github.a092devs.nexfusion.extras.jiohotstar.fingerprints.hdr_isDolbyVisionSupportedMethod
@@ -54,39 +55,16 @@ val RemoveAdsPatch = patch(
 
 val EnableScreenshotsPatch = patch(
     name = "Enable screenshots",
-    description = "Disables FLAG_SECURE and SurfaceView secure flag restrictions for screenshots and screen recording.",
+    description = "Disables FLAG_SECURE, SurfaceView/SurfaceControl secure flags, and Widevine L1 black-screen protection for screenshots and screen recording.",
     use = false,
 ) {
     runCatching {
         abConfig_getUseSecureViewMethod.hookMethod(XC_MethodReplacement.returnConstant(false))
-        XposedHelpers.findAndHookMethod(
-            Window::class.java,
-            "setFlags",
-            Int::class.javaPrimitiveType,
-            Int::class.javaPrimitiveType,
-            object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    val flags = param.args[0] as Int
-                    val mask = param.args[1] as Int
-                    param.args[0] = flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
-                    param.args[1] = mask and WindowManager.LayoutParams.FLAG_SECURE.inv()
-                }
-            },
-        )
-        XposedHelpers.findAndHookMethod(
-            SurfaceView::class.java,
-            "setSecure",
-            Boolean::class.javaPrimitiveType,
-            object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    param.args[0] = false
-                }
-            },
-        )
-        PatcherLog.info { "JioHotstar: Enable screenshots hooks registered" }
     }.onFailure {
-        PatcherLog.error(it) { "JioHotstar: Enable screenshots hook failed" }
+        PatcherLog.info(it) { "JioHotstar: abConfig_getUseSecureViewMethod hook skipped" }
     }
+    installScreenshotBypass(tag = "JioHotstar", classLoader = classLoader, downgradeMediaDrmToL3 = true)
+    PatcherLog.info { "JioHotstar: Enable screenshots hooks registered" }
 }
 
 val ForceHDR10Patch = patch(

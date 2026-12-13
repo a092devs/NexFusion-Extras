@@ -4,6 +4,17 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.26
+
+- **Screenshots & Screen Recording**
+  - Fixed black-screen screenshots during protected video playback in **Crunchyroll** and **JioHotstar**.
+  - Updated screenshot and screen-recording bypass support across **Crunchyroll**, **JioHotstar**, **Instagram**, **Telegram** (and supported clients), and **TikTok**.
+- **Crunchyroll**
+  - Added **Keep downloads alive on screen off** so offline downloads continue reliably when the screen turns off.
+  - Fixed **Hide Cast** and **Disable background services** compatibility on newer Crunchyroll versions.
+- **NokoPrint**
+  - Fixed **Block Ads**, **Block Trackers**, **Remove Extra Files**, **Printer-Compatible Connections**, and **Skip Welcome Screen** on newer NokoPrint versions.
+
 ## 1.0.25
 
 - **New App Support**

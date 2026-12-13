@@ -475,3 +475,113 @@ val CrunchyrollOfflinePlaybackLoop = patch(
         }
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: OfflinePlaybackLoop hook failed" } }
 }
+
+val CrunchyrollDownloadKeepAlive = patch(
+    name = "Keep downloads alive on screen off",
+    description = "Keeps offline downloads running with the screen off by holding a bounded partial wake lock, delaying premature foreground service teardown between queued episodes, and unpausing DownloadManager at startup.",
+    use = false,
+) {
+    val wakeLockLock = Any()
+    var wakeLock: android.os.PowerManager.WakeLock? = null
+    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    var pendingStop: Runnable? = null
+
+    fun cancelPendingStop() {
+        synchronized(wakeLockLock) {
+            pendingStop?.let { mainHandler.removeCallbacks(it) }
+            pendingStop = null
+        }
+    }
+
+    fun acquireWakeLock(context: Context?) {
+        if (context == null) return
+        synchronized(wakeLockLock) {
+            cancelPendingStop()
+            runCatching {
+                if (wakeLock == null) {
+                    val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                    wakeLock = pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NexFusion:CrunchyrollDownloadWakeLock")?.apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                wakeLock?.acquire(6L * 60L * 60L * 1000L)
+            }
+        }
+    }
+
+    fun releaseWakeLock() {
+        synchronized(wakeLockLock) {
+            cancelPendingStop()
+            runCatching {
+                if (wakeLock?.isHeld == true) wakeLock?.release()
+            }
+        }
+    }
+
+    runCatching {
+        NotificationsDismissServiceOnStartCommandFingerprint.hookMethod {
+            before { param ->
+                acquireWakeLock(param.thisObject as? Context)
+            }
+        }
+        val serviceCls = NotificationsDismissServiceOnStartCommandFingerprint.method.declaringClass
+        XposedBridge.hookAllMethods(
+            serviceCls,
+            "stopForeground",
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) = releaseWakeLock()
+            },
+        )
+        XposedBridge.hookAllMethods(
+            serviceCls,
+            "onDestroy",
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) = releaseWakeLock()
+            },
+        )
+    }.onFailure { PatcherLog.info(it) { "Crunchyroll: DownloadKeepAlive service hook failed" } }
+
+    runCatching {
+        NotificationsDismissServiceOnTaskRemovedFingerprint.hookMethod {
+            before { releaseWakeLock() }
+        }
+    }.onFailure { PatcherLog.info(it) { "Crunchyroll: DownloadKeepAlive onTaskRemoved hook failed" } }
+
+    runCatching {
+        NotificationsDismissServiceWrapperPutFingerprint.hookMethod {
+            before { cancelPendingStop() }
+        }
+        NotificationsDismissServiceWrapperStopIfEmptyFingerprint.hookMethod(
+            io.github.a092devs.nexfusion.scopedHook(
+                org.luckypray.dexkit.wrap.DexMethod("Landroid/content/Context;->stopService(Landroid/content/Intent;)Z").toMember()
+            ) {
+                before { param ->
+                    val ctx = param.thisObject as? Context ?: return@before
+                    val intent = param.args.getOrNull(0) as? android.content.Intent ?: return@before
+                    synchronized(wakeLockLock) {
+                        cancelPendingStop()
+                        val runnable = Runnable {
+                            releaseWakeLock()
+                            runCatching { ctx.stopService(intent) }
+                        }
+                        pendingStop = runnable
+                        mainHandler.postDelayed(runnable, 15_000L)
+                    }
+                    param.result = true
+                }
+            },
+        )
+    }.onFailure { PatcherLog.info(it) { "Crunchyroll: DownloadKeepAlive wrapper hook failed" } }
+
+    runCatching {
+        val resumed = AtomicBoolean(false)
+        ExoDownloadingModuleGetDownloadManagerFingerprint.hookMethod {
+            after { param ->
+                val dm = param.result ?: return@after
+                if (resumed.compareAndSet(false, true)) {
+                    runCatching { dm.javaClass.getMethod("resumeDownloads").invoke(dm) }
+                }
+            }
+        }
+    }.onFailure { PatcherLog.info(it) { "Crunchyroll: DownloadKeepAlive resumeDownloads hook failed" } }
+}

@@ -21,6 +21,7 @@ import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.PatchExecutor
+import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
 import io.github.a092devs.nexfusion.extras.instagram.download.DownloadMedia
 import io.github.a092devs.nexfusion.hookMethod
 import io.github.a092devs.nexfusion.morphe.AccessFlags
@@ -634,40 +635,9 @@ val AllowScreenshots = igPatch(
     description = "Clears FLAG_SECURE and blocks screenshot/screen-recording detection so you can capture anything without notifying others.",
     use = false,
 ) {
-    val hook = object : XC_MethodHook() {
-        override fun beforeHookedMethod(param: MethodHookParam) {
-            when (param.method.name) {
-                "setFlags", "addFlags" -> {
-                    val flags = param.args.getOrNull(0) as? Int ?: return
-                    param.args[0] = withoutSecure(flags)
-                }
-                "setAttributes" -> clearSecure(param.args.getOrNull(0))
-                "addView", "updateViewLayout" -> clearSecure(param.args.getOrNull(1))
-            }
-        }
-    }
+    installScreenshotBypass(tag = "Instagram", classLoader = classLoader, downgradeMediaDrmToL3 = false)
 
-    // Window and its PhoneWindow implementation; PhoneWindow overrides setAttributes.
-    for (className in listOf("android.view.Window", "com.android.internal.policy.PhoneWindow")) {
-        val window = runCatching { classLoader.loadClass(className) }.getOrNull() ?: continue
-        window.declaredMethods
-            .filter { it.name in listOf("setFlags", "addFlags", "setAttributes") }
-            .forEach { XposedBridge.hookMethod(it, hook) }
-    }
-
-    // WindowManagerImpl receives the LayoutParams the window finally gets.
-    runCatching { classLoader.loadClass("android.view.WindowManagerImpl") }
-        .getOrNull()
-        ?.declaredMethods
-        ?.filter { method ->
-            method.parameterTypes.size == 2 &&
-                method.parameterTypes[0] == View::class.java &&
-                method.parameterTypes[1] == ViewGroup.LayoutParams::class.java &&
-                (method.name == "addView" || method.name == "updateViewLayout")
-        }
-        ?.forEach { XposedBridge.hookMethod(it, hook) }
-
-    // Block Meta's photo library screenshot observer and Android 14+/15+ capture callbacks.
+    // Block Meta's photo library screenshot observer.
     runCatching {
         val observer = classLoader.loadClass("com.facebook.screenshot.ScreenshotContentObserver")
         val onChange = observer.declaredMethods.single {
@@ -678,25 +648,6 @@ val AllowScreenshots = igPatch(
             override fun replaceHookedMethod(param: MethodHookParam): Any? = null
         })
     }.onFailure { PatcherLog.info(it) { "NexFusion Instagram: screenshot observer hook skipped" } }
-
-    val noop = object : XC_MethodReplacement() {
-        override fun replaceHookedMethod(param: MethodHookParam): Any? = null
-    }
-    if (Build.VERSION.SDK_INT >= 34) {
-        for (className in listOf("android.app.Activity", "androidx.activity.ComponentActivity")) {
-            val activity = runCatching { classLoader.loadClass(className) }.getOrNull() ?: continue
-            activity.declaredMethods
-                .filter { it.name == "registerScreenCaptureCallback" && it.parameterTypes.size == 2 }
-                .forEach { XposedBridge.hookMethod(it, noop) }
-        }
-    }
-    if (Build.VERSION.SDK_INT >= 35) {
-        runCatching { classLoader.loadClass("android.view.WindowManagerImpl") }
-            .getOrNull()
-            ?.declaredMethods
-            ?.filter { it.name == "addScreenRecordingCallback" || it.name == "removeScreenRecordingCallback" }
-            ?.forEach { XposedBridge.hookMethod(it, noop) }
-    }
 
     PatcherLog.info { "NexFusion Instagram: FLAG_SECURE and screenshot detection hooks installed" }
 }

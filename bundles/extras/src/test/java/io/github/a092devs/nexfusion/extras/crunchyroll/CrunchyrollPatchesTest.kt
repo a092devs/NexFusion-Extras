@@ -10,7 +10,7 @@ class CrunchyrollPatchesTest {
 
     @Test
     fun `bundle includes all expected crunchyroll patches`() {
-        assertEquals(23, CrunchyrollPatches.size)
+        assertEquals(24, CrunchyrollPatches.size)
         val names = CrunchyrollPatches.map { it.name }.toSet()
         assertTrue(names.contains("Picture-in-Picture"))
         assertTrue(names.contains("Hide Cast"))
@@ -28,6 +28,7 @@ class CrunchyrollPatchesTest {
         assertTrue(names.contains("Screen & orientation lock"))
         assertTrue(names.contains("Remaining time toggle"))
         assertTrue(names.contains("Aspect mode cycle & persistence"))
+        assertTrue(names.contains("Keep downloads alive on screen off"))
     }
 
     @Test
@@ -35,7 +36,7 @@ class CrunchyrollPatchesTest {
         val crApp = ExtrasPatches().apps.firstOrNull { it.packageName == "com.crunchyroll.crunchyroid" }
         assertNotNull(crApp)
         assertEquals("Crunchyroll", crApp.appName)
-        assertEquals(23, crApp.patches.size)
+        assertEquals(24, crApp.patches.size)
         assertTrue(crApp.targets.isEmpty(), "Crunchyroll uses universal dynamic hooks")
     }
 }

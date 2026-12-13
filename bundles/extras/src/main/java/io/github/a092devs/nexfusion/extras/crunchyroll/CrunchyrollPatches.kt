@@ -27,4 +27,5 @@ val CrunchyrollPatches = arrayOf(
     CrunchyrollPlaybackSpeed,
     CrunchyrollAssSubtitleStyle,
     CrunchyrollOfflinePlaybackLoop,
+    CrunchyrollDownloadKeepAlive,
 )

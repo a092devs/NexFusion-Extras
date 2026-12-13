@@ -9,6 +9,7 @@
     <string name="patch_desc_hide_cast">Hides Google Cast / Chromecast buttons, player overlays, and mini-controller UI.</string>
     <string name="patch_desc_hide_feed_show_promos">Hides promotional cards, vertical promo rows, floating action buttons, and show-page promo banners.</string>
     <string name="patch_desc_hide_maturity_rating_overlay">Hides the maturity rating overlay when starting or resuming playback.</string>
+    <string name="patch_desc_keep_downloads_alive_on_screen_off">Keeps offline downloads running with the screen off by holding a bounded partial wake lock, delaying premature foreground service teardown between queued episodes, and unpausing DownloadManager at startup.</string>
     <string name="patch_desc_keep_screen_awake">Prevents the screen from dimming or turning off during active navigation and map exploration.</string>
     <string name="patch_desc_manual_video_quality">Replaces the preset quality tiers with manual per-resolution selection and Auto.</string>
     <string name="patch_desc_picture_in_picture">Enables native Picture-in-Picture playback support.</string>
@@ -32,6 +33,7 @@
     <string name="patch_name_hide_cast">Hide Cast</string>
     <string name="patch_name_hide_feed_show_promos">Hide feed &amp; show promos</string>
     <string name="patch_name_hide_maturity_rating_overlay">Hide maturity rating overlay</string>
+    <string name="patch_name_keep_downloads_alive_on_screen_off">Keep downloads alive on screen off</string>
     <string name="patch_name_keep_screen_awake">Keep screen awake</string>
     <string name="patch_name_manual_video_quality">Manual video quality</string>
     <string name="patch_name_picture_in_picture">Picture-in-Picture</string>

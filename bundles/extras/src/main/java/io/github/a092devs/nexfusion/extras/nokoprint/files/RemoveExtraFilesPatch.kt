@@ -1,8 +1,10 @@
 package io.github.a092devs.nexfusion.extras.nokoprint.files
 
+import android.content.res.AssetManager
 import io.github.a092devs.nexfusion.PatcherLog
+import io.github.a092devs.nexfusion.compat.XC_MethodHook
+import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.patch
-import io.github.a092devs.nexfusion.extras.nokoprint.fingerprints.assetManager_openMethod
 
 val RemoveExtraFilesPatch = patch(
     name = "Remove Extra Files",
@@ -10,15 +12,20 @@ val RemoveExtraFilesPatch = patch(
     use = false,
 ) {
     runCatching {
-        assetManager_openMethod.hookMethod {
-            before { param ->
-                val path = param.args[0] as? String ?: return@before
-                if (isAdRelatedAsset(path)) {
-                    PatcherLog.info { "NokoPrint: Blocked access to ad asset: $path" }
-                    throw java.io.FileNotFoundException("Asset blocked: $path")
+        XposedHelpers.findAndHookMethod(
+            AssetManager::class.java,
+            "open",
+            String::class.java,
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val path = param.args.getOrNull(0) as? String ?: return
+                    if (isAdRelatedAsset(path)) {
+                        PatcherLog.info { "NokoPrint: Blocked access to ad asset: $path" }
+                        param.throwable = java.io.FileNotFoundException("Asset blocked: $path")
+                    }
                 }
-            }
-        }
+            },
+        )
         PatcherLog.info { "NokoPrint: Remove Extra Files hook registered" }
     }.onFailure {
         PatcherLog.error(it) { "NokoPrint: Remove Extra Files hook failed" }

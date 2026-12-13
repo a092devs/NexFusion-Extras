@@ -24,12 +24,16 @@ internal object CastDependenciesCtorGateFingerprint : Fingerprint(
     name = "<init>",
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
+    custom = {
+        declaredClass {
+            addInterface("com.ellation.crunchyroll.cast.dependencies.CastDependencies")
+        }
+    },
     filters = listOf(
         opcode(Opcode.SGET_OBJECT),
         methodCall(returnType = "Z", parameters = listOf("L"), location = MatchAfterImmediately()),
         opcode(Opcode.MOVE_RESULT, location = MatchAfterImmediately()),
         opcode(Opcode.IPUT_BOOLEAN, location = MatchAfterImmediately()),
-        string("getLocale()Ljava/util/Locale;"),
     ),
 )
 
@@ -693,4 +697,65 @@ internal object QualityTrackSelectorConstructorFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
     parameters = listOf("L", "L", "L", "Z"),
     filters = listOf(string("playerState"), string("settingsValuesState")),
+)
+
+internal object NotificationsDismissServiceOnStartCommandFingerprint : Fingerprint(
+    definingClass = "Lcom/ellation/crunchyroll/presentation/download/notification/NotificationsDismissService;",
+    name = "onStartCommand",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("Landroid/content/Intent;", "I", "I"),
+    returnType = "I",
+    filters = listOf(
+        methodCall(definingClass = "Landroid/app/Service;", name = "startForeground"),
+        string("foreground entered startId="),
+    ),
+)
+
+internal object NotificationsDismissServiceOnTaskRemovedFingerprint : Fingerprint(
+    classFingerprint = NotificationsDismissServiceOnStartCommandFingerprint,
+    name = "onTaskRemoved",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("Landroid/content/Intent;"),
+    returnType = "V",
+)
+
+internal object NotificationsDismissServiceWrapperPutFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = listOf("L"),
+    returnType = "V",
+    filters = listOf(
+        string("notificationsMap"),
+        methodCall(definingClass = "Ljava/util/Map;", name = "remove"),
+        methodCall(definingClass = "Ljava/util/Map;", name = "isEmpty", returnType = "Z"),
+        methodCall(definingClass = "Ljava/util/Map;", name = "put"),
+    ),
+)
+
+internal object NotificationsDismissServiceWrapperStopIfEmptyFingerprint : Fingerprint(
+    classFingerprint = NotificationsDismissServiceWrapperPutFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = emptyList(),
+    returnType = "V",
+    filters = listOf(
+        methodCall(
+            definingClass = "Landroid/content/Context;",
+            name = "stopService",
+            parameters = listOf("Landroid/content/Intent;"),
+            returnType = "Z",
+        ),
+    ),
+)
+
+internal object ExoDownloadingModuleClassFingerprint : Fingerprint(
+    filters = listOf(string("exo-down")),
+)
+
+internal object ExoDownloadingModuleGetDownloadManagerFingerprint : Fingerprint(
+    classFingerprint = ExoDownloadingModuleClassFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    parameters = emptyList(),
+    filters = listOf(
+        string("applicationContext"),
+        methodCall(definingClass = "Ljava/util/concurrent/Executors;", name = "newFixedThreadPool"),
+    ),
 )

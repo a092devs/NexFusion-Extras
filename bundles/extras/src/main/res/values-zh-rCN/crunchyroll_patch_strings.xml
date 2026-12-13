@@ -46,4 +46,6 @@
     <string name="patch_name_suppress_bloat_workers">屏蔽冗余后台任务</string>
     <string name="patch_name_suppress_modals_prompts">屏蔽弹窗与提示</string>
     <string name="patch_name_up_next_banner_window">下一集横幅显示窗口</string>
+    <string name="patch_desc_keep_downloads_alive_on_screen_off">通过在息屏时保持有限的唤醒锁并防止下载前台服务过早停止，让离线下载在息屏后继续运行。</string>
+    <string name="patch_name_keep_downloads_alive_on_screen_off">息屏时保持下载运行</string>
 </resources>
