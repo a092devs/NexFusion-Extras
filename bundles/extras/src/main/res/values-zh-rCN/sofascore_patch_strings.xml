@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_sofascore_disable_ads">禁用广告</string>
+    <string name="patch_desc_sofascore_disable_ads">禁用 Sofascore 广告及广告 SDK 初始化。</string>
+    <string name="patch_name_sofascore_enable_premium">解锁高级版</string>
+    <string name="patch_desc_sofascore_enable_premium">解锁 Sofascore 客户端高级版功能。</string>
+    <string name="patch_name_sofascore_hide_betting_content">隐藏博彩内容</string>
+    <string name="patch_desc_sofascore_hide_betting_content">隐藏赔率、推广活动及博彩注册链接。</string>
+    <string name="patch_name_sofascore_hide_gambling_warning">隐藏博彩提示弹窗</string>
+    <string name="patch_desc_sofascore_hide_gambling_warning">打开包含赔率的比赛页面时跳过责任博彩提示弹窗。</string>
+    <string name="patch_name_sofascore_hide_ai_insights">隐藏 AI 洞察</string>
+    <string name="patch_desc_sofascore_hide_ai_insights">在比赛页面隐藏 AI 生成的比赛洞察内容。</string>
+    <string name="patch_name_sofascore_hide_predictions">隐藏预测与挑战</string>
+    <string name="patch_desc_sofascore_hide_predictions">禁用每周挑战提醒通知与检查。</string>
+    <string name="patch_name_sofascore_block_promotional_dialogs">拦截推广弹窗</string>
+    <string name="patch_desc_sofascore_block_promotional_dialogs">在比赛详情页面自动关闭推广底部弹窗。</string>
+    <string name="patch_name_sofascore_disable_telemetry">禁用遥测</string>
+    <string name="patch_desc_sofascore_disable_telemetry">屏蔽 Sofascore 分析、Firebase 应用内消息与性能监控。</string>
+    <string name="patch_name_sofascore_disable_update_prompts">禁用更新提示</string>
+    <string name="patch_desc_sofascore_disable_update_prompts">隐藏信息流中的应用内更新卡片。</string>
+    <string name="patch_name_sofascore_turn_off_video_autoplay">关闭视频自动播放</string>
+    <string name="patch_desc_sofascore_turn_off_video_autoplay">精彩集锦视频改为等待点击后再播放。</string>
+    <string name="patch_name_sofascore_keep_screen_on">比赛页面保持屏幕常亮</string>
+    <string name="patch_desc_sofascore_keep_screen_on">打开比赛页面时保持屏幕常亮。</string>
+    <string name="patch_name_sofascore_open_links_in_browser">在浏览器中打开链接</string>
+    <string name="patch_desc_sofascore_open_links_in_browser">使用默认浏览器而非应用内浏览器打开外部链接。</string>
+</resources>

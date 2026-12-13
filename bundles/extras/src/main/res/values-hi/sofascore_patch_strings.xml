@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_sofascore_disable_ads">ऐड्स बंद करें</string>
+    <string name="patch_desc_sofascore_disable_ads">Sofascore ऐड्स और ऐड SDK इनिशियलाइज़ेशन को बंद करता है।</string>
+    <string name="patch_name_sofascore_enable_premium">प्रीमियम अनलॉक करें</string>
+    <string name="patch_desc_sofascore_enable_premium">Sofascore क्लाइंट-साइड प्रीमियम फ़ीचर्स को अनलॉक करता है।</string>
+    <string name="patch_name_sofascore_hide_betting_content">बेटिंग कंटेंट छिपाएँ</string>
+    <string name="patch_desc_sofascore_hide_betting_content">बेटिंग ऑड्स, प्रमोशन और साइन-अप लिंक छिपाता है।</string>
+    <string name="patch_name_sofascore_hide_gambling_warning">जुए की चेतावनी पॉप-अप छिपाएँ</string>
+    <string name="patch_desc_sofascore_hide_gambling_warning">ऑड्स वाला मैच खोलने पर आने वाली चेतावनी पॉप-अप को स्किप करता है।</string>
+    <string name="patch_name_sofascore_hide_ai_insights">AI इनसाइट्स छिपाएँ</string>
+    <string name="patch_desc_sofascore_hide_ai_insights">मैच पेज पर AI द्वारा बनाए गए मैच इनसाइट्स छिपाता है।</string>
+    <string name="patch_name_sofascore_hide_predictions">भविष्यवाणियाँ और चैलेंज छिपाएँ</string>
+    <string name="patch_desc_sofascore_hide_predictions">वीकली चैलेंज अलार्म नोटिफिकेशन और रिमाइंडर जांच को बंद करता है।</string>
+    <string name="patch_name_sofascore_block_promotional_dialogs">प्रमोशनल डायलॉग ब्लॉक करें</string>
+    <string name="patch_desc_sofascore_block_promotional_dialogs">मैच डिटेल स्क्रीन पर प्रमोशनल बॉटम शीट को बंद करता है।</string>
+    <string name="patch_name_sofascore_disable_telemetry">टेलीमेट्री बंद करें</string>
+    <string name="patch_desc_sofascore_disable_telemetry">Sofascore एनालिटिक्स, Firebase इन-ऐप मैसेजिंग और परफॉर्मेंस मॉनिटरिंग को ब्लॉक करता है।</string>
+    <string name="patch_name_sofascore_disable_update_prompts">अपडेट प्रॉम्प्ट बंद करें</string>
+    <string name="patch_desc_sofascore_disable_update_prompts">फ़ीड में इन-ऐप अपडेट कार्ड को छिपाता है।</string>
+    <string name="patch_name_sofascore_turn_off_video_autoplay">वीडियो ऑटोप्ले बंद करें</string>
+    <string name="patch_desc_sofascore_turn_off_video_autoplay">हाइलाइट वीडियो को अपने आप चलाने के बजाय टैप करने तक रोकता है।</string>
+    <string name="patch_name_sofascore_keep_screen_on">मैच के दौरान स्क्रीन ऑन रखें</string>
+    <string name="patch_desc_sofascore_keep_screen_on">मैच पेज खुला रहने के दौरान स्क्रीन को चालू रखता है।</string>
+    <string name="patch_name_sofascore_open_links_in_browser">लिंक ब्राउज़र में खोलें</string>
+    <string name="patch_desc_sofascore_open_links_in_browser">इन-ऐप ब्राउज़र के बजाय बाहरी लिंक को डिफ़ॉल्ट ब्राउज़र में खोलता है।</string>
+</resources>

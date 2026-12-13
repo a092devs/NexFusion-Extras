@@ -874,15 +874,23 @@ val DownloadMedia = patch(
     fun <T> optional(name: String, find: () -> T) =
         runCatching(find).onFailure { PatcherLog.error(it) { "$name not found" } }.getOrNull()
     val mediaClass = optional("Media class") { ::mediaClassRef.clazz }
+    val liveTreeListGetter = runCatching { ::mediaLiveTreeListGetter.method.apply { isAccessible = true } }.getOrNull()
+    val liveTreeClassGetter = runCatching { ::mediaLiveTreeClassGetter.method.apply { isAccessible = true } }.getOrNull()
+    val liveTreeNodeGetter = runCatching { ::mediaLiveTreeNodeGetter.method.apply { isAccessible = true } }.getOrNull()
+    val liveTreeStringGetter = runCatching { ::liveTreeStringGetter.method.apply { isAccessible = true } }.getOrNull()
+    val hasLiveTree = liveTreeListGetter != null && liveTreeClassGetter != null
     val extractor = MediaExtractor(
         classLoader,
         mediaClass,
-        optional("Media image getter") { ::mediaImageInfoGetter.method },
-        optional("Media video getter") { ::mediaVideoVersionsGetter.method },
-        optional("Media carousel getter") { ::mediaCarouselGetter.method },
+        if (hasLiveTree) null else optional("Media image getter") { ::mediaImageInfoGetter.method },
+        if (hasLiveTree) null else optional("Media video getter") { ::mediaVideoVersionsGetter.method },
+        if (hasLiveTree) null else optional("Media carousel getter") { ::mediaCarouselGetter.method },
         optional("Video width getter") { ::videoVersionWidthGetter.method },
         optional("Video height getter") { ::videoVersionHeightGetter.method },
-        optional("Media dash manifest getter") { ::mediaDashManifestGetter.method },
+        if (hasLiveTree) null else optional("Media dash manifest getter") { ::mediaDashManifestGetter.method },
+        liveTreeListGetter,
+        liveTreeClassGetter,
+        liveTreeStringGetter,
         ::log,
     )
     val dialog = InstagramDialog(
@@ -909,9 +917,11 @@ val DownloadMedia = patch(
         return field.getInt(state)
     }
     val mediaUserGetter =
-        optional("Media user getter") { ::mediaUserGetter.method.apply { isAccessible = true } }
+        if (hasLiveTree) null
+        else optional("Media user getter") { ::mediaUserGetter.method.apply { isAccessible = true } }
     val userUsernameGetter =
-        optional("Username getter") { ::userUsernameGetter.method.apply { isAccessible = true } }
+        if (liveTreeStringGetter != null) null
+        else optional("Username getter") { ::userUsernameGetter.method.apply { isAccessible = true } }
 
     /**
      * The username of the poster of [media], for the per-username folders. Missing getters, or a build that renamed
@@ -919,7 +929,11 @@ val DownloadMedia = patch(
      */
     fun usernameOf(media: Any): String? = runCatching {
         val user = mediaUserGetter?.invoke(media)
-        if (user == null) null else userUsernameGetter?.invoke(user) as? String
+            ?: liveTreeNodeGetter?.invoke(media, "user".hashCode())
+        if (user == null) null else {
+            (userUsernameGetter?.invoke(user) as? String)
+                ?: (liveTreeStringGetter?.invoke(user, "username".hashCode()) as? String)
+        }
     }.onFailure { log("username not read: $it") }.getOrNull()
     val icon = appContext.resources.getIdentifier("instagram_download_outline_24", "drawable", appContext.packageName)
     val audioIcon = appContext.resources.getIdentifier("instagram_audio_extract_outline_24", "drawable", appContext.packageName).takeIf { it != 0 }

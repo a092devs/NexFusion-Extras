@@ -4,6 +4,16 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.25
+
+- **New App Support**
+  - Added support for **SofaScore** (ad-free experience, unlocked VIP/Pro features, and custom layout/feed options).
+- **Restored Apps**
+  - Brought back support for **Amazon Prime Video**, **JioHotstar**, and **Telegram** (along with supported Telegram clients).
+- **Instagram**
+  - Fixed media downloading (including carousels and poster usernames) on newer Instagram builds.
+  - Fixed the option to remove the extra space under the bottom navigation bar.
+
 ## 1.0.24
 
 - **WhatsApp**

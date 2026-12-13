@@ -26,6 +26,9 @@ internal class MediaExtractor(
     private val videoWidthGetter: Method?,
     private val videoHeightGetter: Method?,
     private val dashManifestGetter: Method? = null,
+    private val liveTreeListGetter: Method? = null,
+    private val liveTreeClassGetter: Method? = null,
+    private val liveTreeStringGetter: Method? = null,
     private val log: (String) -> Unit,
 ) {
     constructor(
@@ -37,6 +40,9 @@ internal class MediaExtractor(
         videoWidthGetter: Method?,
         videoHeightGetter: Method?,
         dashManifestGetter: Method? = null,
+        liveTreeListGetter: Method? = null,
+        liveTreeClassGetter: Method? = null,
+        liveTreeStringGetter: Method? = null,
         log: (String) -> Unit,
     ) : this(
         mediaClass,
@@ -49,6 +55,9 @@ internal class MediaExtractor(
         videoWidthGetter?.apply { isAccessible = true },
         videoHeightGetter?.apply { isAccessible = true },
         dashManifestGetter?.apply { isAccessible = true },
+        liveTreeListGetter?.apply { isAccessible = true },
+        liveTreeClassGetter?.apply { isAccessible = true },
+        liveTreeStringGetter?.apply { isAccessible = true },
         log,
     )
 
@@ -75,7 +84,8 @@ internal class MediaExtractor(
      * The items of [media], one for each item of a carousel.
      */
     fun items(media: Any): List<Item> {
-        val children = get(carouselGetter, media) as? List<*>
+        val children = (get(carouselGetter, media) as? List<*>)
+            ?: (getByHash(liveTreeListGetter, media, CAROUSEL_MEDIA_HASH) as? List<*>)
             ?: lists(mediaData(media)).firstOrNull { list -> list.firstOrNull()?.let { mediaClass?.isInstance(it) == true } == true }
         if (!children.isNullOrEmpty()) {
             log("carousel of ${children.size} items")
@@ -85,7 +95,8 @@ internal class MediaExtractor(
     }
 
     private fun item(media: Any): Item? {
-        val versions = get(videoVersionsGetter, media) as? List<*>
+        val versions = (get(videoVersionsGetter, media) as? List<*>)
+            ?: (getByHash(liveTreeListGetter, media, VIDEO_VERSIONS_HASH) as? List<*>)
             ?: lists(mediaData(media)).firstOrNull { list ->
                 list.firstOrNull()?.let(videoVersionClass::isInstance) == true
             }
@@ -96,6 +107,7 @@ internal class MediaExtractor(
         }.distinctBy { it.url }
 
         val imageInfo = get(imageInfoGetter, media)
+            ?: getByHashClass(liveTreeClassGetter, media, IMAGE_VERSIONS2_HASH, imageInfoClass)
             ?: mediaData(media).let { data ->
                 fields(data.javaClass).firstOrNull { imageInfoClass.isAssignableFrom(it.type) }?.get(data)
             }
@@ -111,7 +123,8 @@ internal class MediaExtractor(
                 .distinctBy { it.url }
                 .sortedByDescending { it.width.toLong() * it.height }
         }
-        val manifest = get(dashManifestGetter, media) as? String
+        val manifest = (get(dashManifestGetter, media) as? String)
+            ?: (getByHash(liveTreeStringGetter, media, VIDEO_DASH_MANIFEST_HASH) as? String)
         val audioUrl = DashManifest.bestAudioUrl(manifest)
         val video = videoVariants.firstOrNull()?.url
         val image = imageVariants.firstOrNull()?.url
@@ -137,6 +150,21 @@ internal class MediaExtractor(
 
     private fun get(getter: Method?, owner: Any): Any? = getter?.let {
         runCatching { it.invoke(owner) }.onFailure { e -> log("${it.name} failed: $e") }.getOrNull()
+    }
+
+    private fun getByHash(getter: Method?, owner: Any, hash: Int): Any? = getter?.let {
+        runCatching { it.invoke(owner, hash) }.getOrNull()
+    }
+
+    private fun getByHashClass(getter: Method?, owner: Any, hash: Int, clazz: Class<*>): Any? = getter?.let {
+        runCatching { it.invoke(owner, hash, clazz) }.getOrNull()
+    }
+
+    private companion object {
+        val CAROUSEL_MEDIA_HASH = "carousel_media".hashCode()
+        val VIDEO_VERSIONS_HASH = "video_versions".hashCode()
+        val IMAGE_VERSIONS2_HASH = "image_versions2".hashCode()
+        val VIDEO_DASH_MANIFEST_HASH = "video_dash_manifest".hashCode()
     }
 
     /**

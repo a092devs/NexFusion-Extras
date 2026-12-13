@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_skip_ads">تخطي الإعلانات</string>
+    <string name="patch_desc_skip_ads">يفرض المشغل القديم ويعيد خطة إعلانات فارغة لتخطي فواصل الإعلانات قبل التشغيل وأثناءه.</string>
+    <string name="patch_name_disable_ai">تعطيل الذكاء الاصطناعي</string>
+    <string name="patch_desc_disable_ai">يوقف دردشة Alexa+ AI داخل التطبيق وزرها العائم والوضع المصاحب.</string>
+    <string name="patch_name_block_analytics_tracking">حظر التحليلات والتتبع</string>
+    <string name="patch_desc_block_analytics_tracking">يقطع إرسال مقاييس Amazon Minerva دون إرسال دفعات القياس عن بُعد.</string>
+    <string name="patch_name_disable_auto_updates">تعطيل التحديثات التلقائية</string>
+    <string name="patch_desc_disable_auto_updates">يخفي مطالبات التحديث وفحوصات التحديث داخل تطبيق Prime Video.</string>
+    <string name="patch_name_hide_device_identifiers">إخفاء معرّفات الجهاز</string>
+    <string name="patch_desc_hide_device_identifiers">يخفي معرّف Android ID ومعرّف إعلانات Google عن تتبع Prime Video.</string>
+</resources>

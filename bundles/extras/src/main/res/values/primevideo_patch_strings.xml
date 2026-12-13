@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_skip_ads">Skip ads</string>
+    <string name="patch_desc_skip_ads">Forces the legacy player and returns an empty ad plan so pre-roll and mid-roll ad breaks are skipped.</string>
+    <string name="patch_name_disable_ai">Disable AI</string>
+    <string name="patch_desc_disable_ai">Turns off Alexa+ in-app AI chat, its floating button, and companion mode.</string>
+    <string name="patch_name_block_analytics_tracking">Block analytics &amp; tracking</string>
+    <string name="patch_desc_block_analytics_tracking">Short-circuits Amazon Minerva metrics transmission without sending telemetry batches.</string>
+    <string name="patch_name_disable_auto_updates">Disable auto-updates</string>
+    <string name="patch_desc_disable_auto_updates">Suppresses Prime Video in-app update prompts and update checks.</string>
+    <string name="patch_name_hide_device_identifiers">Hide device identifiers</string>
+    <string name="patch_desc_hide_device_identifiers">Masks Android ID and Google Advertising ID from Prime Video tracking.</string>
+</resources>

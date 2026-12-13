@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_sofascore_disable_ads">تعطيل الإعلانات</string>
+    <string name="patch_desc_sofascore_disable_ads">يعطل إعلانات Sofascore وتهيئة حزم الإعلانات.</string>
+    <string name="patch_name_sofascore_enable_premium">تفعيل Premium</string>
+    <string name="patch_desc_sofascore_enable_premium">يفتح ميزات Sofascore Premium من جهة العميل.</string>
+    <string name="patch_name_sofascore_hide_betting_content">إخفاء محتوى المراهنات</string>
+    <string name="patch_desc_sofascore_hide_betting_content">يخفي احتمالات المراهنات والعروض الترويجية وروابط التسجيل.</string>
+    <string name="patch_name_sofascore_hide_gambling_warning">إخفاء نافذة تحذير المقامرة</string>
+    <string name="patch_desc_sofascore_hide_gambling_warning">يتخطى نافذة التحذير عند فتح مباراة تحتوي على احتمالات.</string>
+    <string name="patch_name_sofascore_hide_ai_insights">إخفاء رؤى الذكاء الاصطناعي</string>
+    <string name="patch_desc_sofascore_hide_ai_insights">يخفي تحليلات الذكاء الاصطناعي في صفحات المباريات.</string>
+    <string name="patch_name_sofascore_hide_predictions">إخفاء التوقعات والتحديات</string>
+    <string name="patch_desc_sofascore_hide_predictions">يعطل تنبيهات التحدي الأسبوعي وفحوصات التذكير.</string>
+    <string name="patch_name_sofascore_block_promotional_dialogs">حظر النوافذ الترويجية</string>
+    <string name="patch_desc_sofascore_block_promotional_dialogs">يغلق النوافذ الترويجية السفلية في شاشات تفاصيل المباريات.</string>
+    <string name="patch_name_sofascore_disable_telemetry">تعطيل القياس عن بُعد</string>
+    <string name="patch_desc_sofascore_disable_telemetry">يحظر تحليلات Sofascore ورسائل Firebase ومراقبة الأداء.</string>
+    <string name="patch_name_sofascore_disable_update_prompts">تعطيل مطالبات التحديث</string>
+    <string name="patch_desc_sofascore_disable_update_prompts">يخفي بطاقة التحديث داخل التطبيق في الخلاصة.</string>
+    <string name="patch_name_sofascore_turn_off_video_autoplay">إيقاف التشغيل التلقائي للفيديو</string>
+    <string name="patch_desc_sofascore_turn_off_video_autoplay">يجهز مقاطع الفيديو البارزة دون تشغيلها تلقائيًا.</string>
+    <string name="patch_name_sofascore_keep_screen_on">إبقاء الشاشة مضاءة أثناء المباريات</string>
+    <string name="patch_desc_sofascore_keep_screen_on">يبقي الشاشة نشطة أثناء فتح صفحة المباراة.</string>
+    <string name="patch_name_sofascore_open_links_in_browser">فتح الروابط في المتصفح</string>
+    <string name="patch_desc_sofascore_open_links_in_browser">يفتح الروابط الخارجية في المتصفح الافتراضي بدلاً من المتصفح الداخلي.</string>
+</resources>

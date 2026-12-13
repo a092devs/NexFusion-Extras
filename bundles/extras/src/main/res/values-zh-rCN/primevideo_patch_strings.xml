@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_skip_ads">跳过广告</string>
+    <string name="patch_desc_skip_ads">强制使用旧版播放器并返回空广告计划，跳过片头和片中广告。</string>
+    <string name="patch_name_disable_ai">禁用 AI 助手</string>
+    <string name="patch_desc_disable_ai">关闭 Alexa+ 应用内 AI 聊天、悬浮按钮和伴随模式。</string>
+    <string name="patch_name_block_analytics_tracking">屏蔽分析与追踪</string>
+    <string name="patch_desc_block_analytics_tracking">拦截 Amazon Minerva 遥测批量上传。</string>
+    <string name="patch_name_disable_auto_updates">禁用自动更新</string>
+    <string name="patch_desc_disable_auto_updates">屏蔽 Prime Video 应用内更新检测与提示。</string>
+    <string name="patch_name_hide_device_identifiers">隐藏设备标识符</string>
+    <string name="patch_desc_hide_device_identifiers">向 Prime Video 追踪组件隐藏 Android ID。</string>
+</resources>

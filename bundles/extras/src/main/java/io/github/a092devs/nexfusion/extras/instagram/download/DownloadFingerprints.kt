@@ -73,6 +73,12 @@ internal fun DexKitBridge.resolveMediaClassData(): ClassData {
         val cls = findClass {
             matcher {
                 className(name, StringMatchType.Equals)
+                addField { type = "com.instagram.pando.livetree.LiveTreeJNI" }
+                addField { type = "com.instagram.model.mediasize.ExtendedImageUrl" }
+            }
+        }.firstOrNull() ?: findClass {
+            matcher {
+                className(name, StringMatchType.Equals)
                 addField { type = "com.instagram.model.mediasize.ExtendedImageUrl" }
             }
         }.firstOrNull() ?: findClass {
@@ -94,7 +100,7 @@ internal fun DexKitBridge.resolveMediaClassData(): ClassData {
         if (cls != null) return cls
     }
 
-    return (byStrings + byHashes).firstOrNull { !it.name.contains("AudioExample") }
+    return (byStrings + byHashes).firstOrNull { !it.name.contains("AudioExample") && !it.name.contains("NotePog") }
         ?: findClass {
             matcher {
                 addField { type = "com.instagram.model.mediasize.ExtendedImageUrl" }
@@ -223,6 +229,116 @@ val mediaUserGetter = findMethodDirect { resolveUserGetter() }
 val userUsernameGetter = findMethodDirect {
     val userType = resolveUserGetter().returnTypeName ?: USER_CLASS
     pandoGetter(userType, "username", "java.lang.String")
+}
+
+private fun DexKitBridge.resolveLiveTreeInterfaceClass(): ClassData? {
+    val mediaCls = resolveMediaClassData()
+    val callers = findMethod {
+        matcher {
+            paramTypes(mediaCls.name)
+            usingNumbers("carousel_media".hashCode())
+        }
+    }
+    val treeListCall = callers.flatMap { it.invokes }.firstOrNull {
+        it.paramCount == 1 &&
+            it.paramTypeNames[0] == "int" &&
+            it.returnTypeName == "com.google.common.collect.ImmutableList" &&
+            it.declaredClassName != mediaCls.name
+    }
+    return treeListCall?.declaredClass
+}
+
+/** `Media` LiveTreeJNI `(int hash, Class) -> Object` getter (e.g. `C1L` for `image_versions2`). */
+val mediaLiveTreeClassGetter = findMethodDirect {
+    val mediaCls = resolveMediaClassData()
+    findMethod {
+        matcher {
+            declaredClass(mediaCls.name)
+            paramTypes("int", "java.lang.Class")
+            returnType = "java.lang.Object"
+        }
+    }.single()
+}
+
+/** `Media` LiveTreeJNI `(int hash) -> ImmutableList` optional getter (e.g. `Cm0` for `carousel_media`, `video_versions`). */
+val mediaLiveTreeListGetter = findMethodDirect {
+    val mediaCls = resolveMediaClassData()
+    val callers = findMethod {
+        matcher {
+            paramTypes(mediaCls.name)
+            usingNumbers("carousel_media".hashCode())
+        }
+    }
+    val targetName = callers.flatMap { it.invokes }.firstOrNull {
+        it.paramCount == 1 &&
+            it.paramTypeNames[0] == "int" &&
+            it.returnTypeName == "com.google.common.collect.ImmutableList"
+    }?.name
+    if (targetName != null) {
+        findMethod {
+            matcher {
+                declaredClass(mediaCls.name)
+                name = targetName
+                paramTypes("int")
+                returnType = "com.google.common.collect.ImmutableList"
+            }
+        }.single()
+    } else {
+        findMethod {
+            matcher {
+                declaredClass(mediaCls.name)
+                paramTypes("int")
+                returnType = "com.google.common.collect.ImmutableList"
+            }
+        }.first()
+    }
+}
+
+/** `Media` LiveTreeJNI `(int hash) -> TreeNode` optional getter (e.g. `Cm9` for `user`). */
+val mediaLiveTreeNodeGetter = findMethodDirect {
+    val mediaCls = resolveMediaClassData()
+    val treeIface = resolveLiveTreeInterfaceClass()?.name
+    val callers = findMethod {
+        matcher {
+            paramTypes(mediaCls.name)
+            usingNumbers("carousel_media".hashCode())
+        }
+    }
+    val targetName = callers.flatMap { it.invokes }.firstOrNull {
+        it.paramCount == 1 &&
+            it.paramTypeNames[0] == "int" &&
+            (treeIface == null || it.returnTypeName == treeIface)
+    }?.name
+    if (targetName != null && treeIface != null) {
+        findMethod {
+            matcher {
+                declaredClass(mediaCls.name)
+                name = targetName
+                paramTypes("int")
+                returnType = treeIface
+            }
+        }.single()
+    } else {
+        findMethod {
+            matcher {
+                declaredClass(mediaCls.name)
+                paramTypes("int")
+                if (treeIface != null) returnType = treeIface
+            }
+        }.first { it.returnTypeName == treeIface }
+    }
+}
+
+/** LiveTreeJNI `(int hash) -> String` optional getter (e.g. `Cm6` for `video_dash_manifest`, `username`). */
+val liveTreeStringGetter = findMethodDirect {
+    val treeIface = resolveLiveTreeInterfaceClass() ?: resolveMediaClassData()
+    findMethod {
+        matcher {
+            declaredClass(treeIface.name)
+            paramTypes("int")
+            returnType = "java.lang.String"
+        }
+    }.first()
 }
 
 /**

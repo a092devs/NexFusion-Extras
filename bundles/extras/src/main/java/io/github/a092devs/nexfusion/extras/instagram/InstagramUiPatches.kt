@@ -219,9 +219,17 @@ private val bottomNavHeightMethod = findMethodDirect {
             returnType = "int"
             usingStrings("config_showNavigationBar", "_hasNavigationBar_notFound")
         }
-    }.first { md ->
+    }.firstOrNull { md ->
         val p = md.paramTypeNames
         p.isNotEmpty() && p[0].contains("Activity")
+    } ?: findMethod {
+        matcher {
+            returnType = "int"
+            usingStrings("config_showNavigationBar")
+        }
+    }.first { md ->
+        val p = md.paramTypeNames
+        p.isNotEmpty() && (p[0].contains("Activity") || p[0] == "android.content.Context")
     }
 }
 

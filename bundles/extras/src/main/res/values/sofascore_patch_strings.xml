@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_sofascore_disable_ads">Disable ads</string>
+    <string name="patch_desc_sofascore_disable_ads">Disables Sofascore ads and ad SDK initialization.</string>
+    <string name="patch_name_sofascore_enable_premium">Enable Premium</string>
+    <string name="patch_desc_sofascore_enable_premium">Unlocks Sofascore client-side Premium features.</string>
+    <string name="patch_name_sofascore_hide_betting_content">Hide betting content</string>
+    <string name="patch_desc_sofascore_hide_betting_content">Hides betting odds, promotions, and betting sign-up links.</string>
+    <string name="patch_name_sofascore_hide_gambling_warning">Hide gambling warning pop-up</string>
+    <string name="patch_desc_sofascore_hide_gambling_warning">Skips the responsible-gambling pop-up when opening a match with odds.</string>
+    <string name="patch_name_sofascore_hide_ai_insights">Hide AI insights</string>
+    <string name="patch_desc_sofascore_hide_ai_insights">Hides AI-generated match insights on match pages.</string>
+    <string name="patch_name_sofascore_hide_predictions">Hide predictions and challenges</string>
+    <string name="patch_desc_sofascore_hide_predictions">Disables weekly challenge alarm notifications and reminder checks.</string>
+    <string name="patch_name_sofascore_block_promotional_dialogs">Block promotional dialogs</string>
+    <string name="patch_desc_sofascore_block_promotional_dialogs">Dismisses promotional bottom sheets on match detail screens.</string>
+    <string name="patch_name_sofascore_disable_telemetry">Disable telemetry</string>
+    <string name="patch_desc_sofascore_disable_telemetry">Blocks Sofascore analytics, Firebase In-App Messaging, and performance monitoring.</string>
+    <string name="patch_name_sofascore_disable_update_prompts">Disable update prompts</string>
+    <string name="patch_desc_sofascore_disable_update_prompts">Hides the in-app update card in the feed.</string>
+    <string name="patch_name_sofascore_turn_off_video_autoplay">Turn off video autoplay</string>
+    <string name="patch_desc_sofascore_turn_off_video_autoplay">Cues highlight videos instead of autoplaying them.</string>
+    <string name="patch_name_sofascore_keep_screen_on">Keep screen on during matches</string>
+    <string name="patch_desc_sofascore_keep_screen_on">Keeps the screen awake while a match page is open.</string>
+    <string name="patch_name_sofascore_open_links_in_browser">Open links in browser</string>
+    <string name="patch_desc_sofascore_open_links_in_browser">Opens external links in your default browser instead of the in-app browser.</string>
+</resources>
