@@ -4,7 +4,7 @@
   <p><strong>Extended patch bundle for NexFusion covering WhatsApp, Discord, Instagram, TikTok, X, and more.</strong></p>
   <p>
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/v/release/a092devs/NexFusion-Extras?style=flat&color=1f6feb&labelColor=21262d&logo=github&label=Release" alt="Latest Release" /></a>
-    <img src="https://img.shields.io/badge/Targets-21%20App%20Families-238636?style=flat&labelColor=21262d" alt="Targets: 21 App Families" />
+    <img src="https://img.shields.io/badge/Targets-22%20App%20Families-238636?style=flat&labelColor=21262d" alt="Targets: 22 App Families" />
     <a href="https://t.me/NexFusion"><img src="https://img.shields.io/badge/Telegram%20Channel-@NexFusion-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
     <a href="https://t.me/a092devs"><img src="https://img.shields.io/badge/Telegram-@a092devs-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Support" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-d29922?style=flat&labelColor=21262d" alt="GPL-3.0" /></a>
@@ -15,7 +15,7 @@
 
 ## What is this?
 
-**NexFusion Extras** adds patches for 21 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
+**NexFusion Extras** adds patches for 22 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
 You don't need to install files manually — **NexFusion** downloads and updates this bundle directly inside the app.
 
 - **Keep official apps:** Your apps stay untouched and can still be updated from the Google Play Store.
@@ -39,12 +39,13 @@ You don't need to install files manually — **NexFusion** downloads and updates
 ## Supported Apps
 
 <details>
-<summary><b>Social & Messaging (9 App Families)</b> — <i>WhatsApp, WhatsApp Business, Discord, Instagram, X, LinkedIn, Pinterest, TikTok, TikTok Lite, Truecaller</i></summary>
+<summary><b>Social & Messaging (10 App Families)</b> — <i>WhatsApp, WhatsApp Business, Telegram, Discord, Instagram, X, LinkedIn, Pinterest, TikTok, TikTok Lite, Truecaller</i></summary>
 <br>
 
 | App | Package | What's Included |
 |---|---|---|
 | **WhatsApp** | `com.whatsapp` / `com.whatsapp.w4b` | In-app NexFusion settings, Ghost mode, freeze last seen, anti-revoke messages/statuses, edited message history, view-once & status downloader, call blocker, custom theming & adjustable floating bar |
+| **Telegram** | `org.telegram.messenger` *(+ supported clients)* | Ghost mode, anti-delete messages, bypass restricted content & screenshots, hide ads & sponsored messages |
 | **Discord** | `com.discord` | **Valenced** loader for newer Discord versions, live plugin installation, **Themes**, and plugin repositories |
 | **Instagram** | `com.instagram.android` | Download posts/Reels/Stories/Highlights, hide ads, anonymous Story/DM/Live viewing, clean share links, Ghost mode |
 | **X (Twitter)** | `com.twitter.android` | Hide promoted posts/ads, video & GIF download, clean share links, hide Premium upsells |
@@ -57,17 +58,19 @@ You don't need to install files manually — **NexFusion** downloads and updates
 </details>
 
 <details>
-<summary><b>Streaming & Video (1 App)</b> — <i>Crunchyroll</i></summary>
+<summary><b>Streaming & Video (3 Apps)</b> — <i>Crunchyroll, Amazon Prime Video, JioHotstar</i></summary>
 <br>
 
 | App | Package | What's Included |
 |---|---|---|
 | **Crunchyroll** | `com.crunchyroll.crunchyroid` | Picture-in-Picture, custom subtitle styles, auto-skip segments, player gestures, allow screenshots |
+| **Amazon Prime Video** | `com.amazon.avod.thirdpartyclient` | Skip ads, intros, and recaps; allow screenshots |
+| **JioHotstar** | `in.startv.hotstar` | Hide ads, unlock Premium/VIP UI, disable analytics, bypass security/proxy checks |
 
 </details>
 
 <details>
-<summary><b>Utilities & Productivity (8 Apps)</b> — <i>NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3</i></summary>
+<summary><b>Utilities, Productivity & Sports (9 Apps)</b> — <i>NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3, SofaScore</i></summary>
 <br>
 
 | App | Package | What's Included |
@@ -80,6 +83,7 @@ You don't need to install files manually — **NexFusion** downloads and updates
 | **Proton VPN** | `ch.protonvpn.android` | Hide upgrade prompts, unlock NetShield toggles, Guest mode |
 | **1.1.1.1** | `com.cloudflare.onedotonedotonedotone` | Spoof WARP+ Unlimited UI, disable telemetry, optional SSL pinning bypass |
 | **Pydroid 3** | `ru.iiec.pydroid3` | Unlock Premium features, AMOLED dark theme |
+| **SofaScore** | `com.sofascore.results` | Remove ads, unlock VIP/Pro features, customize feed & layout |
 
 </details>
 
