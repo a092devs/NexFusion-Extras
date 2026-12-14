@@ -6,4 +6,8 @@
     <string name="patch_desc_disable_update_prompts">Suppresses Truecaller Play Core and forced in-app update prompts.</string>
     <string name="patch_name_disable_call_button_haptics">Disable call button haptics</string>
     <string name="patch_desc_disable_call_button_haptics">Disables haptic vibration feedback on Truecaller buttons.</string>
+    <string name="patch_name_hide_after_call_screen">Hide after-call screen</string>
+    <string name="patch_desc_hide_after_call_screen">Prevents Truecaller from showing the fullscreen or popup after-call screen when calls end.</string>
+    <string name="patch_name_stop_contact_upload">Stop contact upload</string>
+    <string name="patch_desc_stop_contact_upload">Returns an empty list before uploading phonebook contacts to Truecaller servers.</string>
 </resources>

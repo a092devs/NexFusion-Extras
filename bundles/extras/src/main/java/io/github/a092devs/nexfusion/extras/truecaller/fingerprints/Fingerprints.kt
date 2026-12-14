@@ -4,6 +4,7 @@ import io.github.a092devs.nexfusion.morphe.AccessFlags
 import io.github.a092devs.nexfusion.morphe.Fingerprint
 import io.github.a092devs.nexfusion.morphe.Opcode
 import io.github.a092devs.nexfusion.morphe.fieldAccess
+import io.github.a092devs.nexfusion.morphe.opcode
 import io.github.a092devs.nexfusion.morphe.string
 
 object truecaller_premiumTierMethod : Fingerprint(
@@ -16,7 +17,35 @@ object truecaller_isPremiumMethod : Fingerprint(
     classFingerprint = truecaller_premiumTierMethod,
     returnType = "Z",
     parameters = emptyList(),
-    filters = listOf(string("isPremiumExpired")),
+    filters = listOf(string("isPremiumExpired"), opcode(Opcode.XOR_INT_2ADDR)),
+)
+
+object truecaller_inGracePeriodMethod : Fingerprint(
+    classFingerprint = truecaller_premiumTierMethod,
+    returnType = "Z",
+    parameters = emptyList(),
+    filters = listOf(string("isInGracePeriod")),
+)
+
+object truecaller_premiumScopeMethod : Fingerprint(
+    classFingerprint = truecaller_premiumTierMethod,
+    returnType = "Lcom/truecaller/premium/data/PremiumScope;",
+    parameters = emptyList(),
+    filters = listOf(string("premiumScope")),
+)
+
+object truecaller_productKindMethod : Fingerprint(
+    classFingerprint = truecaller_premiumTierMethod,
+    returnType = "Lcom/truecaller/premium/data/ProductKind;",
+    parameters = emptyList(),
+    filters = listOf(string("premiumKind")),
+)
+
+object truecaller_premiumExpiresMethod : Fingerprint(
+    classFingerprint = truecaller_premiumTierMethod,
+    returnType = "J",
+    parameters = emptyList(),
+    filters = listOf(string("premiumExpiresTimestamp")),
 )
 
 object truecaller_featureStatusIncludedMethod : Fingerprint(
@@ -56,6 +85,12 @@ object truecaller_adsV2PlacementEnabledMethod : Fingerprint(
     filters = listOf(string("featureAdsV2OnClList")),
 )
 
+object truecaller_shouldShowAdsMethod : Fingerprint(
+    classFingerprint = truecaller_featureAvailableMethod,
+    returnType = "Ljava/lang/Boolean;",
+    parameters = emptyList(),
+)
+
 object truecaller_appStartTrackerEnableMethod : Fingerprint(
     definingClass = "Lcom/truecaller/analytics/technical/AppStartTracker;",
     name = "enableTracking",
@@ -72,4 +107,60 @@ object truecaller_forcedUpdateTypeMethod : Fingerprint(
     returnType = "Lcom/truecaller/forcedupdate/UpdateType;",
     parameters = emptyList(),
     strings = listOf("forcedUpdate_updateType", "forcedUpdate_appVersion"),
+)
+
+object truecaller_noAdsFeatureMethod : Fingerprint(
+    classFingerprint = truecaller_featureAvailableMethod,
+    returnType = "Z",
+    parameters = emptyList(),
+    filters = listOf(
+        fieldAccess(
+            definingClass = "Lcom/truecaller/premium/data/feature/PremiumFeature;",
+            name = "NO_ADS",
+        ),
+    ),
+)
+
+object truecaller_afterCallFullScreenMethod : Fingerprint(
+    definingClass = "Lcom/truecaller/acs/ui/fullscreen/AfterCallScreenActivity;",
+    name = "onCreate",
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;"),
+)
+
+object truecaller_afterCallPopupMethod : Fingerprint(
+    definingClass = "Lcom/truecaller/acs/ui/popup/AfterCallPopupActivity;",
+    name = "onCreate",
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;"),
+)
+
+object truecaller_shouldSendProfileViewMethod : Fingerprint(
+    returnType = "Z",
+    parameters = listOf("Ljava/lang/String;", "I", "Z", "Z"),
+    strings = listOf("OUTGOING", "tc_id = ? AND type = ?"),
+)
+
+object truecaller_queueSearchReportMethod : Fingerprint(
+    returnType = "V",
+    strings = listOf("ExtraSearchTerm", "ExtraIsInPhonebookContact", "ExactSearchLoggerWorker"),
+)
+
+object truecaller_contactUploadListMethod : Fingerprint(
+    returnType = "Ljava/util/ArrayList;",
+    parameters = listOf("Landroid/database/Cursor;"),
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    strings = listOf("aggregated_contact_id", "tc_id"),
+)
+
+object truecaller_bottomBarTabsMethod : Fingerprint(
+    returnType = "Ljava/util/List;",
+    parameters = listOf(
+        "Z",
+        "Lcom/truecaller/familyprotect/api/model/Family\$MemberRole;",
+        "I",
+        "I",
+        "I",
+        "Z",
+    ),
 )

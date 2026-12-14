@@ -1,12 +1,15 @@
 package io.github.a092devs.nexfusion.extras.primevideo
 
 import android.content.ContentResolver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XC_MethodReplacement
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
+import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIChatConfig_computeEnabledMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIChatConfig_computeMobileCompanionMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIChatConfig_isEnabledMethod
@@ -15,6 +18,8 @@ import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIC
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.metricsTransporter_transmitMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.prepareAdPlan_getAdPlanMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.serverInsertedAdBreakState_enterMethod
+import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.serverInsertedAdCheckPrerollState_enterMethod
+import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.serverInsertedSeekState_shouldChapterMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.xpPlayerMigrationConfig_shouldUseXpPlayerMethod
 import io.github.a092devs.nexfusion.patch
 
@@ -25,6 +30,32 @@ val SkipAdsPatch = patch(
 ) {
     runCatching {
         xpPlayerMigrationConfig_shouldUseXpPlayerMethod.hookMethod(XC_MethodReplacement.returnConstant(false))
+        serverInsertedSeekState_shouldChapterMethod.hookMethod(XC_MethodReplacement.returnConstant(false))
+
+        fun seekPastAdBreak(player: Any, endMs: Long, loader: ClassLoader) {
+            val seekCauseClass = XposedHelpers.findClass(
+                "com.amazon.avod.playback.player.actions.SeekAction\$SeekCause",
+                loader,
+            )
+            val seekCause = XposedHelpers.getStaticObjectField(seekCauseClass, "AD_SEEK_OVER")
+            XposedHelpers.callMethod(player, "seekToManifestPosition", endMs, seekCause)
+        }
+
+        // Log/inspect pre-roll check so pre-roll breaks at position 0 are never missed.
+        serverInsertedAdCheckPrerollState_enterMethod.hookMethod {
+            after { param ->
+                val state = param.thisObject ?: return@after
+                runCatching {
+                    val ctx = XposedHelpers.callMethod(state, "getContext") ?: return@after
+                    val plan = XposedHelpers.callMethod(ctx, "getPlan")
+                    val videoSpec = XposedHelpers.callMethod(ctx, "getVideoSpecification")
+                    val startSpan = videoSpec?.let { XposedHelpers.callMethod(it, "getStartTime") }
+                    val startMs = (startSpan?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: -1L
+                    val breaks = plan?.let { XposedHelpers.callMethod(it, "getBreaks") as? List<*> }
+                    PatcherLog.info { "Prime Video: CheckPreroll startMs=$startMs breaks=${breaks?.size ?: 0} plan=${plan?.javaClass?.simpleName}" }
+                }
+            }
+        }
 
         // Auto-seek past SSAI (server-inserted) ad breaks using their AdPlan timestamps.
         serverInsertedAdBreakState_enterMethod.hookMethod {
@@ -38,10 +69,18 @@ val SkipAdsPatch = patch(
                         ?: XposedHelpers.callMethod(adBreak, "getStartTime")
                     val duration = XposedHelpers.callMethod(adBreak, "getDuration")
                     val startMs = (absStart?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: 0L
-                    val durMs = (duration?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: 0L
-                    val endMs = startMs + durMs
-
                     val clips = XposedHelpers.callMethod(adBreak, "getClips") as? List<*>
+                    var durMs = (duration?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: 0L
+                    if (durMs <= 0L && clips != null) {
+                        durMs = clips.sumOf { clip ->
+                            val d = clip?.let { runCatching { XposedHelpers.callMethod(it, "getDuration") }.getOrNull() }
+                            (d?.let { runCatching { XposedHelpers.callMethod(it, "getTotalMilliseconds") }.getOrNull() } as? Long) ?: 0L
+                        }
+                    }
+                    val endMs = startMs + durMs + 500L
+                    PatcherLog.info { "Prime Video: AdBreakState.enter startMs=$startMs durMs=$durMs endMs=$endMs" }
+
+                    runCatching { XposedHelpers.callMethod(adBreak, "setAdBreakInProgress", false) }
                     clips?.forEach { clip ->
                         if (clip != null) {
                             runCatching { XposedHelpers.callMethod(clip, "setPlayed", true) }
@@ -51,12 +90,26 @@ val SkipAdsPatch = patch(
                     val context = XposedHelpers.callMethod(state, "getContext")
                     val player = context?.let { XposedHelpers.callMethod(it, "getPrimaryPlayer") }
                     if (player != null && endMs > 0L) {
-                        val seekCauseClass = XposedHelpers.findClass(
-                            "com.amazon.avod.playback.player.actions.SeekAction\$SeekCause",
-                            loader,
-                        )
-                        val seekCause = XposedHelpers.getStaticObjectField(seekCauseClass, "AD_SEEK_OVER")
-                        XposedHelpers.callMethod(player, "seekToManifestPosition", endMs, seekCause)
+                        seekPastAdBreak(player, endMs, loader)
+                        // For pre-roll (startMs == 0), initial PLAY preparation can drop an early seek;
+                        // re-check shortly after on the main thread if playback is still inside the pre-roll window.
+                        if (startMs == 0L) {
+                            val handler = Handler(Looper.getMainLooper())
+                            for (delayMs in longArrayOf(600L, 1500L)) {
+                                handler.postDelayed({
+                                    runCatching {
+                                        val posSpan = XposedHelpers.callMethod(player, "getCurrentPosition")
+                                        val posMs = (posSpan?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long)
+                                            ?: (posSpan as? Long)
+                                            ?: -1L
+                                        if (posMs in 0L until (endMs - 500L)) {
+                                            PatcherLog.info { "Prime Video: Retry pre-roll seek posMs=$posMs -> endMs=$endMs" }
+                                            seekPastAdBreak(player, endMs, loader)
+                                        }
+                                    }
+                                }, delayMs)
+                            }
+                        }
                     }
 
                     val triggerTypeClass = XposedHelpers.findClass(
@@ -173,8 +226,18 @@ val HideDeviceIdentifiersPatch = patch(
     }
 }
 
+val EnableScreenshotsPatch = patch(
+    name = "Enable screenshots",
+    description = "Disables FLAG_SECURE, SurfaceView/SurfaceControl secure flags, and Widevine L1 black-screen protection for screenshots and screen recording.",
+    use = false,
+) {
+    installScreenshotBypass(tag = "Prime Video", classLoader = classLoader, downgradeMediaDrmToL3 = true)
+    PatcherLog.info { "Prime Video: Enable screenshots hooks registered" }
+}
+
 val PrimeVideoPatches = arrayOf(
     SkipAdsPatch,
+    EnableScreenshotsPatch,
     DisableAIPatch,
     BlockAnalyticsTrackingPatch,
     DisableAutoUpdatesPatch,

@@ -6,4 +6,8 @@
     <string name="patch_desc_disable_update_prompts">يخفي مطالبات Truecaller Play Core ومطالبات التحديث الإجباري داخل التطبيق.</string>
     <string name="patch_name_disable_call_button_haptics">تعطيل اهتزاز زر الاتصال</string>
     <string name="patch_desc_disable_call_button_haptics">يعطّل ردود الفعل الاهتزازية اللمسية على أزرار Truecaller.</string>
+    <string name="patch_name_hide_after_call_screen">إخفاء شاشة ما بعد المكالمة</string>
+    <string name="patch_desc_hide_after_call_screen">يمنع Truecaller من إظهار شاشة ما بعد المكالمة بملء الشاشة أو النافذة المنبثقة عند انتهاء المكالمات.</string>
+    <string name="patch_name_stop_contact_upload">إيقاف رفع جهات الاتصال</string>
+    <string name="patch_desc_stop_contact_upload">يُرجع قائمة فارغة قبل رفع جهات اتصال الهاتف إلى خوادم Truecaller.</string>
 </resources>

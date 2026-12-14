@@ -8,11 +8,25 @@ object prepareAdPlan_getAdPlanMethod : Fingerprint(
     returnType = "Lcom/amazon/avod/media/ads/AdPlan;",
 )
 
+object serverInsertedAdCheckPrerollState_enterMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/media/ads/internal/adplaybackstatemachine/ServerInsertedAdCheckPrerollState;",
+    name = "enter",
+    parameters = listOf("Lcom/amazon/avod/fsm/Trigger;"),
+    returnType = "V",
+)
+
 object serverInsertedAdBreakState_enterMethod : Fingerprint(
     definingClass = "Lcom/amazon/avod/media/ads/internal/state/ServerInsertedAdBreakState;",
     name = "enter",
     parameters = listOf("Lcom/amazon/avod/fsm/Trigger;"),
     returnType = "V",
+)
+
+object serverInsertedSeekState_shouldChapterMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/media/ads/internal/state/ServerInsertedSeekState;",
+    name = "shouldChapter",
+    parameters = listOf("Lcom/amazon/avod/media/ads/AdBreak;", "Lcom/amazon/avod/media/TimeSpan;"),
+    returnType = "Z",
 )
 
 object xpPlayerMigrationConfig_shouldUseXpPlayerMethod : Fingerprint(
@@ -45,14 +59,14 @@ object lighthouseAIChatConfig_isMobileCompanionEnabledMethod : Fingerprint(
 object lighthouseAIChatConfig_computeEnabledMethod : Fingerprint(
     definingClass = "Lcom/amazon/avod/config/LighthouseAIChatConfig;",
     name = "computeLighthouseAIChatEnabled",
-    parameters = emptyList(),
+    parameters = listOf("Ljava/lang/Boolean;"),
     returnType = "Z",
 )
 
 object lighthouseAIChatConfig_computeMobileCompanionMethod : Fingerprint(
     definingClass = "Lcom/amazon/avod/config/LighthouseAIChatConfig;",
     name = "computeMobileCompanionEnabled",
-    parameters = emptyList(),
+    parameters = listOf("Ljava/lang/Boolean;"),
     returnType = "Z",
 )
 

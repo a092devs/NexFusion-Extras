@@ -6,4 +6,8 @@
     <string name="patch_desc_disable_update_prompts">Truecaller के Play Core और ज़बरदस्ती आने वाले इन-ऐप अपडेट प्रॉम्प्ट को रोकता है।</string>
     <string name="patch_name_disable_call_button_haptics">कॉल बटन हैप्टिक्स बंद करें</string>
     <string name="patch_desc_disable_call_button_haptics">Truecaller के बटनों पर हैप्टिक वाइब्रेशन फ़ीडबैक बंद करता है।</string>
+    <string name="patch_name_hide_after_call_screen">कॉल के बाद की स्क्रीन छिपाएं</string>
+    <string name="patch_desc_hide_after_call_screen">कॉल समाप्त होने पर Truecaller को फुलस्क्रीन या पॉपअप आफ्टर-कॉल स्क्रीन दिखाने से रोकता है।</string>
+    <string name="patch_name_stop_contact_upload">संपर्क अपलोड रोकें</string>
+    <string name="patch_desc_stop_contact_upload">Truecaller सर्वर पर फ़ोनबुक संपर्क अपलोड करने से पहले एक खाली सूची लौटाता है।</string>
 </resources>

@@ -4,6 +4,17 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.30
+
+- **Prime Video**
+  - Added **Enable screenshots** patch to allow screenshots and screen recordings during playback.
+  - Fixed forward seeking bouncing back near ad markers and improved ad-skipping reliability in **Skip ads**.
+  - Fixed a missing hook in **Disable AI**.
+- **Truecaller**
+  - Fixed **Enable Premium** detection (Gold tier, active status, feature unlocks) and hid the redundant Premium tab.
+  - Improved **Disable ads** across placements.
+  - Added **Hide after-call screen**, **Anonymous profile viewing**, and **Stop contact upload** patches.
+
 ## 1.0.29
 
 - **Prime Video**

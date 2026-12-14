@@ -6,4 +6,8 @@
     <string name="patch_desc_disable_update_prompts">屏蔽 Truecaller Play 核心与强制应用内更新提示。</string>
     <string name="patch_name_disable_call_button_haptics">禁用通话按钮震动反馈</string>
     <string name="patch_desc_disable_call_button_haptics">禁用 Truecaller 按钮的触觉震动反馈。</string>
+    <string name="patch_name_hide_after_call_screen">隐藏通话后界面</string>
+    <string name="patch_desc_hide_after_call_screen">阻止 Truecaller 在通话结束后显示全屏或弹窗通话后界面。</string>
+    <string name="patch_name_stop_contact_upload">停止上传通讯录</string>
+    <string name="patch_desc_stop_contact_upload">在向 Truecaller 服务器上传通讯录联系人之前返回空列表。</string>
 </resources>
