@@ -25,18 +25,74 @@ val SkipAdsPatch = patch(
     runCatching {
         xpPlayerMigrationConfig_shouldUseXpPlayerMethod.hookMethod(XC_MethodReplacement.returnConstant(false))
         prepareAdPlan_getAdPlanMethod.hookMethod {
+            var cachedEmptyPlan: Any? = null
+            var resolved = false
             before { param ->
-                val emptyPlanClass = XposedHelpers.findClass(
-                    "com.amazon.avod.media.ads.EmptyAdPlan",
-                    param.thisObject?.javaClass?.classLoader,
-                )
-                param.result = XposedHelpers.getStaticObjectField(emptyPlanClass, "INSTANCE")
+                val loader = param.thisObject?.javaClass?.classLoader
+                    ?: prepareAdPlan_getAdPlanMethod.method.declaringClass.classLoader
+                if (!resolved) {
+                    resolved = true
+                    cachedEmptyPlan = resolveEmptyAdPlan(
+                        loader = loader,
+                        adPlanClass = prepareAdPlan_getAdPlanMethod.method.returnType,
+                    )
+                }
+                val emptyPlan = cachedEmptyPlan
+                if (emptyPlan != null) {
+                    param.result = emptyPlan
+                }
             }
         }
         PatcherLog.info { "Prime Video: Skip ads hooks registered" }
     }.onFailure {
         PatcherLog.error(it) { "Prime Video: Skip ads hook failed" }
     }
+}
+
+private fun resolveEmptyAdPlan(loader: ClassLoader?, adPlanClass: Class<*>): Any? {
+    if (loader != null) {
+        val exact = runCatching {
+            val cls = XposedHelpers.findClassIfExists("com.amazon.avod.media.ads.EmptyAdPlan", loader)
+            cls?.let { XposedHelpers.getStaticObjectField(it, "INSTANCE") }
+        }.getOrNull()
+        if (exact != null) return exact
+    }
+
+    if (adPlanClass.isInterface) {
+        return runCatching {
+            java.lang.reflect.Proxy.newProxyInstance(
+                adPlanClass.classLoader ?: loader,
+                arrayOf(adPlanClass),
+            ) { proxy, method, _ ->
+                when (method.name) {
+                    "toString" -> "EmptyAdPlanProxy"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> false
+                    else -> defaultReturnValue(method.returnType)
+                }
+            }
+        }.getOrNull()
+    }
+
+    return runCatching {
+        adPlanClass.declaredFields.firstOrNull { f ->
+            java.lang.reflect.Modifier.isStatic(f.modifiers) && f.type == adPlanClass
+        }?.apply { isAccessible = true }?.get(null)
+    }.getOrNull()
+}
+
+private fun defaultReturnValue(returnType: Class<*>): Any? = when (returnType) {
+    Void.TYPE -> null
+    Boolean::class.javaPrimitiveType, java.lang.Boolean::class.java -> false
+    Int::class.javaPrimitiveType, java.lang.Integer::class.java -> 0
+    Long::class.javaPrimitiveType, java.lang.Long::class.java -> 0L
+    Float::class.javaPrimitiveType, java.lang.Float::class.java -> 0f
+    Double::class.javaPrimitiveType, java.lang.Double::class.java -> 0.0
+    List::class.java, Collection::class.java, Iterable::class.java -> emptyList<Any>()
+    Set::class.java -> emptySet<Any>()
+    Map::class.java -> emptyMap<Any, Any>()
+    String::class.java -> ""
+    else -> null
 }
 
 val DisableAIPatch = patch(

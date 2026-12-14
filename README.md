@@ -70,11 +70,12 @@ You don't need to install files manually — **NexFusion** downloads and updates
 </details>
 
 <details>
-<summary><b>Utilities, Productivity & Sports (9 Apps)</b> — <i>NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3, SofaScore</i></summary>
+<summary><b>Utilities, Productivity & Sports (10 Apps)</b> — <i>Google Play Store, NokoPrint, WPS Office, ReadEra, Adobe Scan, 1DM, Proton VPN, 1.1.1.1, Pydroid 3, SofaScore</i></summary>
 <br>
 
 | App | Package | What's Included |
 |---|---|---|
+| **Google Play Store** | `com.android.vending` | Hide ads & promotions, sort search results, clean account & manage menus, customize navigation tabs, block self-updates, AMOLED theme |
 | **NokoPrint** | `com.nokoprint` | Block ads & trackers, skip welcome screen |
 | **WPS Office** | `cn.wps.moffice_eng` | Unlock Premium & VIP features |
 | **ReadEra** | `org.readera` | Remove upgrade prompts, keep background TTS active |

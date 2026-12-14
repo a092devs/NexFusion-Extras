@@ -4,6 +4,17 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.27
+
+- **Google Play Store**
+  - Added support for **Google Play Store** (`com.android.vending`).
+  - **Ad & Promotion Blocking:** Hide sponsored app cards, ad clusters, promoted search suggestions, spotlight headers, editorial promotions, pre-registration games, and promoted search shelves.
+  - **Sort Search Results:** Added a **Sort** chip on phone search results with **Most downloaded** and **Highest rated** options.
+  - **Account Menu & Manage Apps:** Added individual toggles to hide notification badge, Help & feedback, Personalization, Play Points reminder, Notifications & offers, Payments & subscriptions, experimental features, Library, Play Pass, Play Protect, device sync, Ratings & reviews, and Contributions.
+  - **Navigation, Updates & Theme:** Added Minimal search home, individual toggles to hide Games/Apps/Books/You tabs, Block self-updates, and **AMOLED theme**.
+- **Amazon Prime Video**
+  - Fixed **Skip ads** fallback when `EmptyAdPlan.INSTANCE` is unavailable or differently structured.
+
 ## 1.0.26
 
 - **Screenshots & Screen Recording**
