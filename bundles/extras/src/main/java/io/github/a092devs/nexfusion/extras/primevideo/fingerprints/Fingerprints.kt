@@ -8,6 +8,13 @@ object prepareAdPlan_getAdPlanMethod : Fingerprint(
     returnType = "Lcom/amazon/avod/media/ads/AdPlan;",
 )
 
+object serverInsertedAdBreakState_enterMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/media/ads/internal/state/ServerInsertedAdBreakState;",
+    name = "enter",
+    parameters = listOf("Lcom/amazon/avod/fsm/Trigger;"),
+    returnType = "V",
+)
+
 object xpPlayerMigrationConfig_shouldUseXpPlayerMethod : Fingerprint(
     definingClass = "Lcom/amazon/video/xp/configs/XPPlayerMigrationConfig;",
     name = "shouldUseXpPlayer",

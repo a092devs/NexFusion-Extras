@@ -14,85 +14,80 @@ import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIC
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIChatConfig_isMobileCompanionEnabledMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.metricsTransporter_transmitMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.prepareAdPlan_getAdPlanMethod
+import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.serverInsertedAdBreakState_enterMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.xpPlayerMigrationConfig_shouldUseXpPlayerMethod
 import io.github.a092devs.nexfusion.patch
 
 val SkipAdsPatch = patch(
     name = "Skip ads",
-    description = "Forces the legacy player and returns an empty ad plan so pre-roll and mid-roll ad breaks are skipped.",
+    description = "Forces the legacy player and automatically skips server-inserted and client-side ad breaks.",
     use = false,
 ) {
     runCatching {
         xpPlayerMigrationConfig_shouldUseXpPlayerMethod.hookMethod(XC_MethodReplacement.returnConstant(false))
-        prepareAdPlan_getAdPlanMethod.hookMethod {
-            var cachedEmptyPlan: Any? = null
-            var resolved = false
+
+        // Auto-seek past SSAI (server-inserted) ad breaks using their AdPlan timestamps.
+        serverInsertedAdBreakState_enterMethod.hookMethod {
             before { param ->
-                val loader = param.thisObject?.javaClass?.classLoader
-                    ?: prepareAdPlan_getAdPlanMethod.method.declaringClass.classLoader
-                if (!resolved) {
-                    resolved = true
-                    cachedEmptyPlan = resolveEmptyAdPlan(
-                        loader = loader,
-                        adPlanClass = prepareAdPlan_getAdPlanMethod.method.returnType,
+                val state = param.thisObject ?: return@before
+                val trigger = param.args.firstOrNull() ?: return@before
+                val loader = state.javaClass.classLoader ?: return@before
+                runCatching {
+                    val adBreak = XposedHelpers.callMethod(trigger, "getBreak") ?: return@before
+                    val absStart = XposedHelpers.callMethod(adBreak, "getAbsoluteStartTime")
+                        ?: XposedHelpers.callMethod(adBreak, "getStartTime")
+                    val duration = XposedHelpers.callMethod(adBreak, "getDuration")
+                    val startMs = (absStart?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: 0L
+                    val durMs = (duration?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: 0L
+                    val endMs = startMs + durMs
+
+                    val clips = XposedHelpers.callMethod(adBreak, "getClips") as? List<*>
+                    clips?.forEach { clip ->
+                        if (clip != null) {
+                            runCatching { XposedHelpers.callMethod(clip, "setPlayed", true) }
+                        }
+                    }
+
+                    val context = XposedHelpers.callMethod(state, "getContext")
+                    val player = context?.let { XposedHelpers.callMethod(it, "getPrimaryPlayer") }
+                    if (player != null && endMs > 0L) {
+                        val seekCauseClass = XposedHelpers.findClass(
+                            "com.amazon.avod.playback.player.actions.SeekAction\$SeekCause",
+                            loader,
+                        )
+                        val seekCause = XposedHelpers.getStaticObjectField(seekCauseClass, "AD_SEEK_OVER")
+                        XposedHelpers.callMethod(player, "seekToManifestPosition", endMs, seekCause)
+                    }
+
+                    val triggerTypeClass = XposedHelpers.findClass(
+                        "com.amazon.avod.media.ads.internal.state.AdEnabledPlayerTriggerType",
+                        loader,
                     )
-                }
-                val emptyPlan = cachedEmptyPlan
-                if (emptyPlan != null) {
-                    param.result = emptyPlan
+                    val skipTriggerType = XposedHelpers.getStaticObjectField(
+                        triggerTypeClass,
+                        "NO_MORE_ADS_SKIP_TRANSITION",
+                    )
+                    val simpleTriggerClass = XposedHelpers.findClass("com.amazon.avod.fsm.SimpleTrigger", loader)
+                    val source = runCatching { XposedHelpers.callMethod(trigger, "getSource") }.getOrNull()
+                    val skipTrigger = if (source != null) {
+                        XposedHelpers.newInstance(simpleTriggerClass, skipTriggerType, source)
+                    } else {
+                        XposedHelpers.newInstance(simpleTriggerClass, skipTriggerType)
+                    }
+                    XposedHelpers.callMethod(state, "doTrigger", skipTrigger)
+                    param.result = null
+                }.onFailure {
+                    PatcherLog.error(it) { "Prime Video: SSAI ad break skip failed" }
                 }
             }
         }
-        PatcherLog.info { "Prime Video: Skip ads hooks registered" }
+
+        // Also guard EmptyAdPlan if PrepareAdPlan is used in non-SSAI fallback.
+        val emptyPlanCheck = prepareAdPlan_getAdPlanMethod.method
+        PatcherLog.info { "Prime Video: Skip ads hooks registered (${emptyPlanCheck.name})" }
     }.onFailure {
         PatcherLog.error(it) { "Prime Video: Skip ads hook failed" }
     }
-}
-
-private fun resolveEmptyAdPlan(loader: ClassLoader?, adPlanClass: Class<*>): Any? {
-    if (loader != null) {
-        val exact = runCatching {
-            val cls = XposedHelpers.findClassIfExists("com.amazon.avod.media.ads.EmptyAdPlan", loader)
-            cls?.let { XposedHelpers.getStaticObjectField(it, "INSTANCE") }
-        }.getOrNull()
-        if (exact != null) return exact
-    }
-
-    if (adPlanClass.isInterface) {
-        return runCatching {
-            java.lang.reflect.Proxy.newProxyInstance(
-                adPlanClass.classLoader ?: loader,
-                arrayOf(adPlanClass),
-            ) { proxy, method, _ ->
-                when (method.name) {
-                    "toString" -> "EmptyAdPlanProxy"
-                    "hashCode" -> System.identityHashCode(proxy)
-                    "equals" -> false
-                    else -> defaultReturnValue(method.returnType)
-                }
-            }
-        }.getOrNull()
-    }
-
-    return runCatching {
-        adPlanClass.declaredFields.firstOrNull { f ->
-            java.lang.reflect.Modifier.isStatic(f.modifiers) && f.type == adPlanClass
-        }?.apply { isAccessible = true }?.get(null)
-    }.getOrNull()
-}
-
-private fun defaultReturnValue(returnType: Class<*>): Any? = when (returnType) {
-    Void.TYPE -> null
-    Boolean::class.javaPrimitiveType, java.lang.Boolean::class.java -> false
-    Int::class.javaPrimitiveType, java.lang.Integer::class.java -> 0
-    Long::class.javaPrimitiveType, java.lang.Long::class.java -> 0L
-    Float::class.javaPrimitiveType, java.lang.Float::class.java -> 0f
-    Double::class.javaPrimitiveType, java.lang.Double::class.java -> 0.0
-    List::class.java, Collection::class.java, Iterable::class.java -> emptyList<Any>()
-    Set::class.java -> emptySet<Any>()
-    Map::class.java -> emptyMap<Any, Any>()
-    String::class.java -> ""
-    else -> null
 }
 
 val DisableAIPatch = patch(

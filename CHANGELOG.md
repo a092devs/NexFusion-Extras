@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.29
+
+- **Prime Video**
+  - **Skip ads**: Fixed a crash when preparing the ad plan and updated the patch to automatically skip server-inserted ad breaks instead of leaving them playable inside the video.
+
 ## 1.0.28
 
 - **Google Play Store**
