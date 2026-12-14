@@ -22,87 +22,76 @@ object AccountMenuFilter {
     fun install(
         context: Context,
         classLoader: ClassLoader,
-        settings: FilterSettings,
+        settingsProvider: () -> FilterSettings,
         targets: AccountMenuTargets,
     ): Boolean {
         targets.unresolved.forEach { reason ->
             PatcherLog.info { "PlayStore: account menu unresolved reason=$reason" }
         }
         var installed = false
-        val hiddenRoles =
-            buildSet {
-                if (settings.isOn(FilterSwitch.HIDE_HELP)) add(HELP_AND_FEEDBACK)
-                if (settings.isOn(FilterSwitch.HIDE_PERSONALIZATION)) add(PRIVACY_ADVISOR)
-            }
-        if (hiddenRoles.isNotEmpty()) {
-            installed =
-                installFeature("common actions") {
-                    val roleField =
-                        requireNotNull(
-                            targets.actionRoleField,
-                        ) { "account action role field unresolved" }
-                    installCommonActions(
-                        classLoader,
-                        targets,
-                        roleField.resolve(classLoader),
-                        hiddenRoles,
-                    )
+        installed =
+            installFeature("common actions") {
+                val roleField =
+                    requireNotNull(
+                        targets.actionRoleField,
+                    ) { "account action role field unresolved" }
+                installCommonActions(
+                    classLoader,
+                    targets,
+                    roleField.resolve(classLoader),
+                    settingsProvider,
+                )
+            } || installed
+        installed =
+            installFeature("labeled actions") {
+                val labeled =
+                    requireNotNull(targets.labeledActions) { "labeled actions unresolved" }
+                val hiddenIcons by lazy {
+                    val hiddenActionLabels = actionLabels.filterKeys(settingsProvider()::isOn).values.toSet()
+                    if (hiddenActionLabels.isEmpty()) emptySet()
+                    else iconsLabeled(context, labeled.labelIcons, DRAWABLE, hiddenActionLabels)
                 }
-        }
-        val hiddenActionLabels = actionLabels.filterKeys(settings::isOn).values.toSet()
-        if (hiddenActionLabels.isNotEmpty()) {
-            val labeledInstalled =
-                installFeature("labeled actions") {
-                    val labeled =
-                        requireNotNull(targets.labeledActions) { "labeled actions unresolved" }
-                    val hiddenIcons =
-                        iconsLabeled(context, labeled.labelIcons, DRAWABLE, hiddenActionLabels)
-                    installLabeledActions(classLoader, labeled, hiddenIcons)
+                installLabeledActions(classLoader, labeled) { hiddenIcons }
+            } || installed
+        installed =
+            installFeature("Play Points card") {
+                val cards = requireNotNull(targets.headerCards) { "header cards unresolved" }
+                val hiddenIcons by lazy {
+                    if (!settingsProvider().isOn(FilterSwitch.HIDE_PLAY_POINTS_REMINDER)) emptySet()
+                    else iconsLabeled(context, cards.titleIcons, RAW, setOf(PLAY_POINTS_CARD_TITLE))
                 }
-            installed = installed || labeledInstalled
-        }
-        if (settings.isOn(FilterSwitch.HIDE_PLAY_POINTS_REMINDER)) {
-            val cardInstalled =
-                installFeature("Play Points card") {
-                    val cards = requireNotNull(targets.headerCards) { "header cards unresolved" }
-                    val hiddenIcons =
-                        iconsLabeled(context, cards.titleIcons, RAW, setOf(PLAY_POINTS_CARD_TITLE))
-                    installHeaderCards(classLoader, cards, hiddenIcons)
-                }
-            installed = installed || cardInstalled
-        }
-        if (settings.isOn(FilterSwitch.SUPPRESS_NOTIFICATION_BADGE)) {
-            val badgeInstalled =
-                installFeature("notification badge") {
-                    val constructor =
-                        requireNotNull(targets.notificationTopBarConstructor) {
-                            "notification top bar constructor unresolved"
-                        }.resolve(classLoader)
-                    val badgeType =
-                        requireNotNull(targets.notificationBadgeTypeName) {
-                            "notification badge type unresolved"
-                        }
-                    val badgeIndex =
-                        requireNotNull(
-                            constructor.parameterTypes.indices.singleOrNull { index ->
-                                constructor.parameterTypes[index].name == badgeType
-                            },
-                        ) { "notification badge parameter missing or ambiguous" }
-                    XposedBridge.hookMethod(
-                        constructor,
-                        object : XC_MethodHook() {
-                            override fun beforeHookedMethod(param: MethodHookParam) {
-                                if (param.args.getOrNull(badgeIndex) == null) return
-                                param.args[badgeIndex] = null
-                                if (PatcherLog.verbose) {
-                                    PatcherLog.info { "PlayStore: notification badge suppressed" }
-                                }
-                            }
+                installHeaderCards(classLoader, cards) { hiddenIcons }
+            } || installed
+        installed =
+            installFeature("notification badge") {
+                val constructor =
+                    requireNotNull(targets.notificationTopBarConstructor) {
+                        "notification top bar constructor unresolved"
+                    }.resolve(classLoader)
+                val badgeType =
+                    requireNotNull(targets.notificationBadgeTypeName) {
+                        "notification badge type unresolved"
+                    }
+                val badgeIndex =
+                    requireNotNull(
+                        constructor.parameterTypes.indices.singleOrNull { index ->
+                            constructor.parameterTypes[index].name == badgeType
                         },
-                    )
-                }
-            installed = installed || badgeInstalled
-        }
+                    ) { "notification badge parameter missing or ambiguous" }
+                XposedBridge.hookMethod(
+                    constructor,
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            if (!settingsProvider().isOn(FilterSwitch.SUPPRESS_NOTIFICATION_BADGE)) return
+                            if (param.args.getOrNull(badgeIndex) == null) return
+                            param.args[badgeIndex] = null
+                            if (PatcherLog.verbose) {
+                                PatcherLog.info { "PlayStore: notification badge suppressed" }
+                            }
+                        }
+                    },
+                )
+            } || installed
         return installed
     }
 
@@ -125,7 +114,7 @@ object AccountMenuFilter {
         classLoader: ClassLoader,
         targets: AccountMenuTargets,
         roleField: Field,
-        hiddenRoles: Set<String>,
+        settingsProvider: () -> FilterSettings,
     ) {
         val featuresClass = classLoader.loadClass(requireNotNull(targets.featuresClassName))
         val immutableListClass =
@@ -144,6 +133,12 @@ object AccountMenuFilter {
             constructor,
             object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
+                    val settings = settingsProvider()
+                    val hiddenRoles = buildSet {
+                        if (settings.isOn(FilterSwitch.HIDE_HELP)) add(HELP_AND_FEEDBACK)
+                        if (settings.isOn(FilterSwitch.HIDE_PERSONALIZATION)) add(PRIVACY_ADVISOR)
+                    }
+                    if (hiddenRoles.isEmpty()) return
                     val original = param.args.getOrNull(actionsIndex) as? List<*> ?: return
                     val retained =
                         original.filterNot { item ->
@@ -163,7 +158,7 @@ object AccountMenuFilter {
     private fun installLabeledActions(
         classLoader: ClassLoader,
         targets: LabeledActionTargets,
-        hiddenIcons: Set<Int>,
+        hiddenIconsProvider: () -> Set<Int>,
     ) {
         val actionClass = classLoader.loadClass(targets.actionClassName)
         val intFields =
@@ -178,6 +173,8 @@ object AccountMenuFilter {
             targets.actionsAccessor.resolve(classLoader),
             object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
+                    val hiddenIcons = hiddenIconsProvider()
+                    if (hiddenIcons.isEmpty()) return
                     val original = param.result as? List<*> ?: return
                     val retained =
                         original.filterNot { item ->
@@ -197,7 +194,7 @@ object AccountMenuFilter {
     private fun installHeaderCards(
         classLoader: ClassLoader,
         targets: HeaderCardTargets,
-        hiddenIcons: Set<Int>,
+        hiddenIconsProvider: () -> Set<Int>,
     ) {
         val supplying = ThreadLocal<HeaderCardBuild?>()
         val outerStack = ThreadLocal<HeaderCardBuild?>()
@@ -205,9 +202,10 @@ object AccountMenuFilter {
             targets.cardIconLoaderMethod.resolve(classLoader),
             object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    val build = supplying.get()
+                    val build = supplying.get() ?: return
+                    val hiddenIcons = hiddenIconsProvider()
                     val iconId = param.args.getOrNull(1) as? Int
-                    if (build != null && iconId != null && iconId in hiddenIcons) build.hidden = true
+                    if (iconId != null && iconId in hiddenIcons) build.hidden = true
                 }
             },
         )

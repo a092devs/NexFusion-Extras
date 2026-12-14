@@ -10,36 +10,17 @@ import io.github.a092devs.nexfusion.extras.playstore.settings.prefs.FilterSwitch
 object ManageAppsFilter {
     fun install(
         classLoader: ClassLoader,
-        settings: FilterSettings,
+        settingsProvider: () -> FilterSettings,
         targets: ManageAppsTargets,
     ): Boolean {
         targets.unresolved.forEach { reason ->
             PatcherLog.info { "PlayStore: manage apps unresolved reason=$reason" }
         }
-        val hiddenRows =
-            buildSet {
-                if (settings.isOn(FilterSwitch.HIDE_PLAY_PROTECT)) {
-                    addAll(targets.playProtectRowClassNames)
-                }
-                if (settings.isOn(FilterSwitch.HIDE_RATINGS_AND_REVIEWS)) {
-                    targets.ratingsRowClassName?.let(::add)
-                }
-                if (settings.isOn(FilterSwitch.HIDE_CONTRIBUTIONS)) {
-                    targets.contributionsRowClassName?.let(::add)
-                }
-                if (settings.isOn(FilterSwitch.HIDE_DEVICE_SYNC)) {
-                    targets.deviceSyncRowClassName?.let(::add)
-                }
-            }.mapNotNullTo(mutableSetOf()) { name -> loadOrNull(classLoader, name) }
-        // The visual categories cluster (VE 7567) only appears on the
-        // Search landing page (checked on the Apps home and Categories too).
-        val searchLandingItem =
-            if (settings.isOn(FilterSwitch.MINIMAL_SEARCH_HOME)) {
-                targets.searchLandingItemClassName?.let { name -> loadOrNull(classLoader, name) }
-            } else {
-                null
-            }
-        if (hiddenRows.isEmpty() && searchLandingItem == null) return false
+        val playProtectClasses = targets.playProtectRowClassNames.mapNotNull { loadOrNull(classLoader, it) }.toSet()
+        val ratingsClass = targets.ratingsRowClassName?.let { loadOrNull(classLoader, it) }
+        val contributionsClass = targets.contributionsRowClassName?.let { loadOrNull(classLoader, it) }
+        val deviceSyncClass = targets.deviceSyncRowClassName?.let { loadOrNull(classLoader, it) }
+        val searchLandingClass = targets.searchLandingItemClassName?.let { loadOrNull(classLoader, it) }
 
         val constructors =
             classLoader
@@ -55,6 +36,17 @@ object ManageAppsFilter {
                 constructor,
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
+                        val settings = settingsProvider()
+                        val hiddenRows = buildSet {
+                            if (settings.isOn(FilterSwitch.HIDE_PLAY_PROTECT)) addAll(playProtectClasses)
+                            if (settings.isOn(FilterSwitch.HIDE_RATINGS_AND_REVIEWS)) ratingsClass?.let(::add)
+                            if (settings.isOn(FilterSwitch.HIDE_CONTRIBUTIONS)) contributionsClass?.let(::add)
+                            if (settings.isOn(FilterSwitch.HIDE_DEVICE_SYNC)) deviceSyncClass?.let(::add)
+                        }
+                        val searchLandingItem =
+                            if (settings.isOn(FilterSwitch.MINIMAL_SEARCH_HOME)) searchLandingClass else null
+                        if (hiddenRows.isEmpty() && searchLandingItem == null) return
+
                         val original = param.args.getOrNull(itemsIndex) as? List<*> ?: return
                         val retained =
                             if (searchLandingItem != null &&

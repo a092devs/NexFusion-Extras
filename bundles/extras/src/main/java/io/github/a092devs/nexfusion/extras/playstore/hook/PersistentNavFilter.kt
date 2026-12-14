@@ -26,7 +26,7 @@ object PersistentNavFilter {
     fun install(
         application: Application,
         classLoader: ClassLoader,
-        settings: FilterSettings,
+        settingsProvider: () -> FilterSettings,
         targets: PersistentNavTargets,
     ): Boolean {
         val constructor = targets.navConstructor.resolve(classLoader)
@@ -45,19 +45,8 @@ object PersistentNavFilter {
         require(
             callbackClass.isInterface,
         ) { "nav callback ${callbackClass.name} is not an interface" }
-        val navHidden =
-            if (settings.isOn(FilterSwitch.MINIMAL_SEARCH_HOME)) {
-                targets.navHiddenInstanceField?.resolve(classLoader)?.get(null)
-            } else {
-                null
-            }
-        if (settings.isOn(FilterSwitch.MINIMAL_SEARCH_HOME) && navHidden == null) {
-            PatcherLog.info { "PlayStore: navigation visibility target unresolved, bottom bar kept" }
-        }
+        val navHidden = targets.navHiddenInstanceField?.resolve(classLoader)?.get(null)
         val positions = NavArguments.of(constructor, actionConstructor.declaringClass, navHidden)
-        val hiddenTypes = settings.hiddenTabs().mapTo(mutableSetOf(), StartTab::name)
-        val startTab = settings.startTab.name
-        val hideBarWithOneTab = navHidden != null
 
         installLaunchTracking(application, classLoader) {
             runPendingRecovery(callbackMethod)
@@ -77,6 +66,10 @@ object PersistentNavFilter {
                         original.mapIndexedNotNull { index, item ->
                             item?.let { value -> IndexedValue(index, value) }
                         }
+                    val settings = settingsProvider()
+                    val hiddenTypes = settings.hiddenTabs().mapTo(mutableSetOf(), StartTab::name)
+                    val startTab = settings.startTab.name
+                    val hideBarWithOneTab = navHidden != null && settings.isOn(FilterSwitch.MINIMAL_SEARCH_HOME)
                     val retained =
                         indexed.filterNot { item ->
                             enumName(itemTypeField.get(item.value)) in hiddenTypes

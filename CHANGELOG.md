@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.28
+
+- **Google Play Store**
+  - Fixed a synchronization issue where enabling **Minimal search home** alongside **Hide Games tab**, **Hide Apps tab**, **Hide Books tab**, or **Hide You tab** (or combining multiple Account menu / Manage apps & device toggles) caused later toggles to be ignored. All selected Play Store options now apply together regardless of toggle order.
+
 ## 1.0.27
 
 - **Google Play Store**

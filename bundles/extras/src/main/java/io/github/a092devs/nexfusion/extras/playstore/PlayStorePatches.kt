@@ -275,7 +275,7 @@ private object PlayStoreRuntime {
         if (!navHooksInstalled.compareAndSet(false, true)) return
         val targets = resolveOptionalTargets(appContext, setOf(OptionalGroup.PERSISTENT_NAV))?.persistentNav ?: return
         runCatching {
-            PersistentNavFilter.install(appContext, classLoader, currentSettings(), targets)
+            PersistentNavFilter.install(appContext, classLoader, ::currentSettings, targets)
         }.onFailure {
             PatcherLog.error(it) { "PlayStore: PersistentNavFilter failed" }
         }
@@ -285,7 +285,7 @@ private object PlayStoreRuntime {
         if (!manageAppsHooksInstalled.compareAndSet(false, true)) return
         val targets = resolveOptionalTargets(appContext, setOf(OptionalGroup.MANAGE_APPS))?.manageApps ?: return
         runCatching {
-            ManageAppsFilter.install(classLoader, currentSettings(), targets)
+            ManageAppsFilter.install(classLoader, ::currentSettings, targets)
         }.onFailure {
             PatcherLog.error(it) { "PlayStore: ManageAppsFilter failed" }
         }
@@ -314,7 +314,7 @@ private object PlayStoreRuntime {
         if (!accountMenuHooksInstalled.compareAndSet(false, true)) return
         val targets = resolveOptionalTargets(appContext, setOf(OptionalGroup.ACCOUNT_MENU))?.accountMenu ?: return
         runCatching {
-            AccountMenuFilter.install(appContext, classLoader, currentSettings(), targets)
+            AccountMenuFilter.install(appContext, classLoader, ::currentSettings, targets)
         }.onFailure {
             PatcherLog.error(it) { "PlayStore: AccountMenuFilter failed" }
         }
