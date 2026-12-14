@@ -46,6 +46,8 @@ enum class OptionalGroup(
                         FilterSwitch.HIDE_HELP,
                         FilterSwitch.HIDE_PERSONALIZATION,
                         FilterSwitch.HIDE_PLAY_POINTS_REMINDER,
+                        FilterSwitch.HIDE_PLAY_POINTS,
+                        FilterSwitch.HIDE_SHOP_DEVICES,
                         FilterSwitch.HIDE_NOTIFICATIONS,
                         FilterSwitch.HIDE_PAYMENTS_AND_SUBSCRIPTIONS,
                         FilterSwitch.HIDE_EXPERIMENTAL_FEATURES,
@@ -71,6 +73,7 @@ enum class OptionalGroup(
                         FilterSwitch.HIDE_APPS_TAB,
                         FilterSwitch.HIDE_BOOKS_TAB,
                         FilterSwitch.HIDE_YOU_TAB,
+                        FilterSwitch.HIDE_OFFERS_TAB,
                         -> {
                             add(PERSISTENT_NAV)
                         }

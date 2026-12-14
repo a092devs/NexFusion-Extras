@@ -417,6 +417,21 @@ private fun navTabPatch(
     }
 }
 
+private fun startTabPatch(
+    name: String,
+    description: String,
+    tab: StartTab,
+): Patch = patch(name = name, description = description, use = false) {
+    runCatching {
+        if (PlayStoreRuntime.startTab == StartTab.UNCHANGED) {
+            PlayStoreRuntime.startTab = tab
+        }
+        PlayStoreRuntime.ensureNavHooks(appContext, classLoader)
+    }.onFailure {
+        PatcherLog.error(it) { "PlayStore: $name hook failed" }
+    }
+}
+
 val HideAdsPatch = patch(
     name = "Hide ads",
     description = "Removes sponsored app cards, ad clusters, promoted search suggestions, and spotlight banners in Google Play Store.",
@@ -483,6 +498,18 @@ val HidePlayPointsReminderPatch = accountMenuPatch(
     name = "Hide Play Points reminder",
     description = "Hides the Play Points promotional card from the account menu.",
     switch = FilterSwitch.HIDE_PLAY_POINTS_REMINDER,
+)
+
+val HidePlayPointsPatch = accountMenuPatch(
+    name = "Hide Play Points",
+    description = "Hides the Play Points card and tier status from the account menu.",
+    switch = FilterSwitch.HIDE_PLAY_POINTS,
+)
+
+val HideShopDevicesPatch = accountMenuPatch(
+    name = "Hide Shop devices",
+    description = "Hides the Shop devices entry from the account menu.",
+    switch = FilterSwitch.HIDE_SHOP_DEVICES,
 )
 
 val HideNotificationsOffersPatch = accountMenuPatch(
@@ -578,6 +605,36 @@ val HideYouTabPatch = navTabPatch(
     switch = FilterSwitch.HIDE_YOU_TAB,
 )
 
+val HideOffersTabPatch = navTabPatch(
+    name = "Hide Offers tab",
+    description = "Hides the Offers tab from the bottom navigation bar.",
+    switch = FilterSwitch.HIDE_OFFERS_TAB,
+)
+
+val OpenOnGamesTabPatch = startTabPatch(
+    name = "Open on Games tab",
+    description = "Opens Play Store on the Games tab by default.",
+    tab = StartTab.GAMES,
+)
+
+val OpenOnAppsTabPatch = startTabPatch(
+    name = "Open on Apps tab",
+    description = "Opens Play Store on the Apps tab by default.",
+    tab = StartTab.APPS,
+)
+
+val OpenOnBooksTabPatch = startTabPatch(
+    name = "Open on Books tab",
+    description = "Opens Play Store on the Books tab by default.",
+    tab = StartTab.BOOKS,
+)
+
+val OpenOnYouTabPatch = startTabPatch(
+    name = "Open on You tab",
+    description = "Opens Play Store on the You tab by default.",
+    tab = StartTab.YOU,
+)
+
 val BlockSelfUpdatesPatch = patch(
     name = "Block self-updates",
     description = "Prevents Google Play Store from updating itself while keeping other app updates active.",
@@ -609,6 +666,8 @@ val PlayStorePatches = arrayOf(
     HideHelpFeedbackPatch,
     HidePersonalizationPatch,
     HidePlayPointsReminderPatch,
+    HidePlayPointsPatch,
+    HideShopDevicesPatch,
     HideNotificationsOffersPatch,
     HidePaymentsSubscriptionsPatch,
     HideExperimentalFeaturesPatch,
@@ -619,10 +678,15 @@ val PlayStorePatches = arrayOf(
     HideRatingsReviewsPatch,
     HideContributionsPatch,
     MinimalSearchHomePatch,
+    OpenOnGamesTabPatch,
+    OpenOnAppsTabPatch,
+    OpenOnBooksTabPatch,
+    OpenOnYouTabPatch,
     HideGamesTabPatch,
     HideAppsTabPatch,
     HideBooksTabPatch,
     HideYouTabPatch,
+    HideOffersTabPatch,
     BlockSelfUpdatesPatch,
     AmoledThemePatch,
 )

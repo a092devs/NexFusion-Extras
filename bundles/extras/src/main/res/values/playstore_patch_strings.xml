@@ -50,4 +50,18 @@
     <string name="patch_desc_playstore_block_self_updates">Prevents Google Play Store from updating itself while keeping other app updates active.</string>
     <string name="patch_name_playstore_amoled_theme">AMOLED theme</string>
     <string name="patch_desc_playstore_amoled_theme">Replaces dark gray Play Store backgrounds and surfaces with true black in dark mode.</string>
+    <string name="patch_name_playstore_hide_play_points">Hide Play Points</string>
+    <string name="patch_desc_playstore_hide_play_points">Hides the Play Points card and tier status from the account menu.</string>
+    <string name="patch_name_playstore_hide_shop_devices">Hide Shop devices</string>
+    <string name="patch_desc_playstore_hide_shop_devices">Hides the Shop devices entry from the account menu.</string>
+    <string name="patch_name_playstore_hide_offers_tab">Hide Offers tab</string>
+    <string name="patch_desc_playstore_hide_offers_tab">Hides the Offers tab from the bottom navigation bar.</string>
+    <string name="patch_name_playstore_open_on_games_tab">Open on Games tab</string>
+    <string name="patch_desc_playstore_open_on_games_tab">Opens Play Store on the Games tab by default.</string>
+    <string name="patch_name_playstore_open_on_apps_tab">Open on Apps tab</string>
+    <string name="patch_desc_playstore_open_on_apps_tab">Opens Play Store on the Apps tab by default.</string>
+    <string name="patch_name_playstore_open_on_books_tab">Open on Books tab</string>
+    <string name="patch_desc_playstore_open_on_books_tab">Opens Play Store on the Books tab by default.</string>
+    <string name="patch_name_playstore_open_on_you_tab">Open on You tab</string>
+    <string name="patch_desc_playstore_open_on_you_tab">Opens Play Store on the You tab by default.</string>
 </resources>

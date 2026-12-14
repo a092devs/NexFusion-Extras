@@ -57,10 +57,19 @@ object AccountMenuFilter {
             installFeature("Play Points card") {
                 val cards = requireNotNull(targets.headerCards) { "header cards unresolved" }
                 val hiddenIcons by lazy {
-                    if (!settingsProvider().isOn(FilterSwitch.HIDE_PLAY_POINTS_REMINDER)) emptySet()
-                    else iconsLabeled(context, cards.titleIcons, RAW, setOf(PLAY_POINTS_CARD_TITLE))
+                    val labels = buildSet {
+                        if (settingsProvider().isOn(FilterSwitch.HIDE_PLAY_POINTS_REMINDER)) {
+                            add(PLAY_POINTS_CARD_TITLE)
+                        }
+                        if (settingsProvider().isOn(FilterSwitch.HIDE_PLAY_POINTS)) {
+                            add(PLAY_POINTS_CARD_TITLE)
+                            add(PLAY_POINTS_LABEL)
+                        }
+                    }
+                    if (labels.isEmpty()) emptySet()
+                    else iconsLabeled(context, cards.titleIcons, RAW, labels, allowEmpty = true)
                 }
-                installHeaderCards(classLoader, cards) { hiddenIcons }
+                installHeaderCards(classLoader, cards, settingsProvider) { hiddenIcons }
             } || installed
         installed =
             installFeature("notification badge") {
@@ -194,6 +203,7 @@ object AccountMenuFilter {
     private fun installHeaderCards(
         classLoader: ClassLoader,
         targets: HeaderCardTargets,
+        settingsProvider: () -> FilterSettings,
         hiddenIconsProvider: () -> Set<Int>,
     ) {
         val supplying = ThreadLocal<HeaderCardBuild?>()
@@ -222,7 +232,9 @@ object AccountMenuFilter {
                     val outer = outerStack.get()
                     outerStack.remove()
                     supplying.set(outer)
-                    if (build != null && build.hidden) {
+                    val hidePlayPoints = settingsProvider().isOn(FilterSwitch.HIDE_PLAY_POINTS) &&
+                        param.result?.toString()?.contains(PLAY_POINTS_LABEL, ignoreCase = true) == true
+                    if ((build != null && build.hidden) || hidePlayPoints) {
                         if (PatcherLog.verbose) {
                             PatcherLog.info { "PlayStore: account header card removed" }
                         }
@@ -238,6 +250,7 @@ object AccountMenuFilter {
         pairs: List<ResourcePair>,
         iconType: String,
         labels: Set<String>,
+        allowEmpty: Boolean = false,
     ): Set<Int> {
         val english = englishResources(context)
         val matches =
@@ -248,7 +261,7 @@ object AccountMenuFilter {
             }
         val missing = labels - matches.mapTo(mutableSetOf()) { it.first }
         if (missing.isNotEmpty()) PatcherLog.info { "PlayStore: account menu labels not found: $missing" }
-        require(matches.isNotEmpty()) { "no $iconType icon labeled $labels" }
+        if (!allowEmpty) require(matches.isNotEmpty()) { "no $iconType icon labeled $labels" }
         return matches.mapTo(mutableSetOf()) { it.second }
     }
 
@@ -296,9 +309,12 @@ object AccountMenuFilter {
             FilterSwitch.HIDE_EXPERIMENTAL_FEATURES to "Try experimental features",
             FilterSwitch.HIDE_LIBRARY to "Library",
             FilterSwitch.HIDE_PLAY_PASS to "Play Pass",
+            FilterSwitch.HIDE_SHOP_DEVICES to "Shop devices",
+            FilterSwitch.HIDE_PLAY_POINTS to PLAY_POINTS_LABEL,
         )
 
     private const val PLAY_POINTS_CARD_TITLE = "Looking for Play Points?"
+    private const val PLAY_POINTS_LABEL = "Play Points"
     private const val STRING = "string"
     private const val DRAWABLE = "drawable"
     private const val RAW = "raw"

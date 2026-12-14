@@ -50,4 +50,18 @@
     <string name="patch_desc_playstore_block_self_updates">يمنع متجر Google Play من تحديث نفسه مع السماح للتطبيقات الأخرى بالتحديث بشكل طبيعي.</string>
     <string name="patch_name_playstore_amoled_theme">مظهر AMOLED</string>
     <string name="patch_desc_playstore_amoled_theme">يستبدل خلفيات وأسطح متجر Play الرمادية الداكنة باللون الأسود النقي في الوضع الداكن.</string>
+    <string name="patch_name_playstore_hide_play_points">إخفاء نقاط Play</string>
+    <string name="patch_desc_playstore_hide_play_points">يخفي بطاقة نقاط Play وحالة المستوى من قائمة الحساب.</string>
+    <string name="patch_name_playstore_hide_shop_devices">إخفاء تسوق الأجهزة</string>
+    <string name="patch_desc_playstore_hide_shop_devices">يخفي خيار تسوق الأجهزة من قائمة الحساب.</string>
+    <string name="patch_name_playstore_hide_offers_tab">إخفاء تبويب العروض</string>
+    <string name="patch_desc_playstore_hide_offers_tab">يخفي تبويب العروض من شريط التنقل السفلي.</string>
+    <string name="patch_name_playstore_open_on_games_tab">الفتح على تبويب الألعاب</string>
+    <string name="patch_desc_playstore_open_on_games_tab">يفتح متجر Play على تبويب الألعاب افتراضيًا.</string>
+    <string name="patch_name_playstore_open_on_apps_tab">الفتح على تبويب التطبيقات</string>
+    <string name="patch_desc_playstore_open_on_apps_tab">يفتح متجر Play على تبويب التطبيقات افتراضيًا.</string>
+    <string name="patch_name_playstore_open_on_books_tab">الفتح على تبويب الكتب</string>
+    <string name="patch_desc_playstore_open_on_books_tab">يفتح متجر Play على تبويب الكتب افتراضيًا.</string>
+    <string name="patch_name_playstore_open_on_you_tab">الفتح على تبويب أنت</string>
+    <string name="patch_desc_playstore_open_on_you_tab">يفتح متجر Play على تبويب أنت افتراضيًا.</string>
 </resources>

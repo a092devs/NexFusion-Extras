@@ -50,4 +50,18 @@
     <string name="patch_desc_playstore_block_self_updates">阻止 Google Play 商店自我更新，同时保持其他应用正常更新。</string>
     <string name="patch_name_playstore_amoled_theme">AMOLED 主题</string>
     <string name="patch_desc_playstore_amoled_theme">在深色模式下将 Play 商店的深灰色背景和界面表面替换为纯黑色。</string>
+    <string name="patch_name_playstore_hide_play_points">隐藏 Play Points</string>
+    <string name="patch_desc_playstore_hide_play_points">从账户菜单中隐藏 Play Points 卡片和等级状态。</string>
+    <string name="patch_name_playstore_hide_shop_devices">隐藏购买设备</string>
+    <string name="patch_desc_playstore_hide_shop_devices">从账户菜单中隐藏“购买设备”选项。</string>
+    <string name="patch_name_playstore_hide_offers_tab">隐藏优惠标签页</string>
+    <string name="patch_desc_playstore_hide_offers_tab">从底部导航栏中隐藏“优惠”标签页。</string>
+    <string name="patch_name_playstore_open_on_games_tab">默认打开游戏标签页</string>
+    <string name="patch_desc_playstore_open_on_games_tab">打开 Play 商店时默认进入“游戏”标签页。</string>
+    <string name="patch_name_playstore_open_on_apps_tab">默认打开应用标签页</string>
+    <string name="patch_desc_playstore_open_on_apps_tab">打开 Play 商店时默认进入“应用”标签页。</string>
+    <string name="patch_name_playstore_open_on_books_tab">默认打开图书标签页</string>
+    <string name="patch_desc_playstore_open_on_books_tab">打开 Play 商店时默认进入“图书”标签页。</string>
+    <string name="patch_name_playstore_open_on_you_tab">默认打开“你”标签页</string>
+    <string name="patch_desc_playstore_open_on_you_tab">打开 Play 商店时默认进入“你”标签页。</string>
 </resources>

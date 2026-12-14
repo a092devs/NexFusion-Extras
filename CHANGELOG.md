@@ -4,6 +4,14 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.31
+
+- **Google Play Store**
+  - Added **Hide Shop devices** to remove the Shop devices entry from the account menu.
+  - Added **Hide Play Points** to hide the Play Points card and tier status from the account menu.
+  - Added **Hide Offers tab** to hide the Offers tab from the bottom navigation bar.
+  - Added **Open on Games tab**, **Open on Apps tab**, **Open on Books tab**, and **Open on You tab** start-screen options.
+
 ## 1.0.30
 
 - **Prime Video**

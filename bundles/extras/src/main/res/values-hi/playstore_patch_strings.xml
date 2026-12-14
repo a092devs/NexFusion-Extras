@@ -50,4 +50,18 @@
     <string name="patch_desc_playstore_block_self_updates">अन्य ऐप्स के अपडेट सक्रिय रखते हुए Google Play Store को स्वयं अपडेट होने से रोकता है।</string>
     <string name="patch_name_playstore_amoled_theme">AMOLED थीम</string>
     <string name="patch_desc_playstore_amoled_theme">डार्क मोड में Play Store की गहरे भूरे रंग की पृष्ठभूमि और सतहों को शुद्ध काले रंग से बदलता है।</string>
+    <string name="patch_name_playstore_hide_play_points">Play Points छिपाएँ</string>
+    <string name="patch_desc_playstore_hide_play_points">खाता मेनू से Play Points कार्ड और टियर स्थिति छिपाता है।</string>
+    <string name="patch_name_playstore_hide_shop_devices">Shop devices छिपाएँ</string>
+    <string name="patch_desc_playstore_hide_shop_devices">खाता मेनू से Shop devices प्रविष्टि छिपाता है।</string>
+    <string name="patch_name_playstore_hide_offers_tab">Offers टैब छिपाएँ</string>
+    <string name="patch_desc_playstore_hide_offers_tab">निचले नेविगेशन बार से Offers टैब छिपाता है।</string>
+    <string name="patch_name_playstore_open_on_games_tab">Games टैब पर खोलें</string>
+    <string name="patch_desc_playstore_open_on_games_tab">डिफ़ॉल्ट रूप से Play Store को Games टैब पर खोलता है।</string>
+    <string name="patch_name_playstore_open_on_apps_tab">Apps टैब पर खोलें</string>
+    <string name="patch_desc_playstore_open_on_apps_tab">डिफ़ॉल्ट रूप से Play Store को Apps टैब पर खोलता है।</string>
+    <string name="patch_name_playstore_open_on_books_tab">Books टैब पर खोलें</string>
+    <string name="patch_desc_playstore_open_on_books_tab">डिफ़ॉल्ट रूप से Play Store को Books टैब पर खोलता है।</string>
+    <string name="patch_name_playstore_open_on_you_tab">You टैब पर खोलें</string>
+    <string name="patch_desc_playstore_open_on_you_tab">डिफ़ॉल्ट रूप से Play Store को You टैब पर खोलता है।</string>
 </resources>

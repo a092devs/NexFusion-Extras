@@ -25,6 +25,7 @@ enum class StartTab {
     SEARCH,
     BOOKS,
     YOU,
+    OFFERS,
 }
 
 /** Identifies a Play Store shelf by what the server sends for it. */
@@ -54,6 +55,8 @@ enum class FilterSwitch(
     HIDE_HELP("hide_help", FilterCategory.ACCOUNT_MENU),
     HIDE_PERSONALIZATION("hide_personalization", FilterCategory.ACCOUNT_MENU),
     HIDE_PLAY_POINTS_REMINDER("hide_play_points_reminder", FilterCategory.ACCOUNT_MENU),
+    HIDE_PLAY_POINTS("hide_play_points", FilterCategory.ACCOUNT_MENU),
+    HIDE_SHOP_DEVICES("hide_shop_devices", FilterCategory.ACCOUNT_MENU),
     HIDE_NOTIFICATIONS("hide_notifications", FilterCategory.ACCOUNT_MENU),
     HIDE_PAYMENTS_AND_SUBSCRIPTIONS("hide_payments_and_subscriptions", FilterCategory.ACCOUNT_MENU),
     HIDE_EXPERIMENTAL_FEATURES("hide_experimental_features", FilterCategory.ACCOUNT_MENU),
@@ -67,6 +70,7 @@ enum class FilterSwitch(
     HIDE_APPS_TAB("hide_apps_tab", FilterCategory.NAVIGATION, StartTab.APPS),
     HIDE_BOOKS_TAB("hide_books_tab", FilterCategory.NAVIGATION, StartTab.BOOKS),
     HIDE_YOU_TAB("hide_you_tab", FilterCategory.NAVIGATION, StartTab.YOU),
+    HIDE_OFFERS_TAB("hide_offers_tab", FilterCategory.NAVIGATION, StartTab.OFFERS),
     MINIMAL_SEARCH_HOME("minimal_search_home", FilterCategory.NAVIGATION),
     BLOCK_STORE_SELF_UPDATES("block_store_self_updates", FilterCategory.PLAY_STORE_UPDATES),
 }
