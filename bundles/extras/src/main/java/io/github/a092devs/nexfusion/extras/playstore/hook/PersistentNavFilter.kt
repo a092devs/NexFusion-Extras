@@ -155,11 +155,9 @@ object PersistentNavFilter {
                             resumedMain.get()?.get()?.moveTaskToBack(true)
                         }
                     }
-                    plan.externalRecoveryIndex?.let { index ->
-                        if (recoveryToken != null && recovery.plan(index, recoveryToken)) {
-                            Handler(Looper.getMainLooper()).post { runPendingRecovery(callbackMethod) }
-                        }
-                    }
+                    // Do not schedule ExternalRecovery tab-switch callbacks for external links:
+                    // invoking callbackMethod after construction/resume navigates away from the
+                    // target app details page back to the Play Store home tab.
                 }
             },
         )
@@ -265,13 +263,14 @@ object PersistentNavFilter {
                     savedInstanceState: Bundle?,
                 ) {
                     // A recreated activity (rotation, process restore) is not a new launch.
-                    if (savedInstanceState != null ||
-                        !mainActivityClass.isInstance(activity)
-                    ) {
+                    if (savedInstanceState != null) return
+                    val intent = activity.intent
+                    val isExternalIntent = isExternalIntent(intent)
+                    if (!mainActivityClass.isInstance(activity) && !isExternalIntent) {
                         return
                     }
                     lastSelected.set(null)
-                    updateLaunchState(activity.intent, newTask = true)
+                    updateLaunchState(intent, newTask = true)
                 }
 
                 override fun onActivityCreated(
@@ -324,17 +323,27 @@ object PersistentNavFilter {
             }
     }
 
+    private fun isExternalIntent(intent: Intent?): Boolean {
+        val action = intent?.action ?: return false
+        return action == Intent.ACTION_VIEW ||
+            action == "afwapp.android.intent.action.VIEW" ||
+            action == "com.google.android.finsky.DETAILS" ||
+            action == Intent.ACTION_SEARCH ||
+            action == "android.nfc.action.NDEF_DISCOVERED"
+    }
+
     private fun updateLaunchState(
         intent: Intent?,
         newTask: Boolean,
     ) {
         val now = SystemClock.elapsedRealtime()
+        val externalIntent = isExternalIntent(intent)
         // A launch starts a new tab history: its first hidden home tab is no Back.
-        if (intent?.action == Intent.ACTION_VIEW || intent?.action == Intent.ACTION_MAIN) {
+        if (externalIntent || intent?.action == Intent.ACTION_MAIN) {
             lastSelected.set(null)
         }
         when {
-            intent?.action == Intent.ACTION_VIEW -> {
+            externalIntent -> {
                 launchGeneration.incrementAndGet()
                 externalNavigationDeadline.set(now + EXTERNAL_NAVIGATION_GRACE_MILLIS)
                 recovery.onExternalLink()

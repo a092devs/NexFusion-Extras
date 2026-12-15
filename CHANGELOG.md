@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.32
+
+- **Google Play Store**
+  - Fixed an issue where opening external Play Store links (from browsers or other apps) could sometimes land on the Play Store homepage instead of the target app's details page.
+
 ## 1.0.31
 
 - **Google Play Store**
