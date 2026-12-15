@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_unlock_pro">解锁 Pro</string>
+    <string name="patch_desc_unlock_pro">为 MacroDroid - 设备自动化解锁 Pro。</string>
+</resources>

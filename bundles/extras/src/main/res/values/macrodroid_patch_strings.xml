@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_unlock_pro">Unlock Pro</string>
+    <string name="patch_desc_unlock_pro">Unlocks Pro for MacroDroid - Device Automation.</string>
+</resources>

@@ -15,7 +15,7 @@
 
 ## What is this?
 
-**NexFusion Extras** adds patches for 22 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
+**NexFusion Extras** adds patches for 25 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
 You don't need to install files manually — **NexFusion** downloads and updates this bundle directly inside the app.
 
 - **Keep official apps:** Your apps stay untouched and can still be updated from the Google Play Store.
@@ -70,7 +70,7 @@ You don't need to install files manually — **NexFusion** downloads and updates
 </details>
 
 <details>
-<summary><b>Utilities, Productivity & Sports (10 Apps)</b> — <i>1.1.1.1, 1DM, Adobe Scan, Google Play Store, NokoPrint, Proton VPN, Pydroid 3, ReadEra, SofaScore, WPS Office</i></summary>
+<summary><b>Utilities, Productivity & Sports (12 Apps)</b> — <i>1.1.1.1, 1DM, Adobe Scan, Alarmy, Google Play Store, MacroDroid, NokoPrint, Proton VPN, Pydroid 3, ReadEra, SofaScore, WPS Office</i></summary>
 <br>
 
 | App | Package | What's Included |
@@ -78,7 +78,9 @@ You don't need to install files manually — **NexFusion** downloads and updates
 | **1.1.1.1** | `com.cloudflare.onedotonedotonedotone` | Spoof WARP+ Unlimited UI, disable telemetry, optional SSL pinning bypass |
 | **1DM** | `idm.internet.download.manager` | Remove ads and upgrade banners |
 | **Adobe Scan** | `com.adobe.scan.android` | Remove ads/tracking, bypass sign-in gates |
+| **Alarmy** | `droom.sleepIfUCan` | Unlock Premium features |
 | **Google Play Store** | `com.android.vending` | Hide ads & promotions, sort search results, clean account & manage menus, customize navigation tabs, block self-updates, AMOLED theme |
+| **MacroDroid** | `com.arlosoft.macrodroid` | Unlock Pro features |
 | **NokoPrint** | `com.nokoprint` | Block ads & trackers, skip welcome screen |
 | **Proton VPN** | `ch.protonvpn.android` | Hide upgrade prompts, unlock NetShield toggles, Guest mode |
 | **Pydroid 3** | `ru.iiec.pydroid3` | Unlock Premium features, AMOLED dark theme |

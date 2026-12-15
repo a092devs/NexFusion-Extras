@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.34
+
+- **Alarmy**
+  - Added support for **Alarmy** (`26.42.0`, `26.44.3`) with the **Unlock Premium** patch.
+- **MacroDroid**
+  - Added support for **MacroDroid** (`6.2.9`, `6.3.6`) with the **Unlock Pro** patch.
+
 ## 1.0.33
 
 - **General**

@@ -4,6 +4,7 @@ import io.github.a092devs.nexfusion.AppPatchInfo
 import io.github.a092devs.nexfusion.AppTarget
 import io.github.a092devs.nexfusion.PatchBundle
 import io.github.a092devs.nexfusion.extras.adobescan.AdobeScanPatches
+import io.github.a092devs.nexfusion.extras.alarmy.AlarmyPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
@@ -11,6 +12,7 @@ import io.github.a092devs.nexfusion.extras.idm.IDMPatches
 import io.github.a092devs.nexfusion.extras.instagram.InstagramPatches
 import io.github.a092devs.nexfusion.extras.jiohotstar.JioHotstarPatches
 import io.github.a092devs.nexfusion.extras.linkedin.LinkedInPatches
+import io.github.a092devs.nexfusion.extras.macrodroid.MacroDroidPatches
 import io.github.a092devs.nexfusion.extras.nokoprint.NokoPrintPatches
 import io.github.a092devs.nexfusion.extras.pinterest.PinterestPatches
 import io.github.a092devs.nexfusion.extras.playstore.PlayStorePatches
@@ -30,6 +32,24 @@ import io.github.a092devs.nexfusion.extras.wpsoffice.WPSOfficePatches
 class ExtrasPatches : PatchBundle {
     override val apps: List<AppPatchInfo>
         get() = listOf(
+            AppPatchInfo(
+                appName = "Alarmy",
+                packageName = "droom.sleepIfUCan",
+                patches = AlarmyPatches,
+                targets = listOf(
+                    AppTarget("26.44.3"),
+                    AppTarget("26.42.0"),
+                ),
+            ),
+            AppPatchInfo(
+                appName = "MacroDroid",
+                packageName = "com.arlosoft.macrodroid",
+                patches = MacroDroidPatches,
+                targets = listOf(
+                    AppTarget("6.3.6"),
+                    AppTarget("6.2.9"),
+                ),
+            ),
             AppPatchInfo(
                 appName = "NokoPrint",
                 packageName = "com.nokoprint",
