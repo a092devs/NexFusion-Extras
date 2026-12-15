@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.33
+
+- **General**
+  - Added recommended and supported target versions across supported Extras apps.
+- **Instagram**
+  - Fixed a startup freeze/ANR in **Download media** caused by slow story menu method scanning.
+
 ## 1.0.32
 
 - **Google Play Store**

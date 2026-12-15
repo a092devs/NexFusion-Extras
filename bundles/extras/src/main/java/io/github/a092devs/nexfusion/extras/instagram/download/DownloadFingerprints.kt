@@ -432,15 +432,21 @@ val storyMenuSheetMethod = findMethodDirect {
     val sheetClasses = methodsUsingStrings("stories_mimicry_menu_bottom_sheet")
         .mapNotNull { it.declaredClassName }
         .toSet()
-    findMethod {
-        matcher {
-            returnType = "void"
+    sheetClasses.asSequence()
+        .flatMap { cls ->
+            findMethod {
+                matcher {
+                    returnType = "void"
+                    addInvoke {
+                        declaredClass(cls)
+                    }
+                }
+            }.asSequence()
         }
-    }.first { method ->
-        "java.util.List" in method.paramTypeNames &&
-            "kotlin.jvm.functions.Function1" in method.paramTypeNames &&
-            method.instructions.any { it.classRef?.name in sheetClasses }
-    }
+        .first { method ->
+            "java.util.List" in method.paramTypeNames &&
+                "kotlin.jvm.functions.Function1" in method.paramTypeNames
+        }
 }
 
 /**

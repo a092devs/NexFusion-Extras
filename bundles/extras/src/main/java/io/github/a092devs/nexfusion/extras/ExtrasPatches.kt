@@ -1,6 +1,7 @@
 package io.github.a092devs.nexfusion.extras
 
 import io.github.a092devs.nexfusion.AppPatchInfo
+import io.github.a092devs.nexfusion.AppTarget
 import io.github.a092devs.nexfusion.PatchBundle
 import io.github.a092devs.nexfusion.extras.adobescan.AdobeScanPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
@@ -33,41 +34,67 @@ class ExtrasPatches : PatchBundle {
                 appName = "NokoPrint",
                 packageName = "com.nokoprint",
                 patches = NokoPrintPatches,
+                targets = listOf(
+                    AppTarget("5.30.8"),
+                    AppTarget("5.28.8"),
+                ),
             ),
             AppPatchInfo(
                 appName = "ReadEra",
                 packageName = "org.readera",
                 patches = ReadEraPatches,
+                targets = listOf(
+                    AppTarget("26.11.06+2360"),
+                    AppTarget("26.05.20+2300"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Prime Video",
                 packageName = "com.amazon.avod.thirdpartyclient",
                 patches = PrimeVideoPatches,
+                targets = listOf(
+                    AppTarget("3.0.482.2147"),
+                    AppTarget("3.0.470.1047"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Truecaller",
                 packageName = "com.truecaller",
                 patches = TruecallerPatches,
+                targets = listOf(AppTarget("26.46.7")),
             ),
             AppPatchInfo(
                 appName = "WPS Office",
                 packageName = "cn.wps.moffice_eng",
                 patches = WPSOfficePatches,
+                targets = listOf(
+                    AppTarget("26.11.2"),
+                    AppTarget("26.11.1"),
+                ),
             ),
             AppPatchInfo(
                 appName = "JioHotstar",
                 packageName = "in.startv.hotstar",
                 patches = JioHotstarPatches,
+                targets = listOf(
+                    AppTarget("26.11.23.1"),
+                    AppTarget("26.11.09.1"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Adobe Scan",
                 packageName = "com.adobe.scan.android",
                 patches = AdobeScanPatches,
+                targets = listOf(
+                    AppTarget("26.12.04"),
+                    AppTarget("26.09.25"),
+                ),
             ),
             AppPatchInfo(
                 appName = "1DM: Browser & Video Download",
                 packageName = "idm.internet.download.manager",
                 patches = IDMPatches,
+                targets = listOf(AppTarget("20.0")),
             ),
             AppPatchInfo(
                 appName = "Telegram",
@@ -138,6 +165,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "Nagram X Fork",
                 packageName = "fork.risin42.nagramx",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.4.6-0be7a85")),
             ),
             AppPatchInfo(
                 appName = "Momogram",
@@ -168,6 +196,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "OctoGram",
                 packageName = "it.octogram.android",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("3.6.1 Beta 2")),
             ),
             AppPatchInfo(
                 appName = "OwlGram",
@@ -188,6 +217,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "WhatsApp",
                 packageName = "com.whatsapp",
                 patches = WhatsAppPatches,
+                targets = listOf(AppTarget("2.26.48.78")),
             ),
             AppPatchInfo(
                 appName = "WhatsApp Business",
@@ -198,71 +228,114 @@ class ExtrasPatches : PatchBundle {
                 appName = "Crunchyroll",
                 packageName = "com.crunchyroll.crunchyroid",
                 patches = CrunchyrollPatches,
+                targets = listOf(
+                    AppTarget("3.132.1"),
+                    AppTarget("3.130.2"),
+                    AppTarget("3.126.0"),
+                    AppTarget("3.117.0"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Instagram",
                 packageName = "com.instagram.android",
                 patches = InstagramPatches,
+                targets = listOf(
+                    AppTarget("458.0.0.58.163"),
+                    AppTarget("457.0.0.55.73"),
+                    AppTarget("456.0.0.53.78"),
+                ),
             ),
             AppPatchInfo(
                 appName = "LinkedIn",
                 packageName = "com.linkedin.android",
                 patches = LinkedInPatches,
+                targets = listOf(
+                    AppTarget("4.1.1283"),
+                    AppTarget("4.1.1280"),
+                    AppTarget("4.1.1261"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Proton VPN",
                 packageName = "ch.protonvpn.android",
                 patches = ProtonVpnPatches,
+                targets = listOf(
+                    AppTarget("5.22.3.0"),
+                    AppTarget("5.21.57.0"),
+                ),
             ),
             AppPatchInfo(
                 appName = "1.1.1.1",
                 packageName = "com.cloudflare.onedotonedotonedotone",
                 patches = CloudflareWarpPatches,
+                targets = listOf(AppTarget("6.32")),
             ),
             AppPatchInfo(
                 appName = "X",
                 packageName = "com.twitter.android",
                 patches = TwitterPatches,
+                targets = listOf(
+                    AppTarget("12.52.0-prod.01"),
+                    AppTarget("12.48.1-prod.01"),
+                    AppTarget("12.19.1-release.0"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Discord",
                 packageName = "com.discord",
                 patches = DiscordPatches,
+                targets = listOf(
+                    AppTarget("357.17 - Stable"),
+                    AppTarget("351.11 - Stable"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Pinterest",
                 packageName = "com.pinterest",
                 patches = PinterestPatches,
+                targets = listOf(AppTarget("14.47.0")),
             ),
             AppPatchInfo(
                 appName = "TikTok",
                 packageName = "com.zhiliaoapp.musically",
                 patches = TikTokPatches,
+                targets = listOf(AppTarget("47.9.3")),
             ),
             AppPatchInfo(
                 appName = "TikTok (Trill)",
                 packageName = "com.ss.android.ugc.trill",
                 patches = TikTokPatches,
+                targets = listOf(AppTarget("47.9.3")),
             ),
             AppPatchInfo(
                 appName = "TikTok Lite",
                 packageName = "com.tiktok.lite.go",
                 patches = TikTokLitePatches,
+                targets = listOf(AppTarget("47.6.51")),
             ),
             AppPatchInfo(
                 appName = "Pydroid 3",
                 packageName = "ru.iiec.pydroid3",
                 patches = Pydroid3Patches,
+                targets = listOf(
+                    AppTarget("8.72_arm64"),
+                    AppTarget("8.6_arm64"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Sofascore",
                 packageName = "com.sofascore.results",
                 patches = SofascorePatches,
+                targets = listOf(
+                    AppTarget("26.11.23"),
+                    AppTarget("26.08.18"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Google Play Store",
                 packageName = "com.android.vending",
                 patches = PlayStorePatches,
+                targets = listOf(AppTarget("54.9.11-34 [0] [PR] 1037598933")),
             ),
         )
 }
