@@ -4,6 +4,7 @@
   <p><strong>Extended patch bundle for NexFusion covering WhatsApp, Discord, Instagram, TikTok, X, and more.</strong></p>
   <p>
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/v/release/a092devs/NexFusion-Extras?style=flat&color=1f6feb&labelColor=21262d&logo=github&label=Release" alt="Latest Release" /></a>
+    <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/downloads/a092devs/NexFusion-Extras/total?style=flat&color=238636&labelColor=21262d&logo=github&label=Downloads" alt="Total Downloads" /></a>
     <img src="https://img.shields.io/badge/Targets-22%20App%20Families-238636?style=flat&labelColor=21262d" alt="Targets: 22 App Families" />
     <a href="https://t.me/NexFusion"><img src="https://img.shields.io/badge/Telegram%20Channel-@NexFusion-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
     <a href="https://t.me/a092devs"><img src="https://img.shields.io/badge/Telegram-@a092devs-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Support" /></a>
