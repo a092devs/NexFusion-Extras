@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_disable_ad_consent">विज्ञापन सहमति अक्षम करें</string>
+    <string name="patch_desc_disable_ad_consent">UMP विज्ञापन सहमति प्रोसेसिंग एंट्री पॉइंट्स को अक्षम करता है।</string>
+    <string name="patch_name_disable_update_check">अपडेट जांच अक्षम करें</string>
+    <string name="patch_desc_disable_update_check">इन-ऐप अपडेट जांच और डाउनलोड प्रॉम्प्ट को अक्षम करता है।</string>
+    <string name="patch_name_disable_crash_reporting">क्रैश रिपोर्टिंग अक्षम करें</string>
+    <string name="patch_desc_disable_crash_reporting">Firebase Crashlytics का स्वचालित संग्रह और अपवाद रिपोर्टिंग अक्षम करता है।</string>
+    <string name="patch_name_disable_crashguard">CrashGuard अक्षम करें</string>
+    <string name="patch_desc_disable_crashguard">CrashGuard नेटिव क्रैश लाइब्रेरी इनिशियलाइज़ेशन को अक्षम करता है।</string>
+</resources>

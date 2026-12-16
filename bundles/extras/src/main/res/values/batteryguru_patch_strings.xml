@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_disable_ad_consent">Disable Ad Consent</string>
+    <string name="patch_desc_disable_ad_consent">Disables the UMP advertising consent processing entry points.</string>
+    <string name="patch_name_disable_update_check">Disable Update Check</string>
+    <string name="patch_desc_disable_update_check">Disables the in-app update check and download prompt.</string>
+    <string name="patch_name_disable_crash_reporting">Disable Crash Reporting</string>
+    <string name="patch_desc_disable_crash_reporting">Disables Firebase Crashlytics automatic collection and exception reporting.</string>
+    <string name="patch_name_disable_crashguard">Disable CrashGuard</string>
+    <string name="patch_desc_disable_crashguard">Disables CrashGuard native crash library initialization.</string>
+</resources>

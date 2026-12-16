@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="patch_name_disable_ads">Disable ads</string>
-    <string name="patch_desc_disable_ads">Disables Truecaller banner, interstitial, and Ads V2 placements.</string>
+    <string name="patch_desc_disable_ads">Disables in-app ads and ad-loading SDKs.</string>
     <string name="patch_name_disable_telemetry">Disable telemetry</string>
     <string name="patch_desc_disable_telemetry">Prevents Truecaller AppStartTracker telemetry initialization.</string>
     <string name="patch_name_remove_ads">Remove ads</string>

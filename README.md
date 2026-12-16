@@ -15,7 +15,7 @@
 
 ## What is this?
 
-**NexFusion Extras** adds patches for 25 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
+**NexFusion Extras** adds patches for 28 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
 You don't need to install files manually — **NexFusion** downloads and updates this bundle directly inside the app.
 
 - **Keep official apps:** Your apps stay untouched and can still be updated from the Google Play Store.
@@ -70,7 +70,7 @@ You don't need to install files manually — **NexFusion** downloads and updates
 </details>
 
 <details>
-<summary><b>Utilities, Productivity & Sports (12 Apps)</b> — <i>1.1.1.1, 1DM, Adobe Scan, Alarmy, Google Play Store, MacroDroid, NokoPrint, Proton VPN, Pydroid 3, ReadEra, SofaScore, WPS Office</i></summary>
+<summary><b>Utilities, Productivity & Sports (15 Apps)</b> — <i>1.1.1.1, 1DM, Adobe Scan, Alarmy, APKMirror Installer, Battery Guru, Google Play Store, Heart Rate Monitor, MacroDroid, NokoPrint, Proton VPN, Pydroid 3, ReadEra, SofaScore, WPS Office</i></summary>
 <br>
 
 | App | Package | What's Included |
@@ -79,7 +79,10 @@ You don't need to install files manually — **NexFusion** downloads and updates
 | **1DM** | `idm.internet.download.manager` | Remove ads and upgrade banners |
 | **Adobe Scan** | `com.adobe.scan.android` | Remove ads/tracking, bypass sign-in gates |
 | **Alarmy** | `droom.sleepIfUCan` | Unlock Premium features |
+| **APKMirror Installer** | `com.apkmirror.helper.prod` | Unlock Ultimate Ad-Free & Android TV |
+| **Battery Guru** | `com.paget96.batteryguru` | Unlock Premium, disable ads & consent, analytics, crash reporting, CrashGuard, and update checks |
 | **Google Play Store** | `com.android.vending` | Hide ads & promotions, sort search results, clean account & manage menus, customize navigation tabs, block self-updates, AMOLED theme |
+| **Heart Rate Monitor** | `heartratemonitor.heartrate.pulse.pulseapp` | Disable AppLovin MAX, AdMob, and Bigo ads and skip splash ad wait |
 | **MacroDroid** | `com.arlosoft.macrodroid` | Unlock Pro features |
 | **NokoPrint** | `com.nokoprint` | Block ads & trackers, skip welcome screen |
 | **Proton VPN** | `ch.protonvpn.android` | Hide upgrade prompts, unlock NetShield toggles, Guest mode |

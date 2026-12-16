@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="patch_name_disable_ads">تعطيل الإعلانات</string>
-    <string name="patch_desc_disable_ads">يعطّل إعلانات البانر والإعلانات البينية ومواضع Ads V2 في Truecaller.</string>
+    <string name="patch_desc_disable_ads">يعطّل الإعلانات داخل التطبيق ومكتبات تحميل الإعلانات.</string>
     <string name="patch_name_disable_telemetry">تعطيل القياس عن بُعد</string>
     <string name="patch_desc_disable_telemetry">يمنع تهيئة قياس AppStartTracker عن بُعد في Truecaller.</string>
     <string name="patch_name_remove_ads">إزالة الإعلانات</string>

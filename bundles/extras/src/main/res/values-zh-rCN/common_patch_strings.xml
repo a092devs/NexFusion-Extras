@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="patch_name_disable_ads">禁用广告</string>
-    <string name="patch_desc_disable_ads">禁用 Truecaller 横幅、插屏与 Ads V2 广告位。</string>
+    <string name="patch_desc_disable_ads">禁用应用内广告和广告加载 SDK。</string>
     <string name="patch_name_disable_telemetry">禁用遥测</string>
     <string name="patch_desc_disable_telemetry">阻止 Truecaller 启动追踪与遥测初始化。</string>
     <string name="patch_name_remove_ads">移除广告</string>

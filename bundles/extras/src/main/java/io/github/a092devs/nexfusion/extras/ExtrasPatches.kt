@@ -5,6 +5,8 @@ import io.github.a092devs.nexfusion.AppTarget
 import io.github.a092devs.nexfusion.PatchBundle
 import io.github.a092devs.nexfusion.extras.adobescan.AdobeScanPatches
 import io.github.a092devs.nexfusion.extras.alarmy.AlarmyPatches
+import io.github.a092devs.nexfusion.extras.apkmirrorinstaller.APKMirrorInstallerPatches
+import io.github.a092devs.nexfusion.extras.batteryguru.BatteryGuruPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
@@ -18,6 +20,7 @@ import io.github.a092devs.nexfusion.extras.pinterest.PinterestPatches
 import io.github.a092devs.nexfusion.extras.playstore.PlayStorePatches
 import io.github.a092devs.nexfusion.extras.primevideo.PrimeVideoPatches
 import io.github.a092devs.nexfusion.extras.protonvpn.ProtonVpnPatches
+import io.github.a092devs.nexfusion.extras.pulseapp.PulseAppPatches
 import io.github.a092devs.nexfusion.extras.pydroid3.Pydroid3Patches
 import io.github.a092devs.nexfusion.extras.readera.ReadEraPatches
 import io.github.a092devs.nexfusion.extras.sofascore.SofascorePatches
@@ -40,6 +43,27 @@ class ExtrasPatches : PatchBundle {
                     AppTarget("26.44.3"),
                     AppTarget("26.42.0"),
                 ),
+            ),
+            AppPatchInfo(
+                appName = "APKMirror Installer",
+                packageName = "com.apkmirror.helper.prod",
+                patches = APKMirrorInstallerPatches,
+                targets = listOf(
+                    AppTarget("3.0.2 (44-17ea75d)"),
+                    AppTarget("2.0.3 (41-d04e542)"),
+                ),
+            ),
+            AppPatchInfo(
+                appName = "Battery Guru",
+                packageName = "com.paget96.batteryguru",
+                patches = BatteryGuruPatches,
+                targets = listOf(AppTarget("2.5.1.3")),
+            ),
+            AppPatchInfo(
+                appName = "Heart Rate Monitor",
+                packageName = "heartratemonitor.heartrate.pulse.pulseapp",
+                patches = PulseAppPatches,
+                targets = listOf(AppTarget("1.7.7")),
             ),
             AppPatchInfo(
                 appName = "MacroDroid",
@@ -120,31 +144,37 @@ class ExtrasPatches : PatchBundle {
                 appName = "Telegram",
                 packageName = "org.telegram.messenger",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.4.5")),
             ),
             AppPatchInfo(
                 appName = "Telegram Web",
                 packageName = "org.telegram.messenger.web",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.4.6")),
             ),
             AppPatchInfo(
                 appName = "Telegram Beta",
                 packageName = "org.telegram.messenger.beta",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.4.5")),
             ),
             AppPatchInfo(
                 appName = "Plus Messenger",
                 packageName = "org.telegram.plus",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.4.3.0")),
             ),
             AppPatchInfo(
                 appName = "Cherrygram",
                 packageName = "uz.unnarsx.cherrygram",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.2.2")),
             ),
             AppPatchInfo(
                 appName = "exteraGram",
                 packageName = "com.exteragram.messenger",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.2.2")),
             ),
             AppPatchInfo(
                 appName = "exteraGram Beta",
@@ -160,6 +190,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "Forkgram",
                 packageName = "org.forkgram.messenger",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.2.3.0")),
             ),
             AppPatchInfo(
                 appName = "ForkClient",
@@ -170,6 +201,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "Nekogram",
                 packageName = "tw.nekomimi.nekogram",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.4.4")),
             ),
             AppPatchInfo(
                 appName = "NekoX",
@@ -180,6 +212,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "Nagram",
                 packageName = "xyz.nextalone.nagram",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.2.2")),
             ),
             AppPatchInfo(
                 appName = "Nagram X Fork",
@@ -196,21 +229,25 @@ class ExtrasPatches : PatchBundle {
                 appName = "iMe",
                 packageName = "com.iMe.android",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.2.2")),
             ),
             AppPatchInfo(
                 appName = "Nicegram",
                 packageName = "app.nicegram",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("1.66.1")),
             ),
             AppPatchInfo(
                 appName = "Telegraph",
                 packageName = "ir.ilmili.telegraph",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.2.2.2")),
             ),
             AppPatchInfo(
                 appName = "Turrit",
                 packageName = "org.telegram.group",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("1.9.0.5.0")),
             ),
             AppPatchInfo(
                 appName = "OctoGram",
@@ -232,6 +269,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "X Plus",
                 packageName = "com.xplus.messenger",
                 patches = TelegramPatches,
+                targets = listOf(AppTarget("13.3.2")),
             ),
             AppPatchInfo(
                 appName = "WhatsApp",
@@ -243,6 +281,7 @@ class ExtrasPatches : PatchBundle {
                 appName = "WhatsApp Business",
                 packageName = "com.whatsapp.w4b",
                 patches = WhatsAppPatches,
+                targets = listOf(AppTarget("2.26.48.78")),
             ),
             AppPatchInfo(
                 appName = "Crunchyroll",
@@ -250,6 +289,7 @@ class ExtrasPatches : PatchBundle {
                 patches = CrunchyrollPatches,
                 targets = listOf(
                     AppTarget("3.132.1"),
+                    AppTarget("3.131.0"),
                     AppTarget("3.130.2"),
                     AppTarget("3.126.0"),
                     AppTarget("3.117.0"),
@@ -270,6 +310,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.linkedin.android",
                 patches = LinkedInPatches,
                 targets = listOf(
+                    AppTarget("4.1.1285"),
                     AppTarget("4.1.1283"),
                     AppTarget("4.1.1280"),
                     AppTarget("4.1.1261"),
@@ -280,6 +321,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "ch.protonvpn.android",
                 patches = ProtonVpnPatches,
                 targets = listOf(
+                    AppTarget("5.22.38.0"),
                     AppTarget("5.22.3.0"),
                     AppTarget("5.21.57.0"),
                 ),
@@ -305,6 +347,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.discord",
                 patches = DiscordPatches,
                 targets = listOf(
+                    AppTarget("358.15 - Stable"),
                     AppTarget("357.17 - Stable"),
                     AppTarget("351.11 - Stable"),
                 ),

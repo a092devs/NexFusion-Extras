@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_disable_ad_consent">禁用广告同意弹窗</string>
+    <string name="patch_desc_disable_ad_consent">禁用 UMP 广告同意处理入口。</string>
+    <string name="patch_name_disable_update_check">禁用更新检查</string>
+    <string name="patch_desc_disable_update_check">禁用应用内更新检查和下载提示。</string>
+    <string name="patch_name_disable_crash_reporting">禁用崩溃报告</string>
+    <string name="patch_desc_disable_crash_reporting">禁用 Firebase Crashlytics 自动收集与异常上报。</string>
+    <string name="patch_name_disable_crashguard">禁用 CrashGuard</string>
+    <string name="patch_desc_disable_crashguard">禁用 CrashGuard 原生崩溃库初始化。</string>
+</resources>

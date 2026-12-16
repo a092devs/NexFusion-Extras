@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_disable_ad_consent">تعطيل موافقة الإعلانات</string>
+    <string name="patch_desc_disable_ad_consent">يعطل نقاط معالجة موافقة الإعلانات في UMP.</string>
+    <string name="patch_name_disable_update_check">تعطيل فحص التحديثات</string>
+    <string name="patch_desc_disable_update_check">يعطل فحص التحديثات داخل التطبيق وموجه التنزيل.</string>
+    <string name="patch_name_disable_crash_reporting">تعطيل تقارير الأعطال</string>
+    <string name="patch_desc_disable_crash_reporting">يعطل الجمع التلقائي لـ Firebase Crashlytics وإرسال تقارير الاستثناءات.</string>
+    <string name="patch_name_disable_crashguard">تعطيل CrashGuard</string>
+    <string name="patch_desc_disable_crashguard">يعطل تهيئة مكتبة الأعطال الأصلية CrashGuard.</string>
+</resources>

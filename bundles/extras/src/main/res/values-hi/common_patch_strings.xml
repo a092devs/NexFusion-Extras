@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="patch_name_disable_ads">ऐड्स बंद करें</string>
-    <string name="patch_desc_disable_ads">Truecaller बैनर, इंटरस्टिशियल और Ads V2 प्लेसमेंट्स को बंद करता है।</string>
+    <string name="patch_desc_disable_ads">ऐप के अंदर के विज्ञापन और विज्ञापन-लोडिंग SDK बंद करता है।</string>
     <string name="patch_name_disable_telemetry">टेलीमेट्री बंद करें</string>
     <string name="patch_desc_disable_telemetry">Truecaller AppStartTracker टेलीमेट्री को शुरू होने से रोकता है।</string>
     <string name="patch_name_remove_ads">ऐड्स हटाएँ</string>

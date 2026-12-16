@@ -4,6 +4,17 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.35
+
+- **APKMirror Installer**
+  - Added support for **APKMirror Installer** with ads disabled and Pro features unlocked.
+- **Battery Guru**
+  - Added support for **Battery Guru** with ads disabled and Pro features unlocked.
+- **Heart Rate Monitor**
+  - Added support for **Heart Rate Monitor** to remove ads and skip the slow startup splash screen.
+- **Compatibility**
+  - Updated supported app targets for **Crunchyroll**, **WhatsApp Business**, and Telegram clients.
+
 ## 1.0.34
 
 - **Alarmy**
