@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.36
+
+- **X (Twitter)**
+  - Switched X patches to use **crimera/piko** as the upstream source and added new features and customization options:
+    - **Feed & Timeline**: Hide new posts pill, Hide compose button, Hide FAB menu buttons, Hide Discover more, Hide Videos for you, Hide who to follow, Hide Spaces bar, Hide timeline tabs bar, Hide post dividers, and Hide AI-generated posts.
+    - **Features & UI**: Enable quality-of-life features, Show poll results without voting, Unlock color customization, Disable blur, Disable Chirp font, Restore legacy follower lists, Enable PiP mode automatically, Enable Undo Posts, Default media tab to Photos, Sort replies by recent, and Hide post author actions.
+
 ## 1.0.35
 
 - **APKMirror Installer**

@@ -15,8 +15,9 @@ import io.github.a092devs.nexfusion.morphe.findMethodListDirect
 import io.github.a092devs.nexfusion.patch
 import org.luckypray.dexkit.query.enums.StringMatchType
 import java.lang.reflect.Method
+import kotlin.math.roundToInt
 
-// Ported from crimera/piko & kveld9/kveld-extra-morphe-patches (GPL-3.0).
+// Ported from crimera/piko (GPL-3.0).
 
 val TwitterRemoveAds = patch(
     name = "Remove Ads",
@@ -24,7 +25,8 @@ val TwitterRemoveAds = patch(
     use = false,
 ) {
     neutralizeTwitterFlags("ssp_ads_dsp_client_context_enabled")
-    installTwitterAdSuppressor()
+    TwitterTimelineFlags.suppressAds = true
+    ensureTwitterTimelineSuppressor()
 }
 
 val TwitterUnlockVideoDownloads = patch(
@@ -311,25 +313,6 @@ val TwitterCustomSharingDomain = patch(
     }
 }
 
-val TwitterPatches = arrayOf(
-    TwitterRemoveAds,
-    TwitterUnlockVideoDownloads,
-    TwitterBlockUpdateScreen,
-    TwitterBlockTelemetry,
-    TwitterRemovePremiumUpsell,
-    TwitterControlVideoAutoScroll,
-    TwitterDmDebloat,
-    TwitterPauseSearchSuggestions,
-    TwitterShowSensitiveMedia,
-    TwitterRemoveViewCount,
-    TwitterHideTimelineBookmarks,
-    TwitterDisableImmersivePlayer,
-    TwitterSanitizeShareLinks,
-    TwitterDisableAutoRefresh,
-    TwitterHideGrok,
-    TwitterCustomSharingDomain,
-)
-
 // ---- Remove Ads ---------------------------------------------------------------------------------
 
 /** X 12.38+'s unified presenter funnel descriptor. */
@@ -387,14 +370,24 @@ private val twitter_googleSspInitMethods = findMethodListDirect {
     }
 }
 
+private var timelineSuppressorInstalled = false
+
+internal fun PatchExecutor.ensureTwitterTimelineSuppressor() {
+    if (timelineSuppressorInstalled) return
+    timelineSuppressorInstalled = true
+    installTwitterAdSuppressor()
+}
+
 private fun PatchExecutor.installTwitterAdSuppressor() {
     val filter = TwitterAdFilter(classLoader)
-    val missing = filter.missingProbeClasses()
-    if (missing.isNotEmpty()) {
-        PatcherLog.info { "NexFusion: X promoted-item probes not found in this build: ${missing.joinToString()}" }
+    if (TwitterTimelineFlags.suppressAds) {
+        val missing = filter.missingProbeClasses()
+        if (missing.isNotEmpty()) {
+            PatcherLog.info { "NexFusion: X promoted-item probes not found in this build: ${missing.joinToString()}" }
+        }
     }
 
-    // 1. JSON-layer ad filtering (stable across releases, immune to obfuscated presenter shifts)
+    // 1. JSON-layer timeline filtering (stable across releases, immune to obfuscated presenter shifts)
     val jsonEntryClasses = listOf(
         "com.twitter.model.json.timeline.urt.JsonTimelineEntry\$\$JsonObjectMapper",
         "com.twitter.model.json.timeline.urt.JsonTimelineModuleItem\$\$JsonObjectMapper"
@@ -409,16 +402,8 @@ private fun PatchExecutor.installTwitterAdSuppressor() {
                     }.getOrNull() ?: runCatching {
                         XposedHelpers.callMethod(result, "c") as? String
                     }.getOrNull()
-                    if (entryId != null) {
-                        val isAd = entryId.contains("promoted", ignoreCase = true) ||
-                                entryId.contains("rtb", ignoreCase = true) ||
-                                entryId.startsWith("superhero", ignoreCase = true) ||
-                                entryId.startsWith("eventsummary", ignoreCase = true) ||
-                                entryId.startsWith("main-event-", ignoreCase = true) ||
-                                entryId.startsWith("pivot", ignoreCase = true)
-                        if (isAd) {
-                            param.result = null
-                        }
+                    if (entryId != null && TwitterTimelineFlags.shouldFilterEntryId(entryId)) {
+                        param.result = null
                     }
                 }
             }
@@ -430,7 +415,11 @@ private fun PatchExecutor.installTwitterAdSuppressor() {
         before = { param ->
             runCatching {
                 val item = param.args.getOrNull(1)
-                if (item != null && filter.isPromoted(item)) {
+                val shouldSuppress = item != null && (
+                    (TwitterTimelineFlags.suppressAds && filter.isPromoted(item)) ||
+                        TwitterTimelineFlags.shouldFilterTimelineItem(item)
+                )
+                if (shouldSuppress) {
                     val presenter = filter.emptyPresenter()
                     if (presenter != null) {
                         val method = param.method
@@ -976,5 +965,722 @@ private fun IHook.installSensitiveMediaDisabler() {
             }
         }
     } catch (_: Throwable) {}
+}
+
+// ---- Piko NewX & Feature Patches ----------------------------------------------------------------
+
+internal object TwitterTimelineFlags {
+    @Volatile var suppressAds = false
+    @Volatile var hideDiscoverMore = false
+    @Volatile var hideVideosForYou = false
+    @Volatile var hideWhoToFollow = false
+    @Volatile var hideAiGeneratedPosts = false
+
+    fun shouldFilterEntryId(entryId: String): Boolean {
+        if (suppressAds) {
+            val isAd = entryId.contains("promoted", ignoreCase = true) ||
+                entryId.contains("rtb", ignoreCase = true) ||
+                entryId.startsWith("superhero", ignoreCase = true) ||
+                entryId.startsWith("eventsummary", ignoreCase = true) ||
+                entryId.startsWith("main-event-", ignoreCase = true) ||
+                entryId.startsWith("pivot", ignoreCase = true)
+            if (isAd) return true
+        }
+        if (hideDiscoverMore && entryId.contains("tweetdetailrelatedtweets", ignoreCase = true)) {
+            return true
+        }
+        if (hideVideosForYou && entryId.startsWith("video-carousel-", ignoreCase = true)) {
+            return true
+        }
+        if (hideWhoToFollow && (
+                entryId.contains("who-to-follow", ignoreCase = true) ||
+                    entryId.contains("who_to_follow", ignoreCase = true) ||
+                    entryId.startsWith("connect-", ignoreCase = true)
+                )
+        ) {
+            return true
+        }
+        return false
+    }
+
+    fun shouldFilterTimelineItem(item: Any): Boolean {
+        if (!hideDiscoverMore && !hideVideosForYou && !hideWhoToFollow && !hideAiGeneratedPosts) return false
+        val entryId = runCatching { XposedHelpers.callMethod(item, "c") as? String }.getOrNull()
+            ?: runCatching { XposedHelpers.callMethod(item, "a") as? String }.getOrNull()
+        if (entryId != null && shouldFilterEntryId(entryId)) return true
+        if (hideAiGeneratedPosts && item.toString().contains("hasAiGeneratedDisclosure=true")) return true
+        return false
+    }
+}
+
+val TwitterQualityOfLifeFlags = patch(
+    name = "Enable quality-of-life features",
+    description = "Enables profile Photos and Videos tabs, sharing post screenshots, and disables persistent bottom nav injections.",
+    use = false,
+) {
+    enableTwitterFlags(
+        "x_lite_profile_photos_videos_tabs_enabled",
+        "x_lite_share_post_screenshot_enabled",
+        "grok_android_analyze_timelines_enabled",
+    )
+    neutralizeTwitterFlags(
+        "android_x_lite_persistent_bottom_nav_enabled",
+        "android_home_timeline_status_injections_deeplink_enabled",
+        "android_home_timeline_status_injections_from_notifications_enabled",
+    )
+}
+
+val TwitterHideNewPostsPill = patch(
+    name = "Hide new posts pill",
+    description = "Hides the floating new posts pill in timelines.",
+    use = false,
+) {
+    installHideNewPostsPill()
+}
+
+val TwitterHideComposeButton = patch(
+    name = "Hide compose button",
+    description = "Hides the floating compose button on timelines.",
+    use = false,
+) {
+    installHideComposeButton()
+}
+
+val TwitterShowPollResults = patch(
+    name = "Show poll results",
+    description = "Shows poll result percentages without voting.",
+    use = false,
+) {
+    installShowPollResults()
+}
+
+val TwitterUnlockColorCustomization = patch(
+    name = "Unlock color customization",
+    description = "Unlocks Premium app accent color customization in display settings.",
+    use = false,
+) {
+    installUnlockColorCustomization()
+}
+
+val TwitterDisableBlur = patch(
+    name = "Disable blur",
+    description = "Disables Haze blur effects across the app UI.",
+    use = false,
+) {
+    installDisableBlur()
+}
+
+val TwitterHideDiscoverMore = patch(
+    name = "Hide Discover more",
+    description = "Removes the Discover more section from post detail timelines.",
+    use = false,
+) {
+    TwitterTimelineFlags.hideDiscoverMore = true
+    ensureTwitterTimelineSuppressor()
+}
+
+val TwitterHideVideosForYou = patch(
+    name = "Hide Videos for you",
+    description = "Removes the Videos for you carousel from timelines.",
+    use = false,
+) {
+    TwitterTimelineFlags.hideVideosForYou = true
+    ensureTwitterTimelineSuppressor()
+}
+
+val TwitterHideWhoToFollow = patch(
+    name = "Hide who to follow",
+    description = "Hides Who to follow recommendation sections from timelines and profiles.",
+    use = false,
+) {
+    TwitterTimelineFlags.hideWhoToFollow = true
+    ensureTwitterTimelineSuppressor()
+}
+
+val TwitterHideSpacesBar = patch(
+    name = "Hide Spaces bar",
+    description = "Hides the Spaces bar above timelines.",
+    use = false,
+) {
+    installHideSpacesBar()
+}
+
+val TwitterHideTimelineTabsBar = patch(
+    name = "Hide timeline tabs bar",
+    description = "Hides the top tabs bar (For you / Following) on home timelines.",
+    use = false,
+) {
+    installHideTimelineTabsBar()
+}
+
+val TwitterHidePostDividers = patch(
+    name = "Hide post dividers",
+    description = "Hides divider lines between posts in timelines.",
+    use = false,
+) {
+    installHidePostDividers()
+}
+
+val TwitterDisableChirpFont = patch(
+    name = "Disable Chirp font",
+    description = "Disables the custom Chirp font and uses the system font instead.",
+    use = false,
+) {
+    neutralizeTwitterFlags("af_ui_chirp_enabled")
+}
+
+val TwitterHideFABMenuButtons = patch(
+    name = "Hide FAB menu buttons",
+    description = "Hides the expandable menu buttons on the floating compose button.",
+    use = false,
+) {
+    neutralizeTwitterFlags("android_compose_fab_menu_enabled")
+}
+
+val TwitterRestoreLegacyFollowerLists = patch(
+    name = "Restore legacy follower lists",
+    description = "Restores the classic follower and following list layout.",
+    use = false,
+) {
+    neutralizeTwitterFlags("android_follower_timelines_stack_enabled")
+}
+
+val TwitterEnableForcePip = patch(
+    name = "Enable PiP mode automatically",
+    description = "Enables automatic Picture-in-Picture mode for immersive videos.",
+    use = false,
+) {
+    enableTwitterFlags("android_immersive_media_player_native_pip_enabled")
+}
+
+val TwitterEnableUndoPosts = patch(
+    name = "Enable Undo Posts",
+    description = "Enables the ability to undo posts before publishing.",
+    use = false,
+) {
+    enableTwitterFlags(
+        "subscriptions_feature_1003",
+        "allow_undo_replies",
+        "allow_undo_tweet",
+    )
+}
+
+val TwitterDefaultMediaTabPhotos = patch(
+    name = "Default media tab to Photos",
+    description = "Opens the Photos sub-tab by default instead of Videos on profile media tabs.",
+    use = false,
+) {
+    enableTwitterFlags("x_lite_profile_photos_videos_tabs_enabled")
+    installDefaultMediaTabPhotos()
+}
+
+val TwitterSortRepliesByRecent = patch(
+    name = "Sort replies by recent",
+    description = "Sets the default post reply sorting mode to Recent instead of Relevant.",
+    use = false,
+) {
+    installSortRepliesByRecent()
+}
+
+val TwitterHideAiGeneratedPosts = patch(
+    name = "Hide AI-generated posts",
+    description = "Hides posts marked with AI-generated content disclosures from timelines.",
+    use = false,
+) {
+    TwitterTimelineFlags.hideAiGeneratedPosts = true
+    ensureTwitterTimelineSuppressor()
+}
+
+val TwitterHidePostDetailAuthorActions = patch(
+    name = "Hide post author actions",
+    description = "Hides the Follow and Message buttons for post authors on post details.",
+    use = false,
+) {
+    installHidePostDetailAuthorActions()
+}
+
+val TwitterPatches = arrayOf(
+    TwitterRemoveAds,
+    TwitterUnlockVideoDownloads,
+    TwitterBlockUpdateScreen,
+    TwitterBlockTelemetry,
+    TwitterRemovePremiumUpsell,
+    TwitterControlVideoAutoScroll,
+    TwitterDmDebloat,
+    TwitterPauseSearchSuggestions,
+    TwitterShowSensitiveMedia,
+    TwitterRemoveViewCount,
+    TwitterHideTimelineBookmarks,
+    TwitterDisableImmersivePlayer,
+    TwitterSanitizeShareLinks,
+    TwitterDisableAutoRefresh,
+    TwitterHideGrok,
+    TwitterCustomSharingDomain,
+    TwitterQualityOfLifeFlags,
+    TwitterHideNewPostsPill,
+    TwitterHideComposeButton,
+    TwitterShowPollResults,
+    TwitterUnlockColorCustomization,
+    TwitterDisableBlur,
+    TwitterHideDiscoverMore,
+    TwitterHideVideosForYou,
+    TwitterHideWhoToFollow,
+    TwitterHideSpacesBar,
+    TwitterHideTimelineTabsBar,
+    TwitterHidePostDividers,
+    TwitterDisableChirpFont,
+    TwitterHideFABMenuButtons,
+    TwitterRestoreLegacyFollowerLists,
+    TwitterEnableForcePip,
+    TwitterEnableUndoPosts,
+    TwitterDefaultMediaTabPhotos,
+    TwitterSortRepliesByRecent,
+    TwitterHideAiGeneratedPosts,
+    TwitterHidePostDetailAuthorActions,
+)
+
+private val twitter_newPostsPillMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.urt.instructions.", StringMatchType.StartsWith) }
+            returnType = "void"
+            usingStrings(listOf("ntp"), StringMatchType.Equals)
+        }
+    }
+}
+
+private fun PatchExecutor.installHideNewPostsPill() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_newPostsPillMethods.dexMethodList) {
+            val method = runCatching { dm.getMethodInstance(classLoader) as? Method }.getOrNull() ?: continue
+            val params = method.parameterTypes
+            if (params.size < 3) continue
+            if (params.last() != Int::class.javaPrimitiveType) continue
+            if (params.none { it.name == "kotlin.jvm.functions.Function0" }) continue
+            if (params.none { it.name == "androidx.compose.runtime.Composer" }) continue
+            method.hookMethod {
+                before = { param -> param.result = null }
+            }
+            hooked++
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X HideNewPostsPill scan failed" } }
+    PatcherLog.info { "NexFusion: X HideNewPostsPill hooked $hooked method(s)" }
+}
+
+private val twitter_composerFabStateToStringMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            name = "toString"
+            returnType = "java.lang.String"
+            paramCount = 0
+            usingStrings(listOf("ComposerFabState(isHiddenForZoom="), StringMatchType.Contains)
+        }
+    }
+}
+
+private fun PatchExecutor.installHideComposeButton() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_composerFabStateToStringMethods.dexMethodList) {
+            val cls = runCatching { classLoader.loadClass(dm.className) }.getOrNull() ?: continue
+            val boolField = cls.declaredFields.firstOrNull {
+                it.type == Boolean::class.javaPrimitiveType
+            } ?: continue
+            boolField.isAccessible = true
+            for (ctor in cls.declaredConstructors) {
+                ctor.hookMethod {
+                    after = { param ->
+                        runCatching { boolField.setBoolean(param.thisObject, true) }
+                    }
+                }
+                hooked++
+            }
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X HideComposeButton scan failed" } }
+    PatcherLog.info { "NexFusion: X HideComposeButton hooked $hooked constructor(s)" }
+}
+
+private val twitter_pollBindingValueMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.cards.impl.poll.", StringMatchType.StartsWith) }
+            returnType = "java.lang.String"
+            paramTypes("int", "java.lang.String", "java.util.Map")
+            usingStrings(listOf("choice"), StringMatchType.Contains)
+        }
+    }
+}
+
+private fun PatchExecutor.installShowPollResults() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_pollBindingValueMethods.dexMethodList) {
+            dm.hookMethod {
+                before { param ->
+                    val choice = param.args.getOrNull(0) as? Int ?: return@before
+                    val kind = param.args.getOrNull(1) as? String ?: return@before
+                    val bindings = param.args.getOrNull(2) as? Map<*, *> ?: return@before
+                    if (kind == "label") {
+                        formatPollLabelValue(choice, bindings)?.let { param.result = it }
+                    }
+                }
+            }
+            hooked++
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X ShowPollResults scan failed" } }
+    PatcherLog.info { "NexFusion: X ShowPollResults hooked $hooked method(s)" }
+}
+
+private fun formatPollLabelValue(choice: Int, bindings: Map<*, *>): String? {
+    if (choice !in 1..4) return null
+    if (pollBooleanValue(bindings["counts_are_final"])) return null
+
+    val label = pollStringValue(bindings["choice${choice}_label"]) ?: return null
+    var totalVotes = 0
+    for (index in 1..4) {
+        val key = "choice${index}_count"
+        if (!bindings.containsKey(key)) break
+        val count = pollIntValue(bindings[key]) ?: return null
+        totalVotes += count
+    }
+    val count = pollIntValue(bindings["choice${choice}_count"]) ?: 0
+    val percentage = if (totalVotes == 0) 0 else (count * 100.0f / totalVotes).roundToInt()
+    return "$label - $percentage%"
+}
+
+private fun pollBooleanValue(value: Any?): Boolean {
+    if (value is Boolean) return value
+    return pollWrappedValue(value).equals("true", ignoreCase = true)
+}
+
+private fun pollIntValue(value: Any?): Int? {
+    if (value is Number) return value.toInt()
+    return pollStringValue(value)?.toIntOrNull()
+}
+
+private fun pollStringValue(value: Any?): String? {
+    if (value == null) return null
+    if (value is String) return value
+    return pollWrappedValue(value)
+}
+
+private fun pollWrappedValue(value: Any?): String? {
+    val text = value?.toString() ?: return null
+    for (prefix in arrayOf("StringValue(value=", "BooleanValue(value=")) {
+        if (text.startsWith(prefix) && text.endsWith(")")) {
+            return text.substring(prefix.length, text.length - 1)
+        }
+    }
+    return null
+}
+
+private val twitter_displaySettingsPremiumMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className(".accessibility.display.", StringMatchType.Contains) }
+            returnType = "java.lang.Object"
+            paramCount = 6
+            invokeMethods {
+                add {
+                    declaredClass("java.lang.Boolean")
+                    name("booleanValue")
+                }
+            }
+        }
+    }
+}
+
+private fun PatchExecutor.installUnlockColorCustomization() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_displaySettingsPremiumMethods.dexMethodList) {
+            dm.hookMethod {
+                before = { param ->
+                    if (param.args.size >= 5 && param.args[4] is Boolean) {
+                        param.args[4] = java.lang.Boolean.TRUE
+                    }
+                }
+            }
+            hooked++
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X UnlockColorCustomization scan failed" } }
+    PatcherLog.info { "NexFusion: X UnlockColorCustomization hooked $hooked method(s)" }
+}
+
+private val twitter_hazeBlurStyleToStringMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("dev.chrisbanes.haze.", StringMatchType.StartsWith) }
+            name = "toString"
+            returnType = "java.lang.String"
+            paramCount = 0
+            usingStrings(listOf("ResolvedHazeBlurStyle(blurEnabled="), StringMatchType.Contains)
+        }
+    }
+}
+
+private fun PatchExecutor.installDisableBlur() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_hazeBlurStyleToStringMethods.dexMethodList) {
+            val cls = runCatching { classLoader.loadClass(dm.className) }.getOrNull() ?: continue
+            val boolField = cls.declaredFields.firstOrNull {
+                it.type == Boolean::class.javaPrimitiveType
+            } ?: continue
+            boolField.isAccessible = true
+            for (ctor in cls.declaredConstructors) {
+                ctor.hookMethod {
+                    after = { param ->
+                        runCatching { boolField.setBoolean(param.thisObject, false) }
+                    }
+                }
+                hooked++
+            }
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X DisableBlur scan failed" } }
+    PatcherLog.info { "NexFusion: X DisableBlur hooked $hooked constructor(s)" }
+}
+
+private val twitter_spacesBarRefreshMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            returnType = "java.lang.Object"
+            usingStrings(listOf("DefaultSpacesBarProvider: ", "refresh: isRefresh="), StringMatchType.Contains)
+        }
+    }
+}
+
+private fun PatchExecutor.installHideSpacesBar() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_spacesBarRefreshMethods.dexMethodList) {
+            dm.hookMethod {
+                before { param ->
+                    val receiver = param.thisObject ?: return@before
+                    val unit = appUnit() ?: return@before
+                    runCatching {
+                        for (field in receiver.javaClass.declaredFields) {
+                            if (!field.type.name.contains("StateFlow")) continue
+                            field.isAccessible = true
+                            val flow = field.get(receiver) ?: continue
+                            runCatching {
+                                XposedHelpers.callMethod(flow, "setValue", emptyList<Any>())
+                            }
+                        }
+                    }
+                    param.result = unit
+                }
+            }
+            hooked++
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X HideSpacesBar scan failed" } }
+    PatcherLog.info { "NexFusion: X HideSpacesBar hooked $hooked method(s)" }
+}
+
+private val twitter_timelineTabsBarMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.home.tabbed.", StringMatchType.StartsWith) }
+            returnType = "void"
+        }
+    }
+}
+
+private fun PatchExecutor.installHideTimelineTabsBar() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_timelineTabsBarMethods.dexMethodList) {
+            if (dm.declaredClassName.removePrefix("com.x.home.tabbed.").contains('.')) continue
+            val method = runCatching { dm.getMethodInstance(classLoader) as? Method }.getOrNull() ?: continue
+            val params = method.parameterTypes
+            if (params.size !in 9..11) continue
+            val tail = params.takeLast(4).map { it.name }
+            if (tail != listOf(
+                    "kotlin.jvm.functions.Function0",
+                    "androidx.compose.ui.Modifier",
+                    "androidx.compose.runtime.Composer",
+                    "int",
+                )
+            ) continue
+            val beforeTail = params.dropLast(4)
+            val f1Start = beforeTail.indexOfFirst { it.name == "kotlin.jvm.functions.Function1" }
+            if (f1Start !in 1..2) continue
+            if (beforeTail.getOrNull(f1Start + 1)?.name != "kotlin.jvm.functions.Function1") continue
+            val booleans = beforeTail.drop(f1Start + 2)
+            if (booleans.size != 3 || booleans.any { it != Boolean::class.javaPrimitiveType }) continue
+            method.hookMethod {
+                before = { param -> param.result = null }
+            }
+            hooked++
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X HideTimelineTabsBar scan failed" } }
+    PatcherLog.info { "NexFusion: X HideTimelineTabsBar hooked $hooked method(s)" }
+}
+
+private val twitter_postDividerHelperMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            returnType = "void"
+            paramCount = 5
+            invokeMethods {
+                add {
+                    declaredClass("androidx.compose.material3.", StringMatchType.StartsWith)
+                }
+            }
+        }
+    }
+}
+
+private fun PatchExecutor.installHidePostDividers() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_postDividerHelperMethods.dexMethodList) {
+            val method = runCatching { dm.getMethodInstance(classLoader) as? Method }.getOrNull() ?: continue
+            val params = method.parameterTypes
+            if (params.count { it.name == "androidx.compose.ui.Modifier" } != 1) continue
+            val boolIdx = params.indexOfFirst { it == Boolean::class.javaPrimitiveType }
+            if (boolIdx < 0 || params.count { it == Boolean::class.javaPrimitiveType } != 1) continue
+            if (params.count { it.name == "androidx.compose.runtime.Composer" } != 1) continue
+            if (params.count { it.name.startsWith("androidx.compose.runtime.internal.") } != 1) continue
+            if (params.count { it == Int::class.javaPrimitiveType } != 1) continue
+            method.hookMethod {
+                before = { param ->
+                    if (param.args.size > boolIdx) {
+                        param.args[boolIdx] = java.lang.Boolean.FALSE
+                    }
+                }
+            }
+            hooked++
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X HidePostDividers scan failed" } }
+    PatcherLog.info { "NexFusion: X HidePostDividers hooked $hooked method(s)" }
+}
+
+private val twitter_profileTimelineMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            declaredClass { className("com.x.profile.timeline.", StringMatchType.StartsWith) }
+            name = "<init>"
+        }
+    }
+}
+
+private fun PatchExecutor.installDefaultMediaTabPhotos() {
+    var hooked = 0
+    val hookedClasses = HashSet<String>()
+    runCatching {
+        for (dm in ::twitter_profileTimelineMethods.dexMethodList) {
+            if (!hookedClasses.add(dm.className)) continue
+            val cls = runCatching { classLoader.loadClass(dm.className) }.getOrNull() ?: continue
+            if (cls.interfaces.none { it.name.startsWith("com.x.profile.timeline.") }) continue
+            for (ctor in cls.declaredConstructors) {
+                val params = ctor.parameterTypes
+                if (params.size < 3) continue
+                if (params[0] != List::class.java) continue
+                if (!params[1].name.startsWith("com.x.profile.") || !params[1].isEnum) continue
+                val enumConstants = params[1].enumConstants ?: continue
+                val photosConst = enumConstants.firstOrNull {
+                    (it as? Enum<*>)?.name.equals("Photos", ignoreCase = true)
+                } ?: continue
+                ctor.hookMethod {
+                    before { param ->
+                        val arg = param.args.getOrNull(1) as? Enum<*> ?: return@before
+                        if (arg.name.equals("Videos", ignoreCase = true)) {
+                            param.args[1] = photosConst
+                        }
+                    }
+                }
+                hooked++
+            }
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X DefaultMediaTabPhotos scan failed" } }
+    PatcherLog.info { "NexFusion: X DefaultMediaTabPhotos hooked $hooked constructor(s)" }
+}
+
+private val twitter_replySortingEnumMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            name = "values"
+            usingStrings(listOf("Relevance", "Recency", "Likes"), StringMatchType.Equals)
+        }
+    }
+}
+
+private fun PatchExecutor.installSortRepliesByRecent() {
+    var replyEnumClass: Class<*>? = null
+    var recentConst: Any? = null
+    runCatching {
+        for (dm in ::twitter_replySortingEnumMethods.dexMethodList) {
+            val cls = runCatching { classLoader.loadClass(dm.className) }.getOrNull() ?: continue
+            if (!cls.isEnum) continue
+            val constants = cls.enumConstants ?: continue
+            val recency = constants.firstOrNull {
+                (it as? Enum<*>)?.name.equals("Recency", ignoreCase = true)
+            } ?: continue
+            replyEnumClass = cls
+            recentConst = recency
+            break
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X SortRepliesByRecent enum scan failed" } }
+
+    val targetEnum = replyEnumClass ?: return
+    val targetConst = recentConst ?: return
+    val hooked = hookMethodsIfExists(
+        "kotlinx.coroutines.flow.StateFlowKt",
+        "MutableStateFlow",
+        "SortRepliesByRecent",
+        shape = { it.size == 1 && it[0] == Any::class.java },
+    ) {
+        before { param ->
+            val arg = param.args.getOrNull(0)
+            if (arg != null && targetEnum.isInstance(arg) &&
+                (arg as Enum<*>).name.equals("Relevance", ignoreCase = true)
+            ) {
+                param.args[0] = targetConst
+            }
+        }
+    }
+    PatcherLog.info { "NexFusion: X SortRepliesByRecent hooked $hooked StateFlow factory method(s)" }
+}
+
+private val twitter_focalPostStateToStringMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            name = "toString"
+            returnType = "java.lang.String"
+            paramCount = 0
+            usingStrings(listOf("FocalPostState(timelinePostState="), StringMatchType.Contains)
+        }
+    }
+}
+
+private fun PatchExecutor.installHidePostDetailAuthorActions() {
+    var hooked = 0
+    runCatching {
+        for (dm in ::twitter_focalPostStateToStringMethods.dexMethodList) {
+            val cls = runCatching { classLoader.loadClass(dm.className) }.getOrNull() ?: continue
+            val followFields = cls.declaredFields.filter {
+                it.type.name.contains("Follow", ignoreCase = true)
+            }
+            val boolFields = cls.declaredFields.filter {
+                it.type == Boolean::class.javaPrimitiveType
+            }
+            followFields.forEach { it.isAccessible = true }
+            val showMsgField = if (boolFields.size == 1) boolFields.first().apply { isAccessible = true } else null
+            for (ctor in cls.declaredConstructors) {
+                ctor.hookMethod {
+                    after = { param ->
+                        followFields.forEach { f -> runCatching { f.set(param.thisObject, null) } }
+                        if (showMsgField != null) {
+                            runCatching { showMsgField.setBoolean(param.thisObject, false) }
+                        }
+                    }
+                }
+                hooked++
+            }
+        }
+    }.onFailure { PatcherLog.info(it) { "NexFusion: X HidePostDetailAuthorActions scan failed" } }
+    PatcherLog.info { "NexFusion: X HidePostDetailAuthorActions hooked $hooked constructor(s)" }
 }
 

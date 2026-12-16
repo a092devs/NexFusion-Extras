@@ -11,7 +11,7 @@ import org.luckypray.dexkit.wrap.DexMethod
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 
-// Shared runtime helpers for the X (Twitter) ports of kveld9/kveld-extra-morphe-patches (GPL-3.0).
+// Shared runtime helpers for the X (Twitter) ports of crimera/piko (GPL-3.0).
 
 /**
  * Tracker endpoints the telemetry patch redirects, transcribed from the upstream target URL sets

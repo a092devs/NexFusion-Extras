@@ -3,7 +3,7 @@ package io.github.a092devs.nexfusion.extras.twitter
 import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.PatcherLog
 
-// Ported from kveld9/kveld-extra-morphe-patches (GPL-3.0).
+// Ported from crimera/piko (GPL-3.0).
 
 /** One promoted-item probe, mirroring a branch of the upstream adItemTestSmali test. */
 internal data class AdProbe(val modelClass: String, val field: String, val call: String? = null)

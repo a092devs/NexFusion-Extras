@@ -4,7 +4,7 @@ import io.github.a092devs.nexfusion.IHook
 import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.hookMethod
 
-// Ported from crimera/piko & kveld9/kveld-extra-morphe-patches (GPL-3.0).
+// Ported from crimera/piko (GPL-3.0).
 
 private val FLAG_REPOSITORY_CLASSES = listOf(
     "com.x.featureswitches.FeatureSwitchesRepositoryImpl",
