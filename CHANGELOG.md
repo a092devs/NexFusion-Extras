@@ -4,6 +4,15 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.37
+
+- **Google Play Store**
+  - Updated **Google Play Store** compatibility and account menu filtering.
+- **Crunchyroll**
+  - Enabled **Disable telemetry** and updated supported version compatibility.
+- **Compatibility**
+  - Updated supported app targets for **Adobe Scan** and **WhatsApp**.
+
 ## 1.0.36
 
 - **X (Twitter)**

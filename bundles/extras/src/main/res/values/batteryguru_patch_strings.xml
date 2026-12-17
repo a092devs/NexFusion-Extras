@@ -8,4 +8,6 @@
     <string name="patch_desc_disable_crash_reporting">Disables Firebase Crashlytics automatic collection and exception reporting.</string>
     <string name="patch_name_disable_crashguard">Disable CrashGuard</string>
     <string name="patch_desc_disable_crashguard">Disables CrashGuard native crash library initialization.</string>
+    <string name="patch_name_disable_analytics">Disable Analytics</string>
+    <string name="patch_desc_disable_analytics">Disables Firebase Analytics and telemetry collection.</string>
 </resources>

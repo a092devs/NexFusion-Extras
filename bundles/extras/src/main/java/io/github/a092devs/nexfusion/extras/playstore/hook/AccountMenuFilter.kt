@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import io.github.a092devs.nexfusion.PatcherLog
 import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XposedBridge
@@ -101,6 +104,12 @@ object AccountMenuFilter {
                     },
                 )
             } || installed
+        if (targets.actionRoleField == null || targets.labeledActions == null) {
+            installed =
+                installFeature("Bento account menu fallback") {
+                    installBentoAccountMenuFallback(classLoader, settingsProvider)
+                } || installed
+        }
         return installed
     }
 
@@ -320,4 +329,100 @@ object AccountMenuFilter {
     private const val RAW = "raw"
     private const val PRIVACY_ADVISOR = "PRIVACY_ADVISOR"
     private const val HELP_AND_FEEDBACK = "HELP_AND_FEEDBACK"
+
+    private fun installBentoAccountMenuFallback(
+        classLoader: ClassLoader,
+        settingsProvider: () -> FilterSettings,
+    ) {
+        val checkAndCollapse: (TextView) -> Unit = { tv ->
+            val settings = settingsProvider()
+            val hiddenPrefixes = buildHiddenPrefixes(settings)
+            if (hiddenPrefixes.isNotEmpty()) {
+                val text = tv.text?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty() && hiddenPrefixes.any { prefix ->
+                        text.equals(prefix, ignoreCase = true) ||
+                            text.startsWith("$prefix ", ignoreCase = true)
+                    }
+                ) {
+                    findAccountMenuRow(tv)?.let { row ->
+                        collapseView(row)
+                    }
+                }
+            }
+        }
+
+        XposedBridge.hookAllMethods(
+            TextView::class.java,
+            "setText",
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val tv = param.thisObject as? TextView ?: return
+                    checkAndCollapse(tv)
+                }
+            },
+        )
+        XposedBridge.hookAllMethods(
+            TextView::class.java,
+            "onAttachedToWindow",
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val tv = param.thisObject as? TextView ?: return
+                    checkAndCollapse(tv)
+                }
+            },
+        )
+    }
+
+    private fun buildHiddenPrefixes(settings: FilterSettings): List<String> = buildList {
+        actionLabels.forEach { (switch, label) ->
+            if (settings.isOn(switch)) add(label)
+        }
+        if (settings.isOn(FilterSwitch.HIDE_PLAY_POINTS_REMINDER)) {
+            add(PLAY_POINTS_CARD_TITLE)
+        }
+        if (settings.isOn(FilterSwitch.HIDE_HELP)) {
+            add("Help & feedback")
+            add("Help and feedback")
+        }
+        if (settings.isOn(FilterSwitch.HIDE_PERSONALIZATION)) {
+            add("Personalization in Play")
+        }
+    }
+
+    private fun findAccountMenuRow(tv: TextView): View? {
+        var current: View? = tv
+        var candidateCard: View? = null
+        var depth = 0
+        while (current != null && depth < 12) {
+            val clsName = current.javaClass.name
+            if (clsName.contains("onegoogle.accountmenu", ignoreCase = true)) {
+                if (clsName.contains("RecyclerView", ignoreCase = true)) {
+                    return candidateCard
+                }
+                candidateCard = current
+            }
+            val parent = current.parent as? View ?: break
+            if (parent.javaClass.name.contains("RecyclerView", ignoreCase = true) &&
+                parent.javaClass.name.contains("onegoogle.accountmenu", ignoreCase = true)
+            ) {
+                return current
+            }
+            current = parent
+            depth++
+        }
+        return candidateCard
+    }
+
+    private fun collapseView(view: View) {
+        if (view.visibility != View.GONE) view.visibility = View.GONE
+        val lp = view.layoutParams ?: return
+        if (lp.height != 0) {
+            lp.height = 0
+            if (lp is ViewGroup.MarginLayoutParams) {
+                lp.topMargin = 0
+                lp.bottomMargin = 0
+            }
+            view.layoutParams = lp
+        }
+    }
 }

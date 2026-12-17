@@ -130,6 +130,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.adobe.scan.android",
                 patches = AdobeScanPatches,
                 targets = listOf(
+                    AppTarget("26.12.14"),
                     AppTarget("26.12.04"),
                     AppTarget("26.09.25"),
                 ),
@@ -275,7 +276,10 @@ class ExtrasPatches : PatchBundle {
                 appName = "WhatsApp",
                 packageName = "com.whatsapp",
                 patches = WhatsAppPatches,
-                targets = listOf(AppTarget("2.26.48.78")),
+                targets = listOf(
+                    AppTarget("2.26.49.80"),
+                    AppTarget("2.26.48.78"),
+                ),
             ),
             AppPatchInfo(
                 appName = "WhatsApp Business",
@@ -288,6 +292,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.crunchyroll.crunchyroid",
                 patches = CrunchyrollPatches,
                 targets = listOf(
+                    AppTarget("3.132.2"),
                     AppTarget("3.132.1"),
                     AppTarget("3.131.0"),
                     AppTarget("3.130.2"),
@@ -398,7 +403,10 @@ class ExtrasPatches : PatchBundle {
                 appName = "Google Play Store",
                 packageName = "com.android.vending",
                 patches = PlayStorePatches,
-                targets = listOf(AppTarget("54.9.11-34 [0] [PR] 1037598933")),
+                targets = listOf(
+                    AppTarget("55.1.11-34 [0] [PR] 1043531870"),
+                    AppTarget("54.9.11-34 [0] [PR] 1037598933"),
+                ),
             ),
         )
 }

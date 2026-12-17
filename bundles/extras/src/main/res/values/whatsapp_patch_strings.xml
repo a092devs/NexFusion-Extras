@@ -62,4 +62,6 @@
     <string name="patch_desc_hide_played_receipts">Listen to voice notes and media without sending blue microphone played receipts.</string>
     <string name="patch_name_blue_ticks_on_reply">Blue ticks on reply</string>
     <string name="patch_desc_blue_ticks_on_reply">Hides read receipts until you reply to the chat.</string>
+    <string name="patch_name_theme_customization">Theme customization</string>
+    <string name="patch_desc_theme_customization">Enables custom accent colors and theme customization options.</string>
 </resources>

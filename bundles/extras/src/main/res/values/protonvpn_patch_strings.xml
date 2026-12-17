@@ -8,4 +8,6 @@
     <string name="patch_name_remove_server_change_delay">Remove server change delay</string>
     <string name="patch_name_show_free_server_locations">Show free server locations</string>
     <string name="patch_name_unlock_advanced_settings_netshield">Unlock advanced settings &amp; NetShield</string>
+    <string name="patch_name_enable_guest_mode">Enable guest mode</string>
+    <string name="patch_desc_enable_guest_mode">Allows using Proton VPN without signing in to an account.</string>
 </resources>

@@ -10,6 +10,7 @@ val CrunchyrollPatches = arrayOf(
     // Performance & Privacy
     CrunchyrollDisableBackgroundServices,
     CrunchyrollSuppressBloatWorkers,
+    CrunchyrollDisableTelemetry,
     CrunchyrollProxyTokenRequests,
     // Player
     CrunchyrollPictureInPicture,
