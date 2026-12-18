@@ -4,6 +4,18 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.38
+
+- **WhatsApp**
+  - **In-app NexFusion Settings & Theme Redesign**:
+    - Redesigned **NexFusion Settings** inside WhatsApp with alphabetical sorting, app-native theming, dynamic screen-aware sizing, long-press details, radio submenus (deleted-message indicator style and custom DPI scaling), Known AB Props browser, Auto-Reply / Auto-Mute configuration, and a Message Scheduler (up to 30 days).
+    - Simplified the **Themes** tab with app-native palettes, a **Monet** preset, live navigation bar updates, and frosted translucent backdrop blur for the floating navigation bar.
+    - All toggles inside WhatsApp work independently from NexFusion Manager selections.
+  - **New Privacy & Utility Patches**:
+    - Added DND Mode, Always Online, Bypass Screenshot Restriction, Hide Archived Chats, Locked Chats Privacy, Presence Indicators, Jump to First Message, Sticker Send Confirmation, Preserve Deleted-for-Me Messages, Disable Proximity Sensor, Voice Note Transcription, AB Props Override, Parallel Downloads, Copy Status Text, Text Status Composer, Call Recording, Advanced Call Privacy, Hide Extra Home Tabs, Floating Navigation Bar, Bubble Colors, Custom DPI & Time, Hide Meta AI, Auto-Mute Unknown Senders, Batch Export Media, and Quick Auto-Reply.
+- **Instagram & Telegram**
+  - Updated in-app **NexFusion Settings** with dynamic screen-aware sizing, app-native theming, and a top long-press hint banner, with all toggles working independently from NexFusion Manager.
+
 ## 1.0.37
 
 - **Google Play Store**
