@@ -39,7 +39,9 @@ import kotlin.system.exitProcess
 
 internal object TelegramPrefs {
     private const val PREF_NAME = "nexfusion_telegram_prefs"
+    private const val UI_PREFIX = "ui_"
     @Volatile private var prefs: SharedPreferences? = null
+    private val managerEnabledPatches = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     fun init(context: Context): SharedPreferences {
         return prefs ?: (context.applicationContext ?: context)
@@ -49,14 +51,12 @@ internal object TelegramPrefs {
 
     fun getBool(context: Context, key: String, default: Boolean): Boolean {
         val sp = init(context)
-        return if (sp.contains(key)) sp.getBoolean(key, default) else default
+        val uiKey = "$UI_PREFIX$key"
+        return if (sp.contains(uiKey)) sp.getBoolean(uiKey, default) else managerEnabledPatches.contains(key)
     }
 
     fun markPatchEnabled(context: Context, key: String) {
-        val sp = init(context)
-        if (!sp.contains(key)) {
-            sp.edit().putBoolean(key, true).apply()
-        }
+        managerEnabledPatches.add(key)
     }
 }
 
@@ -544,15 +544,23 @@ internal object TelegramSettingsInjector {
         val sp = TelegramPrefs.init(ctx)
         TelegramFeatureState.syncFromPrefs(ctx)
 
-        val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val bgColor = if (isDark) 0xFF0E1621.toInt() else 0xFFFFFFFF.toInt()
-        val cardColor = if (isDark) 0xFF17212B.toInt() else 0xFFF0F2F5.toInt()
-        val textPrimary = if (isDark) 0xFFF5F5F5.toInt() else 0xFF111B21.toInt()
-        val textSecondary = if (isDark) 0xFF8A9AA9.toInt() else 0xFF54656F.toInt()
-        val accent = 0xFF2AABEE.toInt()
-        val headerBg = if (isDark) 0xFF17212B.toInt() else 0xFF2AABEE.toInt()
-        val dividerColor = if (isDark) 0xFF242F3D.toInt() else 0xFFE0E4E7.toInt()
+        val palette = DialogLayoutHelper.appNativePalette(
+            context = ctx,
+            bgLight = 0xFFFFFFFF.toInt(), bgDark = 0xFF0E1621.toInt(),
+            cardLight = 0xFFF0F2F5.toInt(), cardDark = 0xFF17212B.toInt(),
+            headerLight = 0xFF2AABEE.toInt(), headerDark = 0xFF17212B.toInt(),
+            textPriLight = 0xFF111B21.toInt(), textPriDark = 0xFFF5F5F5.toInt(),
+            textSecLight = 0xFF54656F.toInt(), textSecDark = 0xFF8A9AA9.toInt(),
+            accentLight = 0xFF2AABEE.toInt(), accentDark = 0xFF2AABEE.toInt(),
+            dividerLight = 0xFFE0E4E7.toInt(), dividerDark = 0xFF242F3D.toInt(),
+        )
+        val bgColor = palette.bgColor
+        val cardColor = palette.cardColor
+        val textPrimary = palette.textPrimary
+        val textSecondary = palette.textSecondary
+        val accent = palette.accent
+        val headerBg = palette.headerBg
+        val dividerColor = palette.dividerColor
 
         lateinit var dialog: AlertDialog
 
@@ -610,6 +618,7 @@ internal object TelegramSettingsInjector {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ctx, 16f), dp(ctx, 6f), dp(ctx, 16f), dp(ctx, 16f))
         }
+        list.addView(DialogLayoutHelper.createHintBanner(ctx, palette))
         scroll.addView(list)
         root.addView(
             scroll,
@@ -665,7 +674,7 @@ internal object TelegramSettingsInjector {
             if (!isFirst) {
                 divider = View(ctx).apply {
                     setBackgroundColor(dividerColor)
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1f).coerceAtLeast(1))
                 }
                 card.addView(divider)
             }
@@ -677,24 +686,26 @@ internal object TelegramSettingsInjector {
             val textCol = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(ctx, 12f)
+                    marginEnd = dp(ctx, 10f)
                 }
             }
-            textCol.addView(TextView(ctx).apply {
+            val titleTv = TextView(ctx).apply {
                 text = title
-                textSize = 14.5f
+                textSize = DialogLayoutHelper.resolveThemeTextSizeSp(ctx, android.R.attr.textAppearanceListItem, 14.5f)
                 setTextColor(textPrimary)
-            })
+            }
+            textCol.addView(titleTv)
             textCol.addView(TextView(ctx).apply {
                 text = subtitle
                 textSize = 12f
                 setTextColor(textSecondary)
             })
+            val uiKey = "ui_$key"
             val sw = Switch(ctx).apply {
-                isChecked = if (sp.contains(key)) sp.getBoolean(key, current) else current
+                isChecked = if (sp.contains(uiKey)) sp.getBoolean(uiKey, current) else current
                 thumbTintList = ColorStateList.valueOf(if (isChecked) accent else textSecondary)
                 setOnCheckedChangeListener { _, checked ->
-                    sp.edit().putBoolean(key, checked).apply()
+                    sp.edit().putBoolean(uiKey, checked).apply()
                     thumbTintList = ColorStateList.valueOf(if (checked) accent else textSecondary)
                     onChange(checked)
                 }
@@ -702,6 +713,16 @@ internal object TelegramSettingsInjector {
             row.addView(textCol)
             row.addView(sw)
             row.setOnClickListener { sw.toggle() }
+            row.setOnLongClickListener {
+                DialogLayoutHelper.showDetailDialog(
+                    activity = activity,
+                    palette = palette,
+                    typeface = Typeface.DEFAULT,
+                    title = title,
+                    detail = subtitle,
+                )
+                true
+            }
             card.addView(row)
             cardToSection[card]?.rows?.add(Triple(row, divider, "$title $subtitle $key".lowercase(Locale.ROOT)))
         }

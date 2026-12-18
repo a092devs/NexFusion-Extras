@@ -14,6 +14,19 @@ val wa_freezeLastSeenMethod = findMethodDirect {
     }.first()
 }
 
+val wa_statusIdxField = findFieldDirect {
+    findField {
+        matcher {
+            type = "int"
+            readMethods {
+                add {
+                    usingStrings(listOf("playbackFragment/setPageActive no-messages "), StringMatchType.Contains)
+                }
+            }
+        }
+    }.first()
+}
+
 val wa_sendComposingMethod = findMethodDirect {
     findMethod {
         matcher { usingStrings(listOf("HandleMeComposing/sendComposing"), StringMatchType.Contains) }

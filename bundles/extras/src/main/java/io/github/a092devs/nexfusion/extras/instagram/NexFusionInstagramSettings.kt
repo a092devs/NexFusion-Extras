@@ -185,8 +185,8 @@ internal object NexFusionInstagramSettings {
     fun isToggleEnabled(key: String, context: Context? = appRef): Boolean {
         val ctx = context ?: runCatching {
             Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
-        }.getOrNull() ?: return true
-        return prefs(ctx).getBoolean(key, true)
+        }.getOrNull() ?: return false
+        return prefs(ctx).getBoolean(key, false)
     }
 
     private fun setToggleEnabled(context: Context, key: String, enabled: Boolean) {

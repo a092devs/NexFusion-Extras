@@ -96,15 +96,25 @@ internal class InstagramDialog(
         sections: List<RichSection>,
         onDismiss: (() -> Unit)? = null,
     ) {
-        val isDark = isDarkMode(activity)
-        val surfaceBg = if (isDark) Color.parseColor("#18191B") else Color.parseColor("#FFFFFF")
-        val cardBg = if (isDark) Color.parseColor("#24262A") else Color.parseColor("#F3F4F6")
-        val rippleColor = if (isDark) Color.parseColor("#33FFFFFF") else Color.parseColor("#1A000000")
-        val titleColor = if (isDark) Color.parseColor("#F5F5F7") else Color.parseColor("#111827")
-        val subColor = if (isDark) Color.parseColor("#A1A7B3") else Color.parseColor("#6B7280")
-        val sectionColor = if (isDark) Color.parseColor("#8E95A2") else Color.parseColor("#6B7280")
-        val accentColor = Color.parseColor("#0095F6")
-        val dividerColor = if (isDark) Color.parseColor("#2F3237") else Color.parseColor("#E5E7EB")
+        val palette = DialogLayoutHelper.appNativePalette(
+            context = activity,
+            bgLight = 0xFFFFFFFF.toInt(), bgDark = 0xFF18191B.toInt(),
+            cardLight = 0xFFF3F4F6.toInt(), cardDark = 0xFF24262A.toInt(),
+            headerLight = 0xFF0095F6.toInt(), headerDark = 0xFF24262A.toInt(),
+            textPriLight = 0xFF111827.toInt(), textPriDark = 0xFFF5F5F7.toInt(),
+            textSecLight = 0xFF6B7280.toInt(), textSecDark = 0xFFA1A7B3.toInt(),
+            accentLight = 0xFF0095F6.toInt(), accentDark = 0xFF0095F6.toInt(),
+            dividerLight = 0xFFE5E7EB.toInt(), dividerDark = 0xFF2F3237.toInt(),
+        )
+        val isDark = palette.isDark
+        val surfaceBg = palette.bgColor
+        val cardBg = palette.cardColor
+        val rippleColor = if (isDark) Color.argb(51, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+        val titleColor = palette.textPrimary
+        val subColor = palette.textSecondary
+        val sectionColor = palette.textSecondary
+        val accentColor = palette.accent
+        val dividerColor = palette.dividerColor
 
         fun dp(v: Int): Int = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
@@ -154,6 +164,7 @@ internal class InstagramDialog(
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
         }
+        content.addView(DialogLayoutHelper.createHintBanner(activity, palette))
 
         for ((secIdx, sec) in sections.withIndex()) {
             if (sec.items.isEmpty()) continue
@@ -198,12 +209,15 @@ internal class InstagramDialog(
                         1f,
                     )
                 }
-                textCol.addView(TextView(activity).apply {
+                val infoDetail = item.subtitle?.takeIf { it.isNotBlank() }
+                val titleView = TextView(activity).apply {
                     text = item.label
                     textSize = 15f
                     if (item.accent) setTypeface(typeface, Typeface.BOLD)
                     setTextColor(if (item.accent) accentColor else titleColor)
-                })
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                textCol.addView(titleView)
                 if (!item.subtitle.isNullOrBlank()) {
                     textCol.addView(TextView(activity).apply {
                         text = item.subtitle
@@ -213,13 +227,26 @@ internal class InstagramDialog(
                     })
                 }
                 row.addView(textCol)
+                if (infoDetail != null) {
+                    row.setOnLongClickListener {
+                        DialogLayoutHelper.showDetailDialog(
+                            activity = activity,
+                            palette = palette,
+                            typeface = android.graphics.Typeface.DEFAULT,
+                            title = item.label,
+                            detail = infoDetail,
+                            closeLabel = CLOSE,
+                        )
+                        true
+                    }
+                }
                 if (isToggle) {
                     val toggle = Switch(activity).apply {
                         isChecked = item.checked == true
                         setPadding(dp(10), 0, 0, 0)
                         thumbTintList = ColorStateList(
                             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                            intArrayOf(accentColor, if (isDark) Color.parseColor("#B0B0B0") else Color.parseColor("#FAFAFA")),
+                            intArrayOf(accentColor, subColor),
                         )
                         trackTintList = ColorStateList(
                             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -247,7 +274,7 @@ internal class InstagramDialog(
                         setBackgroundColor(dividerColor)
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
-                            1,
+                            dp(1).coerceAtLeast(1),
                         ).apply {
                             marginStart = dp(14)
                             marginEnd = dp(14)

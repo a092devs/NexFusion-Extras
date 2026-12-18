@@ -767,23 +767,4 @@ val TelegramEnableNewsFeedPatch = patch(
 
 val TelegramPatches = arrayOf(
     TelegramNexFusionSettingsPatch,
-    TelegramLocalPremiumPatch,
-    TelegramDisableSponsoredMessagesPatch,
-    TelegramAllowContentSavingPatch,
-    TelegramEnableSavingStoriesPatch,
-    TelegramAllowScreenshotsPatch,
-    TelegramHideSeenPatch,
-    TelegramHideTypingPatch,
-    TelegramHideStoryViewsPatch,
-    TelegramHideOnlinePatch,
-    TelegramHidePhoneNumberPatch,
-    TelegramAntiDeletePatch,
-    TelegramAntiDisappearingPatch,
-    TelegramNoScreenshotNotifyPatch,
-    TelegramPreventSecretMediaPatch,
-    TelegramBoostDownloadSpeedPatch,
-    TelegramBoostUploadSpeedPatch,
-    TelegramShowSecondsPatch,
-    TelegramHideUpdatePromptsPatch,
-    TelegramEnableNewsFeedPatch,
 )

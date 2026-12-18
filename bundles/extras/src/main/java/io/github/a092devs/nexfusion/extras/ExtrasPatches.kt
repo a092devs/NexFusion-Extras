@@ -121,6 +121,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "in.startv.hotstar",
                 patches = JioHotstarPatches,
                 targets = listOf(
+                    AppTarget("26.12.07.1"),
                     AppTarget("26.11.23.1"),
                     AppTarget("26.11.09.1"),
                 ),
@@ -277,6 +278,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.whatsapp",
                 patches = WhatsAppPatches,
                 targets = listOf(
+                    AppTarget("2.26.49.93"),
                     AppTarget("2.26.49.80"),
                     AppTarget("2.26.48.78"),
                 ),
@@ -315,6 +317,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.linkedin.android",
                 patches = LinkedInPatches,
                 targets = listOf(
+                    AppTarget("4.1.1286"),
                     AppTarget("4.1.1285"),
                     AppTarget("4.1.1283"),
                     AppTarget("4.1.1280"),
