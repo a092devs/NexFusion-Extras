@@ -360,10 +360,19 @@ private val bubbleDirectionDrawableMethods = findMethodListDirect {
 }
 
 internal object WhatsAppColorMapper {
-    // WhatsApp brand green / accent RGBs (24-bit, alpha-independent)
-    private val accentRgbs = hashSetOf(
+    // WhatsApp bright brand green / accent RGBs (24-bit, alpha-independent)
+    private val brightAccentRgbs = hashSetOf(
         0x00A884, 0x1DA457, 0x21C063, 0x1DAA61, 0x25D366,
+    )
+
+    // WhatsApp darker green surfaces/containers (mention pills, sticker timestamp pills, dark accents)
+    // Must preserve original dark luminance so foreground text remains readable.
+    private val darkSurfaceAccentRgbs = hashSetOf(
         0x1B864B, 0x144D37, 0x1B8755, 0x15603E, 0x103529,
+    )
+
+    // Light pastel green bubble tint
+    private val lightTintAccentRgbs = hashSetOf(
         0xD9FDD3,
     )
 
@@ -406,7 +415,7 @@ internal object WhatsAppColorMapper {
         val alpha = color and 0xFF000000.toInt()
         val rgb = color and 0x00FFFFFF
         val mapped = when {
-            rgb in accentRgbs -> {
+            rgb in brightAccentRgbs || rgb in darkSurfaceAccentRgbs || rgb in lightTintAccentRgbs -> {
                 val accent = WhatsAppThemeState.accentColor
                 if (accent == null) {
                     color
@@ -415,10 +424,10 @@ internal object WhatsAppColorMapper {
                     val origHsv = FloatArray(3)
                     Color.colorToHSV(accent, targetHsv)
                     Color.colorToHSV(color, origHsv)
-                    val out = if (origHsv[2] in 0.30f..0.75f) {
-                        accent
-                    } else {
-                        Color.HSVToColor(floatArrayOf(targetHsv[0], targetHsv[1], origHsv[2]))
+                    val out = when (rgb) {
+                        in brightAccentRgbs -> accent
+                        in lightTintAccentRgbs -> Color.HSVToColor(floatArrayOf(targetHsv[0], origHsv[1], origHsv[2]))
+                        else -> Color.HSVToColor(floatArrayOf(targetHsv[0], targetHsv[1], origHsv[2]))
                     }
                     alpha or (out and 0x00FFFFFF)
                 }

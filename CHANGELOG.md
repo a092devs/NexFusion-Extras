@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.41
+
+- **WhatsApp**
+  - Improved custom theme color mapping to preserve dark surface luminance and foreground text contrast when an accent color is active.
+
 ## 1.0.40
 
 - **Instagram**
