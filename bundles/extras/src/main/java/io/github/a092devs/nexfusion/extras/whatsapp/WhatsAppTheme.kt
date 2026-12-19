@@ -79,7 +79,7 @@ internal object WhatsAppThemeState {
     const val KEY_FLOATING_SHADOW = "theme_floating_shadow"
     const val KEY_FLOATING_ICONS_ONLY = "theme_floating_icons_only"
     const val KEY_FLOATING_HAPTICS = "theme_floating_haptics"
-    const val KEY_THEME_PRESET = "theme_preset" // custom, ios, miuix, material
+    const val KEY_THEME_PRESET = "theme_preset" // default, custom, ios, miuix, material, monet
     const val KEY_GLASS_NAV = "theme_glass_nav"
     const val KEY_AMOLED_DARK = "theme_amoled_dark"
     const val KEY_TRANSPARENT_BARS = "theme_transparent_bars"
@@ -119,7 +119,7 @@ internal object WhatsAppThemeState {
     @Volatile var floatingShadow = true
     @Volatile var floatingIconsOnly = false
     @Volatile var floatingHaptics = true
-    @Volatile var themePreset = "custom"
+    @Volatile var themePreset = "default"
     @Volatile var glassNavigation = false
     @Volatile var amoledDark = false
     @Volatile var transparentSystemBars = false
@@ -161,7 +161,7 @@ internal object WhatsAppThemeState {
         floatingShadow = sp.getBoolean(KEY_FLOATING_SHADOW, true)
         floatingIconsOnly = sp.getBoolean(KEY_FLOATING_ICONS_ONLY, false)
         floatingHaptics = sp.getBoolean(KEY_FLOATING_HAPTICS, true)
-        themePreset = sp.getString(KEY_THEME_PRESET, "custom") ?: "custom"
+        themePreset = sp.getString(KEY_THEME_PRESET, "default") ?: "default"
         glassNavigation = sp.getBoolean(KEY_GLASS_NAV, false)
         amoledDark = sp.getBoolean(KEY_AMOLED_DARK, false)
         transparentSystemBars = sp.getBoolean(KEY_TRANSPARENT_BARS, false)
@@ -201,6 +201,7 @@ internal object WhatsAppThemeState {
             putInt(KEY_FLOATING_BAR_HEIGHT, 0)
             putBoolean(KEY_FLOATING_SHADOW, true)
             putBoolean(KEY_FLOATING_ICONS_ONLY, false)
+            putString(KEY_THEME_PRESET, "default")
             putBoolean(KEY_GLASS_NAV, false)
             putBoolean(KEY_AMOLED_DARK, false)
             putBoolean(KEY_TRANSPARENT_BARS, false)
@@ -398,6 +399,8 @@ internal object WhatsAppColorMapper {
         append(if (WhatsAppThemeState.amoledDark) 'A' else '0')
         append(WhatsAppThemeState.accentColor ?: 0)
         append(':')
+        append(WhatsAppThemeState.outgoingBubbleColor ?: 0)
+        append(':')
         append(WhatsAppThemeState.backgroundColor ?: 0)
         append(':')
         append(WhatsAppThemeState.primaryTextColor ?: 0)
@@ -415,22 +418,13 @@ internal object WhatsAppColorMapper {
         val alpha = color and 0xFF000000.toInt()
         val rgb = color and 0x00FFFFFF
         val mapped = when {
-            rgb in brightAccentRgbs || rgb in darkSurfaceAccentRgbs || rgb in lightTintAccentRgbs -> {
+            rgb in brightAccentRgbs -> {
                 val accent = WhatsAppThemeState.accentColor
-                if (accent == null) {
-                    color
-                } else {
-                    val targetHsv = FloatArray(3)
-                    val origHsv = FloatArray(3)
-                    Color.colorToHSV(accent, targetHsv)
-                    Color.colorToHSV(color, origHsv)
-                    val out = when (rgb) {
-                        in brightAccentRgbs -> accent
-                        in lightTintAccentRgbs -> Color.HSVToColor(floatArrayOf(targetHsv[0], origHsv[1], origHsv[2]))
-                        else -> Color.HSVToColor(floatArrayOf(targetHsv[0], targetHsv[1], origHsv[2]))
-                    }
-                    alpha or (out and 0x00FFFFFF)
-                }
+                if (accent == null) color else alpha or (accent and 0x00FFFFFF)
+            }
+            rgb in darkSurfaceAccentRgbs || rgb in lightTintAccentRgbs -> {
+                val bubble = WhatsAppThemeState.outgoingBubbleColor
+                if (bubble == null) color else alpha or (bubble and 0x00FFFFFF)
             }
             rgb in darkCanvasRgbs && isNight -> {
                 val customBg = WhatsAppThemeState.backgroundColor
@@ -2273,7 +2267,14 @@ internal object WhatsAppThemePicker {
         })
         val presetScroll = HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false }
         val presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val presets = listOf("custom" to "Custom", "ios" to "iOS Liquid", "miuix" to "MIUIX", "material" to "Material", "monet" to "Monet")
+        val presets = listOf(
+            "default" to "Default",
+            "custom" to "Custom",
+            "ios" to "iOS Liquid",
+            "miuix" to "MIUIX",
+            "material" to "Material",
+            "monet" to "Monet",
+        )
         val presetButtons = mutableListOf<Pair<String, TextView>>()
         fun stylePresetButtons() {
             presetButtons.forEach { (id, btn) ->
@@ -2300,40 +2301,50 @@ internal object WhatsAppThemePicker {
                     if (!WhatsAppThemeState.enabled) return@setOnClickListener
                     val ed = sp.edit().putString(WhatsAppThemeState.KEY_THEME_PRESET, id)
                     when (id) {
+                        "default" -> ed
+                            .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, false)
+                            .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, false)
+                            .putBoolean(WhatsAppThemeState.KEY_AMOLED_DARK, false)
+                            .putBoolean(WhatsAppThemeState.KEY_TRANSPARENT_BARS, false)
+                            .putBoolean(WhatsAppThemeState.KEY_FLOATING_ICONS_ONLY, false)
+                            .remove(WhatsAppThemeState.KEY_ACCENT)
+                            .remove(WhatsAppThemeState.KEY_TOOLBAR)
+                            .remove(WhatsAppThemeState.KEY_BG)
+                            .remove(WhatsAppThemeState.KEY_TEXT_PRIMARY)
+                            .remove(WhatsAppThemeState.KEY_TEXT_SECONDARY)
+                            .remove(WhatsAppThemeState.KEY_FLOATING_BG)
+                            .remove(WhatsAppThemeState.KEY_FLOATING_BORDER)
+                            .remove(WhatsAppThemeState.KEY_NAV_INDICATOR)
+                            .remove(WhatsAppThemeState.KEY_NAV_SELECTED)
+                            .remove(WhatsAppThemeState.KEY_NAV_UNSELECTED)
+                            .remove(WhatsAppThemeState.KEY_BUBBLE_OUT)
+                            .remove(WhatsAppThemeState.KEY_BUBBLE_IN)
+                            .remove(WhatsAppThemeState.KEY_CHAT_HEADER)
+                            .remove(WhatsAppThemeState.KEY_CHAT_HEADER_TEXT)
+                            .remove(WhatsAppThemeState.KEY_CHAT_BG)
+                            .remove(WhatsAppThemeState.KEY_CHAT_INPUT)
+                            .remove(WhatsAppThemeState.KEY_STATUS_BAR)
+                            .remove(WhatsAppThemeState.KEY_NAV_BAR)
                         "ios" -> ed
                             .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
                             .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
                             .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
                             .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 78)
-                            .putString(WhatsAppThemeState.KEY_ACCENT, if (isDark) "#30D158" else "#25D366")
-                            .putString(WhatsAppThemeState.KEY_BUBBLE_OUT, if (isDark) "#005C4B" else "#D9FDD3")
                         "miuix" -> ed
                             .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
                             .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
                             .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
                             .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 86)
-                            .putString(WhatsAppThemeState.KEY_ACCENT, if (isDark) "#4DA6FF" else "#0D84FF")
-                            .putString(WhatsAppThemeState.KEY_BUBBLE_OUT, if (isDark) "#134886" else "#DCEBFF")
                         "material" -> ed
                             .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
                             .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, false)
                             .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
                             .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 92)
-                        "monet" -> {
-                            val monetAccent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                runCatching { activity.getColor(android.R.color.system_accent1_500) }.getOrDefault(accent)
-                            } else accent
-                            val monetBubble = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                runCatching { activity.getColor(if (isDark) android.R.color.system_accent1_800 else android.R.color.system_accent1_100) }.getOrDefault(if (isDark) 0xFF005C4B.toInt() else 0xFFD9FDD3.toInt())
-                            } else if (isDark) 0xFF005C4B.toInt() else 0xFFD9FDD3.toInt()
-                            ed
-                                .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
-                                .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
-                                .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "squircle")
-                                .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 86)
-                                .putString(WhatsAppThemeState.KEY_ACCENT, WhatsAppThemeState.formatHex(monetAccent))
-                                .putString(WhatsAppThemeState.KEY_BUBBLE_OUT, WhatsAppThemeState.formatHex(monetBubble))
-                        }
+                        "monet" -> ed
+                            .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
+                            .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
+                            .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "squircle")
+                            .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 86)
                     }
                     ed.apply()
                     WhatsAppThemeState.syncFromPrefs(activity)
@@ -2569,6 +2580,15 @@ internal object WhatsAppThemePicker {
         addColorEntry(chatCard, "Message input bar", WhatsAppThemeState.KEY_CHAT_INPUT, { WhatsAppThemeState.chatInputColor }, { WhatsAppThemeState.chatInputColor = it })
         addColorEntry(chatCard, "Sent bubble", WhatsAppThemeState.KEY_BUBBLE_OUT, { WhatsAppThemeState.outgoingBubbleColor }, { WhatsAppThemeState.outgoingBubbleColor = it })
         addColorEntry(chatCard, "Received bubble", WhatsAppThemeState.KEY_BUBBLE_IN, { WhatsAppThemeState.incomingBubbleColor }, { WhatsAppThemeState.incomingBubbleColor = it })
+        addActionRow(chatCard, "Default WhatsApp bubbles", "Reset sent & received bubbles to native WhatsApp colors") {
+            sp.edit()
+                .remove(WhatsAppThemeState.KEY_BUBBLE_OUT)
+                .remove(WhatsAppThemeState.KEY_BUBBLE_IN)
+                .apply()
+            WhatsAppThemeState.outgoingBubbleColor = null
+            WhatsAppThemeState.incomingBubbleColor = null
+            refreshCallbacks.forEach { it() }
+        }
 
         // 4. App Colors
         val colorsCard = addSectionCard("App Colors")

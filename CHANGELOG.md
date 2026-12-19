@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.42
+
+- **WhatsApp**
+  - Added a **Default** theme style preset to disable the floating bar and restore WhatsApp's native colors.
+  - Stopped style presets (`iOS Liquid`, `MIUIX`, `Material`, `Monet`) from overriding your accent or chat bubble colors.
+  - Kept emoji timestamp pills consistent with your **Sent bubble** color (or native WhatsApp colors when left at default), and added a **Default WhatsApp bubbles** reset option.
+
 ## 1.0.41
 
 - **WhatsApp**
