@@ -121,13 +121,6 @@ internal object PromotionalFabRenderFingerprint : Fingerprint(
     filters = listOf(string("modifier")),
 )
 
-internal object ArcFabConfigProviderFingerprint : Fingerprint(
-    returnType = "L",
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    parameters = emptyList(),
-    filters = listOf(string("cr_arc")),
-)
-
 internal object SeriesPromoErrorEmitterFingerprint : Fingerprint(
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
@@ -141,14 +134,6 @@ internal object SeriesPromoLoadFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
     parameters = listOf("L", "Ljava/lang/String;", "L", "L"),
     filters = listOf(string("call to 'resume' before 'invoke' with coroutine")),
-)
-
-internal object SeriesPromoConfigClinitFingerprint : Fingerprint(
-    name = "<clinit>",
-    returnType = "V",
-    accessFlags = listOf(AccessFlags.STATIC, AccessFlags.CONSTRUCTOR),
-    parameters = emptyList(),
-    filters = listOf(string("com.ellation.crunchyroll.features.configs.SeriesGetTicketsPromoConfigImpl")),
 )
 
 internal object BrazeBeforeInAppMessageDisplayedFingerprint : Fingerprint(
@@ -191,23 +176,6 @@ internal object MembershipCardDialogFingerprint : Fingerprint(
     filters = listOf(
         string("getViewModel()Lcom/ellation/crunchyroll/presentation/settings/membership/card/ui/MembershipCardViewModelImpl;"),
     ),
-)
-
-internal object MembershipCardOnViewCreatedFingerprint : Fingerprint(
-    classFingerprint = MembershipCardDialogFingerprint,
-    name = "onViewCreated",
-    parameters = listOf("Landroid/view/View;", "Landroid/os/Bundle;"),
-    filters = listOf(
-        opcode(Opcode.CONST_16),
-        methodCall(definingClass = "Landroid/view/Window;", name = "setFlags", parameters = listOf("I", "I")),
-    ),
-)
-
-internal object ArcActivityOnStartFingerprint : Fingerprint(
-    definingClass = "Lcom/crunchyroll/crarc/presentation/ArcActivity;",
-    name = "onStart",
-    returnType = "V",
-    parameters = emptyList(),
 )
 
 internal object AnimatedSplashViewModelConstructorFingerprint : Fingerprint(
@@ -355,13 +323,6 @@ internal object CrashlyticsNdkPrepareNativeSessionFingerprint : Fingerprint(
     returnType = "V",
 )
 
-internal object DatadogSetupFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    parameters = listOf("L"),
-    returnType = "V",
-    filters = listOf(string("environmentDomain"), string("trackingConsent"), string("_dd.sdk_core.default")),
-)
-
 internal object BrazeSessionManagerClassFingerprint : Fingerprint(
     name = "<init>",
     filters = listOf(string(".intent.BRAZE_SESSION_SHOULD_SEAL")),
@@ -494,24 +455,6 @@ internal object ControlsAutoHideTimerFingerprint : Fingerprint(
     filters = listOf(literal(20000L), literal(5000L), literal(4000L)),
 )
 
-internal object TapToSeekViewModelGetterFingerprint : Fingerprint(
-    definingClass = "Lcom/crunchyroll/player/presentation/playerview/PlayerGesturesLayout;",
-    name = "getTapToSeekViewModel",
-    accessFlags = listOf(AccessFlags.PRIVATE, AccessFlags.FINAL),
-    parameters = emptyList(),
-)
-
-internal object ExoplayerInitSeekIncrementFingerprint : Fingerprint(
-    name = "init",
-    returnType = "V",
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    parameters = emptyList(),
-    filters = listOf(
-        string("loadErrorHandlingPolicy"),
-        literal(10000L),
-    ),
-)
-
 internal object UpNextBannerViewModelConstructorFingerprint : Fingerprint(
     name = "<init>",
     returnType = "V",
@@ -538,26 +481,6 @@ internal object PlayerTimelineLayoutInitFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
     returnType = "V",
     parameters = listOf("Landroid/content/Context;", "Landroid/util/AttributeSet;", "I"),
-)
-
-internal object PlayerTimelineUpdateTimeFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    returnType = "V",
-    parameters = listOf("I"),
-    filters = listOf(
-        methodCall(definingClass = "Landroid/content/Context;", name = "getString", parameters = listOf("I", "[Ljava/lang/Object;")),
-        methodCall(returnType = "Ljava/lang/String;", parameters = listOf("I")),
-    ),
-)
-
-internal object PlayerViewResizeInvokeFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    returnType = "Ljava/lang/Object;",
-    parameters = listOf("Ljava/lang/Object;"),
-    filters = listOf(
-        checkCast("Lcom/crunchyroll/player/presentation/playerview/InternalPlayerViewLayout;"),
-        methodCall(definingClass = "Landroidx/media3/ui/PlayerView;", name = "setResizeMode", parameters = listOf("I")),
-    ),
 )
 
 internal object PlayerGesturesAttachAspectFingerprint : Fingerprint(
@@ -592,17 +515,6 @@ internal object SkipSegmentOnClickFingerprint : Fingerprint(
     returnType = "V",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     parameters = emptyList(),
-)
-
-internal object PlayerGesturesConfigDescriptorFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.STATIC, AccessFlags.CONSTRUCTOR),
-    returnType = "V",
-    parameters = emptyList(),
-    filters = listOf(
-        string("com.ellation.crunchyroll.features.configs.PlayerGesturesConfigImpl"),
-        string("pinch_to_zoom"),
-        string("double_tap_to_seek"),
-    ),
 )
 
 internal object PlayerGesturesOnTouchFingerprint : Fingerprint(
@@ -673,22 +585,6 @@ internal object DownloadQualityPropertyCtorFingerprint : Fingerprint(
     name = "<init>",
     returnType = "V",
     filters = listOf(string("preferredSyncQuality")),
-)
-
-internal object HighestVideoQualityToStringFingerprint : Fingerprint(
-    name = "toString",
-    returnType = "Ljava/lang/String;",
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    parameters = emptyList(),
-    filters = listOf(string("HighestVideoQuality")),
-)
-
-internal object HeightVideoQualityToStringFingerprint : Fingerprint(
-    name = "toString",
-    returnType = "Ljava/lang/String;",
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
-    parameters = emptyList(),
-    filters = listOf(string("HeightVideoQuality(width=")),
 )
 
 internal object QualityTrackSelectorConstructorFingerprint : Fingerprint(

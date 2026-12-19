@@ -47,11 +47,6 @@ import java.util.WeakHashMap
 private const val FLAG_SECURE = 0x2000
 private fun withoutSecure(flags: Int): Int = flags and FLAG_SECURE.inv()
 
-private fun clearSecure(params: Any?) {
-    val layoutParams = params as? WindowManager.LayoutParams ?: return
-    layoutParams.flags = withoutSecure(layoutParams.flags)
-}
-
 /**
  * The hosts that stay in the in-app browser, each with its subdomains: login, account linking,
  * checkout and Meta's own pages need the in-app browser's bridges, and HushGram keeps them.

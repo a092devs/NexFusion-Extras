@@ -278,6 +278,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.whatsapp",
                 patches = WhatsAppPatches,
                 targets = listOf(
+                    AppTarget("2.26.49.97"),
                     AppTarget("2.26.49.93"),
                     AppTarget("2.26.49.80"),
                     AppTarget("2.26.48.78"),
@@ -355,6 +356,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.discord",
                 patches = DiscordPatches,
                 targets = listOf(
+                    AppTarget("359.20 - Stable"),
                     AppTarget("358.15 - Stable"),
                     AppTarget("357.17 - Stable"),
                     AppTarget("351.11 - Stable"),

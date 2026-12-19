@@ -4,6 +4,15 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.39
+
+- **WhatsApp**
+  - Added compatibility for WhatsApp `2.26.49.97`.
+- **Discord**
+  - Added compatibility for Discord `359.20 - Stable`.
+- **Cleanup**
+  - Removed 13 unused internal declarations and fingerprints across Crunchyroll and Instagram.
+
 ## 1.0.38
 
 - **WhatsApp**
