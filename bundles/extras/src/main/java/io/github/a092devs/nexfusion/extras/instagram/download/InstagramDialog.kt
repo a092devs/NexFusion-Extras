@@ -215,7 +215,10 @@ internal class InstagramDialog(
                     textSize = 15f
                     if (item.accent) setTypeface(typeface, Typeface.BOLD)
                     setTextColor(if (item.accent) accentColor else titleColor)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
                 }
                 textCol.addView(titleView)
                 if (!item.subtitle.isNullOrBlank()) {

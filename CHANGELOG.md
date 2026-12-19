@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.40
+
+- **Instagram**
+  - Fixed **NexFusion • Instagram Settings** option titles collapsing to zero width inside vertical cards, making all Quick Actions and Active Patch Toggles readable again.
+  - Enabled Instagram patch toggles by default when active in NexFusion Manager so features work immediately without manually flipping every in-app toggle first.
+
 ## 1.0.39
 
 - **WhatsApp**
