@@ -4,6 +4,19 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.43
+
+- **Telegram**
+  - Fixed anti-delete so deleted messages and media stay visible and dimmed even after sending new messages in the same chat.
+  - Moved NexFusion settings to the three-dots menu instead of a floating pill.
+  - Added options to hide stories, hide proxy sponsor messages, allow unlimited pinned chats, and disable double-tap reactions.
+  - Added support for Nagram X (`13.4.6-7ef6131`), ForkClient Beta (`13.4.7.0`), and Forkgram Classic (`13.3.1.0`).
+- **WhatsApp**
+  - Improved hiding Meta AI buttons.
+  - Removed the Groups tab and tab sorting options to prevent crashes.
+- **Instagram**
+  - Updated the NexFusion settings popup to match WhatsApp and Telegram, including a Restart Instagram button.
+
 ## 1.0.42
 
 - **WhatsApp**

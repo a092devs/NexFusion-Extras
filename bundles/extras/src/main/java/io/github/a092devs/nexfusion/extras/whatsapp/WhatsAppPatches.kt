@@ -2927,7 +2927,6 @@ val WaNexFusionSettings = patch(
     WhatsAppExtraStatusCallsFlags.callRecording = WhatsAppPrefs.getBool(appContext, "call_recording", false)
     WhatsAppExtraStatusCallsFlags.callPrivacyAdvanced = WhatsAppPrefs.getBool(appContext, "call_privacy_advanced", false)
 
-    WhatsAppExtraUiFlags.separateGroups = WhatsAppPrefs.getBool(appContext, "separate_groups", false)
     WhatsAppExtraUiFlags.hideHomeTabs = WhatsAppPrefs.getBool(appContext, "hide_home_tabs", false)
     WhatsAppExtraUiFlags.customDpiTime = WhatsAppPrefs.getBool(appContext, "custom_dpi_time", false)
     WhatsAppExtraUiFlags.customDpiScale = WhatsAppPrefs.getString(appContext, "custom_dpi_scale", WhatsAppExtraUiFlags.customDpiScale)
@@ -4220,7 +4219,6 @@ val WaCallPrivacyAdvanced = patch(
 }
 
 internal object WhatsAppExtraUiFlags {
-    @Volatile var separateGroups = false
     @Volatile var hideHomeTabs = false
     @Volatile var floatingNavBar = false
     @Volatile var bubbleColorsMonet = false
@@ -4513,25 +4511,29 @@ private object WhatsAppUiExtraHooks {
                         stripMetaAiText(view)
                     }
                     val id = view.id
-                    if (id == View.NO_ID) return
-                    val resName = runCatching { view.resources.getResourceEntryName(id) }.getOrNull() ?: return
+                    val resName = if (id != View.NO_ID) {
+                        runCatching { view.resources.getResourceEntryName(id) }.getOrNull().orEmpty()
+                    } else ""
 
-                    // 1. Hide Meta AI FAB / toolbar AI icons (never remove search bars)
+                    // 1. Hide Meta AI FAB / toolbar AI icons (also checks NO_ID views via contentDescription)
                     if (WhatsAppExtraUiFlags.hideMetaAi && isRemovableMetaAiView(view, resName)) {
                         removeMetaAiView(view)
                         return
                     }
+                    if (id == View.NO_ID) return
 
-                    // 2. Hide Home Tabs (Communities / Calls)
+                    // 2. Hide Home Tabs (Communities / Calls) & Separate Groups tab
                     if (WhatsAppExtraUiFlags.hideHomeTabs) {
                         if (resName == "communities_tab" || resName == "calls_tab") {
                             view.visibility = View.GONE
                             return
                         }
-                        if (resName == "bottom_nav" || resName == "bottom_navigation" || resName == "navigation_bar") {
-                            view.post {
-                                runCatching {
-                                    val menu = XposedHelpers.callMethod(view, "getMenu") as? Menu ?: return@post
+                    }
+                    if (resName == "bottom_nav" || resName == "bottom_navigation" || resName == "navigation_bar") {
+                        view.post {
+                            runCatching {
+                                val menu = XposedHelpers.callMethod(view, "getMenu") as? Menu ?: return@post
+                                if (WhatsAppExtraUiFlags.hideHomeTabs) {
                                     for (i in 0 until menu.size()) {
                                         val mi = menu.getItem(i)
                                         val t = mi.title?.toString()?.lowercase(java.util.Locale.ROOT).orEmpty()
@@ -4780,17 +4782,6 @@ private object WhatsAppUiExtraHooks {
             })
         }.onFailure { PatcherLog.info(it) { "NexFusion WA: CustomDpi hook failed" } }
     }
-}
-
-val WaSeparateGroups = patch(
-    name = "Separate chats & groups",
-    description = "Add quick Groups tab/filter access in the home toolbar.",
-    use = false,
-) {
-    WhatsAppPrefs.markPatchEnabled(appContext, "separate_groups")
-    WhatsAppExtraUiFlags.separateGroups = WhatsAppPrefs.getBool(appContext, "separate_groups", true)
-    WhatsAppSettingsInjector.ensureHooked(classLoader)
-    WhatsAppUiExtraHooks.ensureHomeMenuHooks(classLoader)
 }
 
 val WaHideHomeTabs = patch(

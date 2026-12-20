@@ -155,6 +155,18 @@ class ExtrasPatches : PatchBundle {
                 targets = listOf(AppTarget("13.4.6")),
             ),
             AppPatchInfo(
+                appName = "Forkgram Beta",
+                packageName = "org.forkclient.messenger.beta",
+                patches = TelegramPatches,
+                targets = listOf(AppTarget("13.4.7.0")),
+            ),
+            AppPatchInfo(
+                appName = "Forkgram Classic",
+                packageName = "org.forkgram.classic",
+                patches = TelegramPatches,
+                targets = listOf(AppTarget("13.3.1.0")),
+            ),
+            AppPatchInfo(
                 appName = "Telegram Beta",
                 packageName = "org.telegram.messenger.beta",
                 patches = TelegramPatches,
@@ -220,7 +232,10 @@ class ExtrasPatches : PatchBundle {
                 appName = "Nagram X Fork",
                 packageName = "fork.risin42.nagramx",
                 patches = TelegramPatches,
-                targets = listOf(AppTarget("13.4.6-0be7a85")),
+                targets = listOf(
+                    AppTarget("13.4.6-7ef6131"),
+                    AppTarget("13.4.6-0be7a85"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Momogram",

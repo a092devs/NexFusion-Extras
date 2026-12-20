@@ -22,6 +22,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -33,7 +34,9 @@ import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.extras.common.DialogLayoutHelper
+import java.util.Collections
 import java.util.Locale
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
@@ -81,6 +84,10 @@ internal object TelegramFeatureState {
     @Volatile var showSeconds = false
     @Volatile var hideUpdatePrompts = false
     @Volatile var enableNewsFeed = false
+    @Volatile var hideStories = false
+    @Volatile var disableProxySponsor = false
+    @Volatile var unlimitedPins = false
+    @Volatile var disableDoubleTapReaction = false
 
     fun syncFromPrefs(context: Context) {
         localPremium = TelegramPrefs.getBool(context, "tg_local_premium", localPremium)
@@ -103,6 +110,10 @@ internal object TelegramFeatureState {
         showSeconds = TelegramPrefs.getBool(context, "tg_show_seconds", showSeconds)
         hideUpdatePrompts = TelegramPrefs.getBool(context, "tg_hide_update_prompts", hideUpdatePrompts)
         enableNewsFeed = TelegramPrefs.getBool(context, "tg_enable_news_feed", enableNewsFeed)
+        hideStories = TelegramPrefs.getBool(context, "tg_hide_stories", hideStories)
+        disableProxySponsor = TelegramPrefs.getBool(context, "tg_disable_proxy_sponsor", disableProxySponsor)
+        unlimitedPins = TelegramPrefs.getBool(context, "tg_unlimited_pins", unlimitedPins)
+        disableDoubleTapReaction = TelegramPrefs.getBool(context, "tg_disable_double_tap_reaction", disableDoubleTapReaction)
     }
 }
 
@@ -462,10 +473,158 @@ internal object TelegramSettingsInjector {
                 })
             }
 
-            PatcherLog.info { "Telegram: NexFusion settings injector registered (overflow menu)" }
+            val hasNativeSettings = XposedHelpers.findClassIfExists("org.telegram.ui.SettingsActivity", classLoader) != null &&
+                XposedHelpers.findClassIfExists("org.telegram.ui.ActionBar.ActionBarMenuItem", classLoader) != null
+            PatcherLog.info { "Telegram: NexFusion settings injector registered (nativeMenu=$hasNativeSettings)" }
+            if (!hasNativeSettings) {
+                installOverflowPopupFallback()
+            }
         }.onFailure {
             installed.set(false)
             PatcherLog.error(it) { "Telegram: Settings injector failed" }
+        }
+    }
+
+    /**
+     * R8-proof three-dots overflow menu injector for obfuscated Telegram builds
+     * (such as Telegram Web 13.4+). Hooks PopupWindow display calls and appends a
+     * native-styled "NexFusion" item directly inside the overflow menu.
+     */
+    private fun installOverflowPopupFallback() {
+        val rowTag = "nexfusion_tg_overflow_row"
+        val mainMenuHints = setOf(
+            "new group", "new channel", "new secret chat", "saved messages",
+            "settings", "contacts", "calls", "edit name", "log out",
+            "my profile", "edit info", "set username", "set profile photo",
+        )
+
+        fun findMenuListAndSampleRow(root: View): Pair<LinearLayout, View>? {
+            val queue = ArrayDeque<View>()
+            queue.add(root)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 250) {
+                val v = queue.removeFirst()
+                visited++
+                if (v is LinearLayout && v.orientation == LinearLayout.VERTICAL && v.childCount >= 2) {
+                    var matchedHint = false
+                    var sampleRow: View? = null
+                    for (i in 0 until v.childCount) {
+                        val child = v.getChildAt(i) ?: continue
+                        if (child.tag == rowTag) return null // Already injected
+                        if (child is TextView) {
+                            val t = child.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                            if (t in mainMenuHints) matchedHint = true
+                            if (sampleRow == null && child.visibility == View.VISIBLE && t.isNotEmpty()) {
+                                sampleRow = child
+                            }
+                        } else if (child is android.view.ViewGroup) {
+                            val innerQueue = ArrayDeque<View>()
+                            innerQueue.add(child)
+                            while (innerQueue.isNotEmpty()) {
+                                val iv = innerQueue.removeFirst()
+                                if (iv is TextView) {
+                                    val t = iv.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                                    if (t in mainMenuHints) matchedHint = true
+                                    if (sampleRow == null && child.visibility == View.VISIBLE && t.isNotEmpty()) {
+                                        sampleRow = child
+                                    }
+                                } else if (iv is android.view.ViewGroup) {
+                                    for (j in 0 until iv.childCount) innerQueue.add(iv.getChildAt(j))
+                                }
+                            }
+                        }
+                    }
+                    if (matchedHint && sampleRow != null) {
+                        return v to sampleRow
+                    }
+                }
+                if (v is android.view.ViewGroup) {
+                    for (i in 0 until v.childCount) queue.add(v.getChildAt(i))
+                }
+            }
+            return null
+        }
+
+        fun findSampleTextView(v: View): TextView? {
+            if (v is TextView) return v
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) {
+                    findSampleTextView(v.getChildAt(i))?.let { return it }
+                }
+            }
+            return null
+        }
+
+        fun injectIntoPopup(popup: android.widget.PopupWindow, anchor: View?) {
+            val contentView = popup.contentView ?: return
+            if (contentView.findViewWithTag<View>(rowTag) != null) return
+            val (menuList, sampleRow) = findMenuListAndSampleRow(contentView) ?: return
+            val ctx = contentView.context ?: return
+            val density = ctx.resources.displayMetrics.density
+            val sampleTv = findSampleTextView(sampleRow)
+            val textColor = sampleTv?.currentTextColor ?: 0xFFFFFFFF.toInt()
+            val textSizePx = sampleTv?.textSize ?: (15f * density)
+
+            val row = LinearLayout(ctx).apply {
+                tag = rowTag
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                val hPad = (sampleRow.paddingLeft.takeIf { it > 0 } ?: (16 * density).toInt())
+                val vPad = (sampleRow.paddingTop.takeIf { it > 0 } ?: (12 * density).toInt())
+                val rPad = (sampleRow.paddingRight.takeIf { it > 0 } ?: hPad)
+                val bPad = (sampleRow.paddingBottom.takeIf { it > 0 } ?: vPad)
+                setPadding(hPad, vPad, rPad, bPad)
+                minimumHeight = sampleRow.height.takeIf { it > 0 } ?: (48 * density).toInt()
+                val tvAttr = TypedValue()
+                if (ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, tvAttr, true)) {
+                    setBackgroundResource(tvAttr.resourceId)
+                }
+            }
+            val iconView = android.widget.ImageView(ctx).apply {
+                setImageDrawable(createMenuIconDrawable(ctx))
+                val size = (22 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                    marginEnd = (16 * density).toInt()
+                }
+            }
+            val labelView = TextView(ctx).apply {
+                text = "NexFusion"
+                setTextColor(textColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                )
+            }
+            row.addView(iconView)
+            row.addView(labelView)
+            row.setOnClickListener {
+                runCatching { popup.dismiss() }
+                val activity = resolveActivity(anchor?.context) ?: resolveActivity(ctx)
+                if (activity != null) {
+                    showSettingsDialog(activity)
+                }
+            }
+            menuList.addView(row)
+        }
+
+        val hook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                val popup = param.thisObject as? android.widget.PopupWindow ?: return
+                val anchor = param.args.firstOrNull() as? View
+                popup.contentView?.post {
+                    runCatching { injectIntoPopup(popup, anchor) }
+                }
+            }
+        }
+        runCatching {
+            XposedBridge.hookAllMethods(android.widget.PopupWindow::class.java, "showAsDropDown", hook)
+            XposedBridge.hookAllMethods(android.widget.PopupWindow::class.java, "showAtLocation", hook)
+            PatcherLog.info { "Telegram: R8 fallback three-dots overflow menu injector registered" }
+        }.onFailure {
+            PatcherLog.error(it) { "Telegram: Failed to register overflow popup fallback" }
         }
     }
 
@@ -818,6 +977,18 @@ internal object TelegramSettingsInjector {
         }
         addRow(uiCard, "tg_enable_news_feed", "Enable News Feed tab", "Unlock the News Feed tab on supported Telegram builds", TelegramFeatureState.enableNewsFeed) {
             TelegramFeatureState.enableNewsFeed = it
+        }
+        addRow(uiCard, "tg_hide_stories", "Hide Stories bar", "Hide the Stories carousel at the top of the chat list", TelegramFeatureState.hideStories) {
+            TelegramFeatureState.hideStories = it
+        }
+        addRow(uiCard, "tg_disable_proxy_sponsor", "Hide proxy sponsor channel", "Remove the proxy sponsor channel from the top of chats", TelegramFeatureState.disableProxySponsor) {
+            TelegramFeatureState.disableProxySponsor = it
+        }
+        addRow(uiCard, "tg_unlimited_pins", "Unlimited pinned chats", "Lift local client-side pinned chat limits", TelegramFeatureState.unlimitedPins) {
+            TelegramFeatureState.unlimitedPins = it
+        }
+        addRow(uiCard, "tg_disable_double_tap_reaction", "Disable double-tap reaction", "Prevent accidental reactions when double-tapping messages", TelegramFeatureState.disableDoubleTapReaction) {
+            TelegramFeatureState.disableDoubleTapReaction = it
         }
 
         val btnScroll = HorizontalScrollView(ctx).apply {

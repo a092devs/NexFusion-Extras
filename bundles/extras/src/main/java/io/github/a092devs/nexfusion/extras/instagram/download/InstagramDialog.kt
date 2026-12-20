@@ -127,31 +127,32 @@ internal class InstagramDialog(
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(true)
 
-        val root = DialogLayoutHelper.createMaxHeightLinearLayout(activity, 0.80f).apply {
+        val root = DialogLayoutHelper.createMaxHeightLinearLayout(activity, 0.85f).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 setColor(surfaceBg)
-                cornerRadius = dp(20).toFloat()
+                cornerRadius = dp(24).toFloat()
             }
-            setPadding(dp(20), dp(20), dp(20), dp(16))
+            clipToOutline = true
         }
 
-        // Header
+        // Edge-to-edge NexFusion header (matches WhatsApp & Telegram)
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), 0, dp(4), dp(12))
+            setPadding(dp(20), dp(18), dp(20), dp(14))
+            setBackgroundColor(palette.headerBg)
         }
         header.addView(TextView(activity).apply {
             text = titleText
-            textSize = 18f
+            textSize = 20f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(titleColor)
+            setTextColor(Color.WHITE)
         })
         if (!subtitleText.isNullOrBlank()) {
             header.addView(TextView(activity).apply {
                 text = subtitleText
-                textSize = 13f
-                setTextColor(subColor)
+                textSize = 12.5f
+                setTextColor(0xCCFFFFFF.toInt())
                 setPadding(0, dp(2), 0, 0)
             })
         }
@@ -163,6 +164,7 @@ internal class InstagramDialog(
         }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(16))
         }
         content.addView(DialogLayoutHelper.createHintBanner(activity, palette))
 
@@ -297,33 +299,68 @@ internal class InstagramDialog(
             ),
         )
 
-        // Close button
+        // Bottom pill button bar (matches WhatsApp & Telegram: Close + Restart Instagram)
+        val btnBar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(18))
+            setBackgroundColor(surfaceBg)
+        }
         val closeBtn = TextView(activity).apply {
             text = CLOSE
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(subColor)
+            setTextColor(titleColor)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(10))
+            setPadding(dp(20), dp(10), dp(20), dp(10))
             background = RippleDrawable(
                 ColorStateList.valueOf(rippleColor),
-                null,
+                GradientDrawable().apply {
+                    setColor(cardBg)
+                    cornerRadius = dp(20).toFloat()
+                },
                 GradientDrawable().apply {
                     setColor(Color.WHITE)
-                    cornerRadius = dp(12).toFloat()
+                    cornerRadius = dp(20).toFloat()
                 },
             )
             setOnClickListener { dialog.dismiss() }
         }
-        root.addView(
-            closeBtn,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+        val restartBtn = TextView(activity).apply {
+            text = "Restart Instagram"
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            background = RippleDrawable(
+                ColorStateList.valueOf(rippleColor),
+                GradientDrawable().apply {
+                    setColor(accentColor)
+                    cornerRadius = dp(20).toFloat()
+                },
+                GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(20).toFloat()
+                },
+            )
+            layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                topMargin = dp(10)
-            },
-        )
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(10) }
+            setOnClickListener {
+                val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName)
+                if (launch != null) {
+                    launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    activity.startActivity(launch)
+                }
+                activity.finishAffinity()
+                kotlin.system.exitProcess(0)
+            }
+        }
+        btnBar.addView(closeBtn)
+        btnBar.addView(restartBtn)
+        root.addView(btnBar)
 
         dialog.setContentView(root)
         dialog.window?.apply {

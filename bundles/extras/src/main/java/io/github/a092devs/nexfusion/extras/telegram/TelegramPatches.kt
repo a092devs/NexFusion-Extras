@@ -11,6 +11,8 @@ import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
 import io.github.a092devs.nexfusion.patch
+import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.enums.StringMatchType
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -59,6 +61,36 @@ private object TelegramBootstrap {
         return deletedKeys.contains("m:$msgId")
     }
 
+    private val privateReadConstructors = setOf(
+        0x0e306d3a, // TL_messages_readHistory
+        0x7f4b690a, // TL_messages_readEncryptedHistory
+        0x36a73f77, // TL_messages_readMessageContents
+    )
+    private val groupReadConstructors = setOf(
+        0xcc104937.toInt(), // TL_channels_readHistory
+        0xeab5dc38.toInt(), // TL_channels_readMessageContents
+        0xf731a9f4.toInt(), // TL_messages_readDiscussion
+    )
+    private val typingConstructors = setOf(
+        0x58943ee2, // TL_messages_setTyping
+        0x791451ed, // TL_messages_setEncryptedTyping
+    )
+    private val storyReadConstructors = setOf(
+        0xa556dac8.toInt(), // TL_stories_readStories
+        0xb2028afb.toInt(), // TL_stories_incrementStoryViews
+    )
+    private val sponsoredConstructors = setOf(
+        0x3d6ce850, // TL_messages_getSponsoredMessages
+    )
+    private const val CONSTRUCTOR_UPDATE_STATUS = 0x6628562c
+    private const val CONSTRUCTOR_SCREENSHOT_NOTIFY = 0xa1405817.toInt()
+
+    private fun getTlConstructor(req: Any): Int? = runCatching {
+        req.javaClass.getField("constructor").getInt(null)
+    }.getOrNull() ?: runCatching {
+        req.javaClass.getDeclaredField("constructor").apply { isAccessible = true }.getInt(null)
+    }.getOrNull()
+
     private val privateReadRequestTypes = setOf(
         "TL_messages_readHistory",
         "TL_messages_readEncryptedHistory",
@@ -101,11 +133,211 @@ private object TelegramBootstrap {
         }
     }
 
-    private fun hookAllSafe(classLoader: ClassLoader, className: String, methodName: String, callback: XC_MethodHook) {
-        val cls = XposedHelpers.findClassIfExists(className, classLoader)
-            ?: XposedHelpers.findClassIfExists(className, Thread.currentThread().contextClassLoader)
-            ?: return
-        XposedBridge.hookAllMethods(cls, methodName, callback)
+    private val resolvedClasses = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val messageOwnerFieldCache = java.util.concurrent.ConcurrentHashMap<Class<*>, java.lang.reflect.Field?>()
+    private val deletedCells: MutableMap<View, Boolean> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+
+    private fun findMessageOwner(msgObj: Any): Any? {
+        runCatching { XposedHelpers.getObjectField(msgObj, "messageOwner") }.getOrNull()?.let { return it }
+        val cls = msgObj.javaClass
+        val field = if (messageOwnerFieldCache.containsKey(cls)) {
+            messageOwnerFieldCache[cls]
+        } else {
+            val found = cls.declaredFields.firstOrNull { f ->
+                f.type.name == "org.telegram.tgnet.TLRPC\$Message"
+            }?.apply { isAccessible = true }
+            messageOwnerFieldCache[cls] = found
+            found
+        }
+        return runCatching { field?.get(msgObj) }.getOrNull()
+    }
+
+    private fun extractDialogId(owner: Any): Long? {
+        val rawDialogId = runCatching { XposedHelpers.getLongField(owner, "dialog_id") }.getOrNull()
+        if (rawDialogId != null && rawDialogId != 0L) return rawDialogId
+        val peer = runCatching { XposedHelpers.getObjectField(owner, "peer_id") }.getOrNull() ?: return null
+        val channelId = runCatching { XposedHelpers.getLongField(peer, "channel_id") }.getOrNull() ?: 0L
+        if (channelId != 0L) return -channelId
+        val chatId = runCatching { XposedHelpers.getLongField(peer, "chat_id") }.getOrNull() ?: 0L
+        if (chatId != 0L) return -chatId
+        val userId = runCatching { XposedHelpers.getLongField(peer, "user_id") }.getOrNull() ?: 0L
+        return if (userId != 0L) userId else null
+    }
+
+    private fun resolveObfuscatedClasses(classLoader: ClassLoader, appContext: Context) {
+        val prefs = TelegramPrefs.init(appContext)
+        val verCode = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).longVersionCode
+        }.getOrDefault(0L)
+        val cachePrefix = "dk_v3_${verCode}_"
+
+        val targets = listOf(
+            "org.telegram.messenger.MessagesStorage" to listOf("DELETE FROM media_counts_v2"),
+            "org.telegram.messenger.UserConfig" to listOf("userconfig", "registeredForPush"),
+            "org.telegram.ui.Stories.StoriesController" to listOf("stories_loaded"),
+            "org.telegram.messenger.SharedConfig" to listOf("pendingAppUpdate"),
+        )
+
+        val missing = mutableListOf<Pair<String, List<String>>>()
+        for ((name, strings) in targets) {
+            if (XposedHelpers.findClassIfExists(name, classLoader) != null) {
+                resolvedClasses[name] = name
+                continue
+            }
+            val cached = prefs.getString(cachePrefix + name, null)
+            if (!cached.isNullOrBlank() && XposedHelpers.findClassIfExists(cached, classLoader) != null) {
+                resolvedClasses[name] = cached
+                PatcherLog.state { "Telegram: cached R8 class $name -> $cached" }
+            } else {
+                missing += name to strings
+            }
+        }
+
+        val mcKey = "org.telegram.messenger.MessagesController"
+        val needMc = XposedHelpers.findClassIfExists(mcKey, classLoader) == null && run {
+            val c = prefs.getString(cachePrefix + mcKey, null)
+            if (!c.isNullOrBlank() && XposedHelpers.findClassIfExists(c, classLoader) != null) {
+                resolvedClasses[mcKey] = c
+                false
+            } else true
+        }
+
+        val cmcKey = "org.telegram.ui.Cells.ChatMessageCell"
+        val needCmc = XposedHelpers.findClassIfExists(cmcKey, classLoader) == null && run {
+            val c = prefs.getString(cachePrefix + cmcKey, null)
+            if (!c.isNullOrBlank() && XposedHelpers.findClassIfExists(c, classLoader) != null) {
+                resolvedClasses[cmcKey] = c
+                PatcherLog.state { "Telegram: cached R8 class $cmcKey -> $c" }
+                false
+            } else true
+        }
+
+        if (missing.isEmpty() && !needMc && !needCmc) return
+
+        runCatching {
+            DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                for ((name, strings) in missing) {
+                    val found = bridge.findClass {
+                        matcher {
+                            usingStrings(strings, StringMatchType.Contains)
+                        }
+                    }.firstOrNull()?.name
+                    if (!found.isNullOrBlank()) {
+                        resolvedClasses[name] = found
+                        prefs.edit().putString(cachePrefix + name, found).apply()
+                        PatcherLog.state { "Telegram: DexKit resolved $name -> $found" }
+                    } else {
+                        PatcherLog.state { "Telegram: DexKit could not resolve $name" }
+                    }
+                }
+                // Resolve real MessagesController via unique processUpdateArray signature
+                if (needMc) {
+                    val mcFound = bridge.findMethod {
+                        matcher {
+                            returnType = "boolean"
+                            paramTypes(
+                                "java.util.ArrayList",
+                                "java.util.ArrayList",
+                                "java.util.ArrayList",
+                                "boolean",
+                                "int",
+                            )
+                        }
+                    }.firstOrNull()?.declaredClassName
+                    if (!mcFound.isNullOrBlank()) {
+                        resolvedClasses[mcKey] = mcFound
+                        prefs.edit().putString(cachePrefix + mcKey, mcFound).apply()
+                        PatcherLog.state { "Telegram: DexKit resolved $mcKey (via processUpdateArray) -> $mcFound" }
+                    } else {
+                        PatcherLog.state { "Telegram: DexKit could not resolve $mcKey" }
+                    }
+                }
+                // Resolve ChatMessageCell transitively (extends BaseCell -> ViewGroup, >=250 fields & >=150 methods, has 6-arg setMessageObject)
+                if (needCmc) {
+                    val candidates = bridge.findClass {
+                        matcher {
+                            fieldCount(250..20000)
+                            methodCount(150..20000)
+                        }
+                    }
+                    val cmcFound = candidates.firstNotNullOfOrNull { info ->
+                        val cls = XposedHelpers.findClassIfExists(info.name, classLoader) ?: return@firstNotNullOfOrNull null
+                        if (!android.view.ViewGroup::class.java.isAssignableFrom(cls)) return@firstNotNullOfOrNull null
+                        val hasSetMsgObj = cls.declaredMethods.any { m ->
+                            val p = m.parameterTypes
+                            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                                m.returnType == Void.TYPE &&
+                                p.size == 6 &&
+                                p[2] == Boolean::class.javaPrimitiveType &&
+                                p[3] == Boolean::class.javaPrimitiveType &&
+                                p[4] == Boolean::class.javaPrimitiveType &&
+                                p[5] == Boolean::class.javaPrimitiveType
+                        }
+                        if (hasSetMsgObj) info.name else null
+                    }
+                    if (!cmcFound.isNullOrBlank()) {
+                        resolvedClasses[cmcKey] = cmcFound
+                        prefs.edit().putString(cachePrefix + cmcKey, cmcFound).apply()
+                        PatcherLog.state { "Telegram: DexKit resolved $cmcKey -> $cmcFound" }
+                    } else {
+                        PatcherLog.state { "Telegram: DexKit could not resolve $cmcKey (candidates=${candidates.size})" }
+                    }
+                }
+            }
+        }.onFailure {
+            PatcherLog.error(it) { "Telegram: DexKit resolution failed" }
+        }
+    }
+
+    private fun resolveClass(classLoader: ClassLoader, className: String): Class<*>? {
+        val mapped = resolvedClasses[className] ?: className
+        return XposedHelpers.findClassIfExists(mapped, classLoader)
+            ?: XposedHelpers.findClassIfExists(className, classLoader)
+            ?: XposedHelpers.findClassIfExists(mapped, Thread.currentThread().contextClassLoader)
+    }
+
+    private fun hookAllSafe(classLoader: ClassLoader, className: String, methodName: String, callback: XC_MethodHook): Int {
+        val cls = resolveClass(classLoader, className)
+            ?: run {
+                PatcherLog.state { "Telegram: class missing: $className ($methodName)" }
+                return 0
+            }
+        val hooked = XposedBridge.hookAllMethods(cls, methodName, callback)
+        if (hooked.isNotEmpty()) {
+            PatcherLog.state { "Telegram: hooked ${cls.name}#$methodName (${hooked.size})" }
+        } else {
+            PatcherLog.state { "Telegram: method missing: ${cls.name}#$methodName" }
+        }
+        return hooked.size
+    }
+
+    private fun hookBySignature(
+        classLoader: ClassLoader,
+        className: String,
+        label: String,
+        predicate: (Method) -> Boolean,
+        callback: XC_MethodHook,
+    ): Int {
+        val cls = resolveClass(classLoader, className)
+            ?: run {
+                PatcherLog.state { "Telegram: class missing for sig $label: $className" }
+                return 0
+            }
+        var count = 0
+        for (m in cls.declaredMethods) {
+            if (predicate(m)) {
+                runCatching {
+                    m.isAccessible = true
+                    XposedBridge.hookMethod(m, callback)
+                    count++
+                    PatcherLog.state { "Telegram: hooked $label via sig -> ${cls.simpleName}#${m.name}" }
+                }
+            }
+        }
+        if (count == 0) {
+            PatcherLog.state { "Telegram: sig missing for $label on ${cls.name}" }
+        }
+        return count
     }
 
     fun ensureAllHooks(executor: PatchExecutor, classLoader: ClassLoader, appContext: Context) {
@@ -113,66 +345,99 @@ private object TelegramBootstrap {
         ensureDeletedLoaded(appContext)
         TelegramSettingsInjector.ensureHooked(classLoader)
         if (!coreHooked.compareAndSet(false, true)) return
+        resolveObfuscatedClasses(classLoader, appContext)
 
         // 1. ConnectionsManager network filter (seen, typing, story views, online, sponsored)
         runCatching {
-            hookAllSafe(
+            val sendReqCallback = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val req = param.args?.firstOrNull() ?: return
+                    val simpleName = req.javaClass.simpleName
+                    val fullName = req.javaClass.name
+                    val ctor = getTlConstructor(req)
+
+                    if (TelegramFeatureState.noScreenshotNotify &&
+                        (ctor == CONSTRUCTOR_SCREENSHOT_NOTIFY ||
+                            simpleName == "TL_messages_sendScreenshotNotification" ||
+                            fullName.endsWith("TL_messages_sendScreenshotNotification"))
+                    ) {
+                        val ret = (param.method as? java.lang.reflect.Method)?.returnType
+                        param.result = if (ret == Int::class.javaPrimitiveType) 0 else null
+                        return
+                    }
+                    if (TelegramFeatureState.disableSponsored &&
+                        (ctor in sponsoredConstructors || sponsoredRequestTypes.any { simpleName == it || fullName.endsWith(it) })
+                    ) {
+                        val ret = (param.method as? java.lang.reflect.Method)?.returnType
+                        param.result = if (ret == Int::class.javaPrimitiveType) 0 else null
+                        return
+                    }
+                    if (TelegramFeatureState.hideOnline &&
+                        (ctor == CONSTRUCTOR_UPDATE_STATUS || simpleName == "updateStatus" || fullName.endsWith("TL_account\$updateStatus"))
+                    ) {
+                        runCatching { XposedHelpers.setBooleanField(req, "offline", true) }
+                        return
+                    }
+                    if (TelegramFeatureState.hideSeenPrivate &&
+                        (ctor in privateReadConstructors || privateReadRequestTypes.any { simpleName == it || fullName.endsWith(it) })
+                    ) {
+                        sendFakeReadResponse(param.args.getOrNull(1), req.javaClass.classLoader)
+                        param.result = null
+                        return
+                    }
+                    if (TelegramFeatureState.hideSeenGroups &&
+                        (ctor in groupReadConstructors || groupReadRequestTypes.any { simpleName == it || fullName.endsWith(it) })
+                    ) {
+                        sendFakeReadResponse(param.args.getOrNull(1), req.javaClass.classLoader)
+                        param.result = null
+                        return
+                    }
+                    if (TelegramFeatureState.hideTyping &&
+                        (ctor in typingConstructors || typingRequestTypes.any { simpleName == it || fullName.endsWith(it) })
+                    ) {
+                        param.result = null
+                        return
+                    }
+                    if (TelegramFeatureState.hideStoryViews &&
+                        (ctor in storyReadConstructors || storyReadRequestTypes.any { simpleName == it || fullName.endsWith(it) })
+                    ) {
+                        param.result = null
+                        return
+                    }
+                }
+            }
+            val cmCount = hookAllSafe(
                 classLoader,
                 "org.telegram.tgnet.ConnectionsManager",
                 "sendRequestInternal",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val req = param.args?.firstOrNull() ?: return
-                        val simpleName = req.javaClass.simpleName
-                        val fullName = req.javaClass.name
-
-                        if (TelegramFeatureState.disableSponsored &&
-                            sponsoredRequestTypes.any { simpleName == it || fullName.endsWith(it) }
-                        ) {
-                            val ret = (param.method as? java.lang.reflect.Method)?.returnType
-                            param.result = if (ret == Int::class.javaPrimitiveType) 0 else null
-                            return
-                        }
-                        if (TelegramFeatureState.hideOnline &&
-                            (simpleName == "updateStatus" || fullName.endsWith("TL_account\$updateStatus"))
-                        ) {
-                            runCatching { XposedHelpers.setBooleanField(req, "offline", true) }
-                            return
-                        }
-                        if (TelegramFeatureState.hideSeenPrivate &&
-                            privateReadRequestTypes.any { simpleName == it || fullName.endsWith(it) }
-                        ) {
-                            sendFakeReadResponse(param.args.getOrNull(1), req.javaClass.classLoader)
-                            param.result = null
-                            return
-                        }
-                        if (TelegramFeatureState.hideSeenGroups &&
-                            groupReadRequestTypes.any { simpleName == it || fullName.endsWith(it) }
-                        ) {
-                            sendFakeReadResponse(param.args.getOrNull(1), req.javaClass.classLoader)
-                            param.result = null
-                            return
-                        }
-                        if (TelegramFeatureState.hideTyping &&
-                            typingRequestTypes.any { simpleName == it || fullName.endsWith(it) }
-                        ) {
-                            param.result = null
-                            return
-                        }
-                        if (TelegramFeatureState.hideStoryViews &&
-                            storyReadRequestTypes.any { simpleName == it || fullName.endsWith(it) }
-                        ) {
-                            param.result = null
-                            return
-                        }
-                    }
-                },
+                sendReqCallback,
             )
+            if (cmCount == 0) {
+                // R8 fallback from TeleVIP TgnetMappingResolver:
+                // non-static void sendRequestInternal(..., I, I, I, Z, I, ...) with >= 10 params
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.tgnet.ConnectionsManager",
+                    "ConnectionsManager.sendRequestInternal",
+                    { m ->
+                        val p = m.parameterTypes
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.returnType == Void.TYPE &&
+                            p.size >= 10 &&
+                            p[5] == Int::class.javaPrimitiveType &&
+                            p[6] == Int::class.javaPrimitiveType &&
+                            p[7] == Int::class.javaPrimitiveType &&
+                            p[8] == Boolean::class.javaPrimitiveType &&
+                            p[9] == Int::class.javaPrimitiveType
+                    },
+                    sendReqCallback,
+                )
+            }
         }
 
         // 2. Local Premium (UserConfig.isPremium + currentUser.premium + MessagesController)
         runCatching {
-            hookAllSafe(
+            val isPremCount = hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.UserConfig",
                 "isPremium",
@@ -192,18 +457,79 @@ private object TelegramBootstrap {
                     }
                 },
             )
-            hookAllSafe(
+            val getUserHook = object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!TelegramFeatureState.localPremium) return
+                    val user = param.result ?: return
+                    runCatching { XposedHelpers.setBooleanField(user, "premium", true) }
+                }
+            }
+            val getUserCount = hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.UserConfig",
                 "getCurrentUser",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        if (!TelegramFeatureState.localPremium) return
-                        val user = param.result ?: return
-                        runCatching { XposedHelpers.setBooleanField(user, "premium", true) }
-                    }
-                },
+                getUserHook,
             )
+            if (getUserCount == 0 || isPremCount == 0) {
+                // R8 fallback from TeleVIP CoreMappingResolver:
+                // getCurrentUser() is a 0-arg non-static method returning a TL_user (>= 40 fields)
+                val userClsRef = resolveClass(classLoader, "org.telegram.messenger.UserConfig")
+                val userReturnType = userClsRef?.declaredMethods?.firstOrNull { m ->
+                    !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        m.parameterTypes.isEmpty() &&
+                        !m.returnType.isPrimitive &&
+                        m.returnType.declaredFields.size >= 40
+                }?.returnType
+                if (getUserCount == 0 && userReturnType != null) {
+                    hookBySignature(
+                        classLoader,
+                        "org.telegram.messenger.UserConfig",
+                        "UserConfig.getCurrentUser",
+                        { m ->
+                            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                                m.parameterTypes.isEmpty() &&
+                                m.returnType == userReturnType
+                        },
+                        getUserHook,
+                    )
+                }
+                // isPremium() is a 0-arg non-static boolean method in UserConfig reading `premium`
+                if (isPremCount == 0 && userClsRef != null && userReturnType != null) {
+                    val userField = userClsRef.declaredFields.firstOrNull { it.type == userReturnType }
+                    if (userField != null) {
+                        val isPremMethodNames = runCatching {
+                            DexKitBridge.create(appContext.applicationInfo.sourceDir).use { b ->
+                                b.findMethod {
+                                    matcher {
+                                        declaredClass = userClsRef.name
+                                        paramCount = 0
+                                        returnType = "boolean"
+                                        addUsingField("L${userReturnType.name.replace('.', '/')};->premium:Z")
+                                    }
+                                }.map { it.name }.toSet()
+                            }
+                        }.getOrDefault(emptySet())
+                        if (isPremMethodNames.isNotEmpty()) {
+                            hookBySignature(
+                                classLoader,
+                                "org.telegram.messenger.UserConfig",
+                                "UserConfig.isPremium",
+                                { m ->
+                                    !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                                        m.parameterTypes.isEmpty() &&
+                                        m.returnType == Boolean::class.javaPrimitiveType &&
+                                        m.name in isPremMethodNames
+                                },
+                                object : XC_MethodHook() {
+                                    override fun beforeHookedMethod(param: MethodHookParam) {
+                                        if (TelegramFeatureState.localPremium) param.result = true
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.MessagesController",
@@ -287,63 +613,176 @@ private object TelegramBootstrap {
 
         // 7. Anti-Delete & Anti-Disappearing Messages / Media
         runCatching {
-            hookAllSafe(
+            val markDeletedCallback = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (TelegramFeatureState.antiDelete || TelegramFeatureState.antiDisappearing) {
+                        val dialogId = param.args.firstOrNull { it is Long } as? Long
+                        val channelId = if (dialogId != null && dialogId < 0L) -dialogId else null
+                        val ids = param.args.firstOrNull { it is Collection<*> } as? Collection<*>
+                        if (ids != null) recordDeleted(appContext, channelId, ids)
+                        val ret = (param.method as? Method)?.returnType
+                        param.result = if (ret == java.util.ArrayList::class.java) java.util.ArrayList<Any>() else null
+                    }
+                }
+            }
+            val mdCount = hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.MessagesStorage",
                 "markMessagesAsDeleted",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (TelegramFeatureState.antiDelete || TelegramFeatureState.antiDisappearing) {
-                            val dialogId = param.args.firstOrNull { it is Long } as? Long
-                            val channelId = if (dialogId != null && dialogId < 0L) -dialogId else null
-                            val ids = param.args.firstOrNull { it is Collection<*> } as? Collection<*>
-                            if (ids != null) recordDeleted(appContext, channelId, ids)
-                            param.result = null
+                markDeletedCallback,
+            )
+            if (mdCount == 0) {
+                // R8 fallback from TeleVIP CoreMappingResolver:
+                // non-static ArrayList markMessagesAsDeleted(J, ArrayList, Z, Z, I, I)
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.messenger.MessagesStorage",
+                    "MessagesStorage.markMessagesAsDeleted",
+                    { m ->
+                        val p = m.parameterTypes
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.returnType == java.util.ArrayList::class.java &&
+                            p.size == 6 &&
+                            p[0] == Long::class.javaPrimitiveType &&
+                            p[1] == java.util.ArrayList::class.java &&
+                            p[2] == Boolean::class.javaPrimitiveType &&
+                            p[3] == Boolean::class.javaPrimitiveType &&
+                            p[4] == Int::class.javaPrimitiveType &&
+                            p[5] == Int::class.javaPrimitiveType
+                    },
+                    markDeletedCallback,
+                )
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.messenger.MessagesStorage",
+                    "MessagesStorage.markMessagesAsDeletedMaxId",
+                    { m ->
+                        val p = m.parameterTypes
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            p.size == 4 &&
+                            p[0] == Long::class.javaPrimitiveType &&
+                            p[1] == Int::class.javaPrimitiveType &&
+                            p[2] == Boolean::class.javaPrimitiveType &&
+                            p[3] == Boolean::class.javaPrimitiveType
+                    },
+                    markDeletedCallback,
+                )
+            }
+            val processUpdatesCallback = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val updates = param.args.getOrNull(0) as? MutableList<*> ?: return
+                    val it = updates.iterator()
+                    while (it.hasNext()) {
+                        val upd = it.next() ?: continue
+                        val name = upd.javaClass.simpleName
+                        val ctor = getTlConstructor(upd)
+                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) continue
+                        val isDeleteMsgs = ctor == 0xa20db0e5.toInt() || name == "TL_updateDeleteMessages"
+                        val isDeleteChannelMsgs = ctor == 0xc32d5b12.toInt() || name == "TL_updateDeleteChannelMessages"
+                        if (isDeleteMsgs || isDeleteChannelMsgs) {
+                            val msgs = runCatching {
+                                XposedHelpers.getObjectField(upd, "messages") as? Collection<*>
+                            }.getOrNull() ?: upd.javaClass.declaredFields.firstNotNullOfOrNull { f ->
+                                if (java.util.ArrayList::class.java.isAssignableFrom(f.type)) {
+                                    f.isAccessible = true
+                                    (f.get(upd) as? Collection<*>)?.takeIf { c -> c.firstOrNull() is Int }
+                                } else null
+                            }
+                            val channelId = if (isDeleteChannelMsgs) {
+                                runCatching { XposedHelpers.getLongField(upd, "channel_id") }.getOrNull()
+                            } else null
+                            if (msgs != null) recordDeleted(appContext, channelId, msgs)
+                            PatcherLog.state { "Telegram: blocked delete update (ctor=${ctor?.let { "0x" + Integer.toHexString(it) } ?: name})" }
+                            it.remove()
                         }
                     }
-                },
-            )
-            hookAllSafe(
+                }
+            }
+            val puCount = hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.MessagesController",
                 "processUpdateArray",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) return
-                        val updates = param.args.getOrNull(0) as? MutableList<*> ?: return
-                        val it = updates.iterator()
-                        while (it.hasNext()) {
-                            val upd = it.next() ?: continue
-                            val name = upd.javaClass.simpleName
-                            if (name == "TL_updateDeleteMessages" || name == "TL_updateDeleteChannelMessages") {
-                                val msgs = runCatching {
-                                    XposedHelpers.getObjectField(upd, "messages") as? Collection<*>
-                                }.getOrNull()
-                                val channelId = if (name == "TL_updateDeleteChannelMessages") {
-                                    runCatching { XposedHelpers.getLongField(upd, "channel_id") }.getOrNull()
-                                } else null
-                                if (msgs != null) recordDeleted(appContext, channelId, msgs)
-                                it.remove()
-                            }
-                        }
-                    }
-                },
+                processUpdatesCallback,
             )
-            hookAllSafe(
+            if (puCount == 0) {
+                // R8 fallback from TeleVIP CoreMappingResolver:
+                // non-static boolean processUpdateArray(ArrayList, ArrayList, ArrayList, boolean, int)
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.messenger.MessagesController",
+                    "MessagesController.processUpdateArray",
+                    { m ->
+                        val p = m.parameterTypes
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.returnType == Boolean::class.javaPrimitiveType &&
+                            p.size == 5 &&
+                            p[0] == java.util.ArrayList::class.java &&
+                            p[1] == java.util.ArrayList::class.java &&
+                            p[2] == java.util.ArrayList::class.java &&
+                            p[3] == Boolean::class.javaPrimitiveType &&
+                            p[4] == Int::class.javaPrimitiveType
+                    },
+                    processUpdatesCallback,
+                )
+            }
+            val setMsgObjCallback = object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val cell = param.thisObject as? View ?: return
+                    val msgObj = param.args.firstOrNull() ?: return
+                    val owner = findMessageOwner(msgObj)
+                    val msgId = owner?.let {
+                        runCatching { XposedHelpers.getIntField(it, "id") }.getOrNull()
+                    } ?: runCatching { XposedHelpers.callMethod(msgObj, "getId") as? Int }.getOrNull() ?: return
+                    val dialogId = owner?.let { extractDialogId(it) }
+                        ?: runCatching { XposedHelpers.callMethod(msgObj, "getDialogId") as? Long }.getOrNull()
+
+                    if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) {
+                        deletedCells.remove(cell)
+                        if (cell.alpha != 1f) cell.alpha = 1f
+                        return
+                    }
+                    val deleted = isDeletedMessage(dialogId, msgId)
+                    deletedCells[cell] = deleted
+                    val targetAlpha = if (deleted) 0.50f else 1f
+                    if (cell.alpha != targetAlpha) cell.alpha = targetAlpha
+                }
+            }
+            val cmcCount = hookAllSafe(
                 classLoader,
                 "org.telegram.ui.Cells.ChatMessageCell",
                 "setMessageObject",
+                setMsgObjCallback,
+            )
+            if (cmcCount == 0) {
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.ui.Cells.ChatMessageCell",
+                    "ChatMessageCell.setMessageObject",
+                    { m ->
+                        val p = m.parameterTypes
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.returnType == Void.TYPE &&
+                            p.size == 6 &&
+                            p[2] == Boolean::class.javaPrimitiveType &&
+                            p[3] == Boolean::class.javaPrimitiveType &&
+                            p[4] == Boolean::class.javaPrimitiveType &&
+                            p[5] == Boolean::class.javaPrimitiveType
+                    },
+                    setMsgObjCallback,
+                )
+            }
+            // Keep deleted/media cells dimmed across RecyclerView animations and alpha resets
+            hookAllSafe(
+                classLoader,
+                "org.telegram.ui.Cells.ChatMessageCell",
+                "onDraw",
                 object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
                         val cell = param.thisObject as? View ?: return
-                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) {
-                            if (cell.alpha != 1f) cell.alpha = 1f
-                            return
+                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) return
+                        if (deletedCells[cell] == true && cell.alpha != 0.50f) {
+                            cell.alpha = 0.50f
                         }
-                        val msgObj = param.args.firstOrNull() ?: return
-                        val msgId = runCatching { XposedHelpers.callMethod(msgObj, "getId") as? Int }.getOrNull() ?: return
-                        val dialogId = runCatching { XposedHelpers.callMethod(msgObj, "getDialogId") as? Long }.getOrNull()
-                        cell.alpha = if (isDeletedMessage(dialogId, msgId)) 0.55f else 1f
                     }
                 },
             )
@@ -559,6 +998,67 @@ private object TelegramBootstrap {
             }
             hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "isNewsFeedAvailable", newsHook)
             hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "isNewsFeedEnabled", newsHook)
+        }
+
+        // 11. Extra TeleVIP / Nagram XF features: Hide Stories, Hide Proxy Sponsor, Unlimited Pins, Double-Tap Reaction
+        runCatching {
+            val falseIfHideStories = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (TelegramFeatureState.hideStories) param.result = false
+                }
+            }
+            hookAllSafe(classLoader, "org.telegram.ui.Stories.StoriesController", "hasStories", falseIfHideStories)
+            hookAllSafe(classLoader, "org.telegram.ui.Stories.StoriesController", "hasHiddenStories", falseIfHideStories)
+
+            val nullIfNoSponsor = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (TelegramFeatureState.disableProxySponsor) param.result = null
+                }
+            }
+            hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "getProxySponsor", nullIfNoSponsor)
+            hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "checkPromoInfo", nullIfNoSponsor)
+
+            val maxPinsIfEnabled = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (TelegramFeatureState.unlimitedPins) param.result = 999
+                }
+            }
+            hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "getMaxPinnedDialogsCount", maxPinsIfEnabled)
+            hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "getMaxFolderPinnedDialogsCount", maxPinsIfEnabled)
+
+            hookAllSafe(
+                classLoader,
+                "org.telegram.ui.ChatActivity",
+                "selectReaction",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (TelegramFeatureState.disableDoubleTapReaction) {
+                            val fromDoubleTap = param.args.any { it == true }
+                            if (fromDoubleTap) param.result = null
+                        }
+                    }
+                },
+            )
+            // SQLite-level safety net for Anti-delete across obfuscated Telegram builds
+            hookAllSafe(
+                classLoader,
+                "org.telegram.SQLite.SQLiteDatabase",
+                "executeFast",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) return
+                        val sql = param.args.firstOrNull() as? String ?: return
+                        val trimmed = sql.trimStart()
+                        if (trimmed.startsWith("DELETE FROM messages_v2", ignoreCase = true) ||
+                            trimmed.startsWith("DELETE FROM scheduled_messages_v2", ignoreCase = true) ||
+                            (TelegramFeatureState.antiDisappearing && trimmed.startsWith("DELETE FROM media_v2", ignoreCase = true))
+                        ) {
+                            PatcherLog.state { "Telegram: blocked SQL delete: ${trimmed.take(48)}" }
+                            param.args[0] = "SELECT 0 WHERE 1=0"
+                        }
+                    }
+                },
+            )
         }
 
         PatcherLog.state { "Telegram: NexFusion core hooks registered" }

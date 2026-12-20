@@ -297,8 +297,8 @@ internal object NexFusionInstagramSettings {
 
         dialog.showRich(
             activity = activity,
-            titleText = "NexFusion • Instagram Settings",
-            subtitleText = "Long-press Home anytime to open • Long-press Search for Dev Options",
+            titleText = "NexFusion",
+            subtitleText = "Instagram Tweaks & Privacy",
             sections = sections,
         )
     }
