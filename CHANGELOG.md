@@ -4,6 +4,10 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.47
+
+- Signed release bundles consistently with the official release key so future updates verify without certificate mismatches.
+
 ## 1.0.46
 
 - **X (Twitter)**

@@ -103,6 +103,29 @@ jobs:
                   gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" -n nexfusion-extras-ci-bundles -D ci-bundles
                   find ci-bundles -name '*.nxb' -exec cp {} bundles/extras/build/outputs/bundle/ \;
 
+            - name: Prepare signing
+              if: inputs.ci_run_id == ''
+              shell: bash
+              env:
+                  KEYSTORE: ${{ secrets.KEYSTORE }}
+                  STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+                  KEY_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+                  ALIAS_PASSWORD: ${{ secrets.KEYSTORE_ALIAS_PASSWORD }}
+              run: |
+                  set -euo pipefail
+                  if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$ALIAS_PASSWORD" ]]; then
+                    echo "::warning::Signing secrets missing; bundle will be debug-signed."
+                    exit 0
+                  fi
+                  printf '%s' "$KEYSTORE" | base64 --decode > key.jks
+                  {
+                    printf 'KEYSTORE_PASSWORD=%s\n' "$STORE_PASSWORD"
+                    printf 'KEYSTORE_ALIAS=%s\n' "$KEY_ALIAS"
+                    printf 'KEYSTORE_ALIAS_PASSWORD=%s\n' "$ALIAS_PASSWORD"
+                    printf 'KEYSTORE_FILE=../../key.jks\n'
+                  } > signing.properties
+                  test -s key.jks
+
             - name: Build bundles
               if: inputs.ci_run_id == ''
               run: ./gradlew assembleBundle --stacktrace
@@ -243,6 +266,10 @@ jobs:
                       echo "notify_telegram=true" >> "$GITHUB_OUTPUT"
                     fi
                   fi
+
+            - name: Clean up signing files
+              if: always()
+              run: rm -f key.jks signing.properties
 
     telegram:
         needs: build-and-release

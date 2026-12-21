@@ -25,9 +25,34 @@ android {
 
     defaultConfig {
         applicationId = "io.github.a092devs.nexfusion.extras"
-        versionCode = 45
-        versionName = "1.0.46"
+        versionCode = 46
+        versionName = "1.0.47"
         buildConfigField("String", "PATCH_VERSION", "\"1.0.03\"")
+    }
+
+    val signingPropsFile = rootProject.file("signing.properties")
+    val signingProps = Properties()
+    val hasReleaseSigning = if (signingPropsFile.exists()) {
+        signingPropsFile.inputStream().use { signingProps.load(it) }
+        val ksPath = signingProps.getProperty("KEYSTORE_FILE", "")
+        ksPath.isNotBlank() && file(ksPath).exists()
+    } else {
+        false
+    }
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(signingProps.getProperty("KEYSTORE_FILE"))
+                storePassword = signingProps.getProperty("KEYSTORE_PASSWORD")
+                keyAlias = signingProps.getProperty("KEYSTORE_ALIAS")
+                keyPassword = signingProps.getProperty("KEYSTORE_ALIAS_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
+        }
     }
     packaging {
         resources {
