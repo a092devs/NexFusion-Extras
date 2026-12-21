@@ -4,6 +4,16 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.46
+
+- **X (Twitter)**
+  - Unified X patches into a single **NexFusion settings** menu inside the app (long-press the top-left profile icon) with search, feed/timeline filters, download options, and layout customization.
+- **Crunchyroll**
+  - Unified Crunchyroll options into **NexFusion settings** inside the app (long-press the Home button).
+  - Added player toolbar **Speed**, **Aspect Ratio**, **Subtitle**, **Lock**, and **PiP** controls, swipe gestures for brightness and volume, and fixed Picture-in-Picture **Play/Pause**, **Rewind 10s**, and **Forward 10s** actions.
+- **WhatsApp**
+  - Added range-based streaming for large audio and video media previews with docked seekbar and playback controls, rounded preview windows, and full-screen support.
+
 ## 1.0.45
 
 - **WhatsApp**

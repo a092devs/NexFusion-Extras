@@ -10,7 +10,7 @@ import io.github.a092devs.nexfusion.hookMethod
 import io.github.a092devs.nexfusion.patch
 import java.util.concurrent.atomic.AtomicBoolean
 
-val CrunchyrollHideCast = patch(
+val CrunchyrollHideCast = crunchyrollFeature(
     name = "Hide Cast",
     description = "Hides Google Cast / Chromecast buttons, player overlays, and mini-controller UI.",
     use = false,
@@ -36,7 +36,7 @@ val CrunchyrollHideCast = patch(
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: CastDependenciesCtorGate hook failed" } }
 }
 
-val CrunchyrollHideFeedPromos = patch(
+val CrunchyrollHideFeedPromos = crunchyrollFeature(
     name = "Hide feed & show promos",
     description = "Hides promotional cards, vertical promo rows, floating action buttons, and show-page promo banners.",
     use = false,
@@ -88,7 +88,7 @@ val CrunchyrollHideFeedPromos = patch(
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: SeriesPromoLoad hook failed" } }
 }
 
-val CrunchyrollSuppressModals = patch(
+val CrunchyrollSuppressModals = crunchyrollFeature(
     name = "Suppress modals & prompts",
     description = "Suppresses Braze in-app message overlays, Play in-app review prompts, Play in-app update prompts, and the startup notification permission prompt.",
     use = false,
@@ -137,7 +137,7 @@ val CrunchyrollSuppressModals = patch(
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: Notification prompt suppression failed" } }
 }
 
-val CrunchyrollAllowScreenshots = patch(
+val CrunchyrollAllowScreenshots = crunchyrollFeature(
     name = "Allow screenshots",
     description = "Removes FLAG_SECURE, SurfaceView/SurfaceControl secure flags, and Android 14+ screen capture detection so screenshots work in player, membership card, and reader.",
     use = false,
@@ -145,7 +145,7 @@ val CrunchyrollAllowScreenshots = patch(
     installScreenshotBypass(tag = "Crunchyroll", classLoader = classLoader, downgradeMediaDrmToL3 = true)
 }
 
-val CrunchyrollSkipAnimatedSplash = patch(
+val CrunchyrollSkipAnimatedSplash = crunchyrollFeature(
     name = "Skip animated splash",
     description = "Skips the animated startup splash video and its audio focus request, and skips cold-start checkout WebView preloading.",
     use = false,
@@ -172,4 +172,22 @@ val CrunchyrollSkipAnimatedSplash = patch(
             before { it.result = null }
         }
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: RazorPayPreload hook failed" } }
+
+    runCatching {
+        val splashCls = listOf(
+            "com.ellation.crunchyroll.startup.presentation.AnimatedSplashActivity",
+            "com.ellation.crunchyroll.presentation.startup.AnimatedSplashActivity",
+        ).firstNotNullOfOrNull { runCatching { classLoader.loadClass(it) }.getOrNull() }
+        if (splashCls != null) {
+            XposedBridge.hookAllMethods(
+                splashCls,
+                "onCreate",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        (param.thisObject as? Activity)?.finish()
+                    }
+                },
+            )
+        }
+    }.onFailure { PatcherLog.info(it) { "Crunchyroll: AnimatedSplashActivity skip skipped" } }
 }

@@ -7,7 +7,7 @@ import io.github.a092devs.nexfusion.patch
 import java.net.InetSocketAddress
 import java.net.Proxy
 
-val CrunchyrollDisableBackgroundServices = patch(
+val CrunchyrollDisableBackgroundServices = crunchyrollFeature(
     name = "Disable background services",
     description = "Disables background broadcast receivers, schedulers, widget polling, Firebase sessions initialization and service binding, and DataTransport JobScheduler tasks to eliminate background wakeups and idle battery drain.",
     use = false,
@@ -29,7 +29,7 @@ val CrunchyrollDisableBackgroundServices = patch(
     }
 }
 
-val CrunchyrollSuppressBloatWorkers = patch(
+val CrunchyrollSuppressBloatWorkers = crunchyrollFeature(
     name = "Suppress bloat workers",
     description = "Forces Google Engage, Continue Watching, Datadog, and OneTrust CMP background workers to return success immediately without performing network requests, disk I/O, or image prefetching.",
     use = false,
@@ -58,7 +58,7 @@ val CrunchyrollSuppressBloatWorkers = patch(
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: DatadogWorkManagerScheduler hook failed" } }
 }
 
-val CrunchyrollDisableTelemetry = patch(
+val CrunchyrollDisableTelemetry = crunchyrollFeature(
     name = "Disable telemetry",
     description = "Blocks Segment initialization, Mux events, advertising ID lookup, Firebase Analytics pre-init, Crashlytics NDK native loading, Braze session and push flush alarms, and Datadog uploads; disables Firebase Analytics after consent updates, denies automatic Crashlytics uploads, and selects disabled Datadog setup.",
     use = false,
@@ -110,7 +110,7 @@ val CrunchyrollDisableTelemetry = patch(
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: DatadogUploadSchedulerStart hook failed" } }
 }
 
-val CrunchyrollProxyTokenRequests = patch(
+val CrunchyrollProxyTokenRequests = crunchyrollFeature(
     name = "Proxy token requests",
     description = "Routes token acquisition and refresh through your SOCKS proxy, with optional proxy authentication.",
     use = false,
@@ -119,7 +119,7 @@ val CrunchyrollProxyTokenRequests = patch(
         val prefs = appContext.getSharedPreferences("onmitsu_proxy", Context.MODE_PRIVATE)
         val host = prefs.getString("proxy_host", "")?.trim().orEmpty()
         val port = prefs.getInt("proxy_port", 0)
-        if (host.isEmpty() || port !in 1..65535) return@patch
+        if (host.isEmpty() || port !in 1..65535) return@crunchyrollFeature
 
         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(host, port))
         TokenCallFactoryFingerprint.hookMethod {

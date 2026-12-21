@@ -19,7 +19,19 @@ import kotlin.math.roundToInt
 
 // Ported from crimera/piko (GPL-3.0).
 
-val TwitterRemoveAds = patch(
+private val twitterFeatureBlocks = LinkedHashMap<String, PatchExecutor.() -> Unit>()
+
+private fun twitterFeature(
+    name: String,
+    description: String,
+    use: Boolean = false,
+    fn: PatchExecutor.() -> Unit,
+): io.github.a092devs.nexfusion.Patch {
+    twitterFeatureBlocks[name] = fn
+    return patch(name = name, description = description, use = use, func = fn)
+}
+
+val TwitterRemoveAds = twitterFeature(
     name = "Remove Ads",
     description = "Removes promoted posts, trends, and ads from timeline feeds.",
     use = false,
@@ -29,7 +41,7 @@ val TwitterRemoveAds = patch(
     ensureTwitterTimelineSuppressor()
 }
 
-val TwitterUnlockVideoDownloads = patch(
+val TwitterUnlockVideoDownloads = twitterFeature(
     name = "Unlock Video Downloads",
     description = "Lets you save videos and GIFs with the app's built-in download option without Premium.",
     use = false,
@@ -42,7 +54,7 @@ val TwitterUnlockVideoDownloads = patch(
     installVideoDownloadUnlock()
 }
 
-val TwitterBlockUpdateScreen = patch(
+val TwitterBlockUpdateScreen = twitterFeature(
     name = "Block Update Screen",
     description = "Blocks the outdated app screen and suppresses in-app update prompts on launch.",
     use = false,
@@ -50,7 +62,7 @@ val TwitterBlockUpdateScreen = patch(
     installUpdateScreenBlock()
 }
 
-val TwitterBlockTelemetry = patch(
+val TwitterBlockTelemetry = twitterFeature(
     name = "Block Telemetry & Trackers",
     description = "Redirects Braze, Sentry, Google Ads, Crashlytics and Firebase Analytics endpoints " +
         "to a blackhole address and drops Firebase Performance traces.",
@@ -59,7 +71,7 @@ val TwitterBlockTelemetry = patch(
     installTelemetryFilters()
 }
 
-val TwitterRemovePremiumUpsell = patch(
+val TwitterRemovePremiumUpsell = twitterFeature(
     name = "Remove Premium Upsell",
     description = "Removes Premium subscription prompts and verification upsell surfaces across the app.",
     use = false,
@@ -93,7 +105,7 @@ val TwitterRemovePremiumUpsell = patch(
     installProfileUpsellDisabler()
 }
 
-val TwitterControlVideoAutoScroll = patch(
+val TwitterControlVideoAutoScroll = twitterFeature(
     name = "Control Video Auto Scroll",
     description = "Prevents automatic scrolling to the next video in immersive view.",
     use = false,
@@ -101,7 +113,7 @@ val TwitterControlVideoAutoScroll = patch(
     installAutoScrollDisabler()
 }
 
-val TwitterDmDebloat = patch(
+val TwitterDmDebloat = twitterFeature(
     name = "DM Debloat",
     description = "Hides call buttons in direct message conversations (disables outgoing DM calls).",
     use = false,
@@ -109,7 +121,7 @@ val TwitterDmDebloat = patch(
     installDmCallButtonHider()
 }
 
-val TwitterPauseSearchSuggestions = patch(
+val TwitterPauseSearchSuggestions = twitterFeature(
     name = "Pause Search Suggestions",
     description = "Stops persisting search suggestions locally without breaking search.",
     use = false,
@@ -117,7 +129,7 @@ val TwitterPauseSearchSuggestions = patch(
     installSearchSuggestionsPauser()
 }
 
-val TwitterShowSensitiveMedia = patch(
+val TwitterShowSensitiveMedia = twitterFeature(
     name = "Show Sensitive Media",
     description = "Displays sensitive media directly without requiring tap to reveal.",
     use = false,
@@ -125,7 +137,7 @@ val TwitterShowSensitiveMedia = patch(
     installSensitiveMediaDisabler()
 }
 
-val TwitterRemoveViewCount = patch(
+val TwitterRemoveViewCount = twitterFeature(
     name = "Remove View Count",
     description = "Removes public tweet view counters across timelines and tweet detail views.",
     use = false,
@@ -133,7 +145,7 @@ val TwitterRemoveViewCount = patch(
     neutralizeTwitterFlags("view_counts_public_visibility_enabled")
 }
 
-val TwitterHideTimelineBookmarks = patch(
+val TwitterHideTimelineBookmarks = twitterFeature(
     name = "Hide Timeline Bookmarks",
     description = "Hides the inline bookmark button from tweet action bars in the timeline.",
     use = false,
@@ -141,7 +153,7 @@ val TwitterHideTimelineBookmarks = patch(
     neutralizeTwitterFlags("bookmarks_in_timelines_enabled")
 }
 
-val TwitterDisableImmersivePlayer = patch(
+val TwitterDisableImmersivePlayer = twitterFeature(
     name = "Disable Immersive Player",
     description = "Disables the full-screen vertical swipe video player in explore and timelines.",
     use = false,
@@ -201,7 +213,7 @@ private fun IHook.hookTwitterShareLinks(transform: (String) -> String) {
     }
 }
 
-val TwitterSanitizeShareLinks = patch(
+val TwitterSanitizeShareLinks = twitterFeature(
     name = "Sanitize share links",
     description = "Removes tracking query parameters (such as ?s=... and &t=...) when sharing tweets or copying links.",
     use = false,
@@ -213,7 +225,7 @@ val TwitterSanitizeShareLinks = patch(
     }
 }
 
-val TwitterDisableAutoRefresh = patch(
+val TwitterDisableAutoRefresh = twitterFeature(
     name = "Disable timeline auto-refresh",
     description = "Stops the home timeline from refreshing and jumping to the top automatically, and preserves timeline position on startup.",
     use = false,
@@ -233,7 +245,7 @@ val TwitterDisableAutoRefresh = patch(
     )
 }
 
-val TwitterHideGrok = patch(
+val TwitterHideGrok = twitterFeature(
     name = "Hide Grok",
     description = "Hides Grok tab, drawer entry, and related AI shortcuts.",
     use = false,
@@ -300,16 +312,17 @@ private fun IHook.installGrokViewHider() {
     }.onFailure { PatcherLog.info(it) { "NexFusion: Grok view hider hook skipped" } }
 }
 
-val TwitterCustomSharingDomain = patch(
+val TwitterCustomSharingDomain = twitterFeature(
     name = "Custom sharing domain",
     description = "Rewrites shared x.com and twitter.com links to fxtwitter.com for rich video and photo embeds in Discord and Telegram.",
     use = false,
 ) {
     hookTwitterShareLinks { text ->
-        text.replace("https://twitter.com", "https://fxtwitter.com")
-            .replace("https://www.twitter.com", "https://fxtwitter.com")
-            .replace("https://x.com", "https://fxtwitter.com")
-            .replace("https://www.x.com", "https://fxtwitter.com")
+        val domain = TwitterFeatureState.sharingDomainValue
+        text.replace("https://twitter.com", "https://$domain")
+            .replace("https://www.twitter.com", "https://$domain")
+            .replace("https://x.com", "https://$domain")
+            .replace("https://www.x.com", "https://$domain")
     }
 }
 
@@ -1013,7 +1026,7 @@ internal object TwitterTimelineFlags {
     }
 }
 
-val TwitterQualityOfLifeFlags = patch(
+val TwitterQualityOfLifeFlags = twitterFeature(
     name = "Enable quality-of-life features",
     description = "Enables profile Photos and Videos tabs, sharing post screenshots, and disables persistent bottom nav injections.",
     use = false,
@@ -1030,7 +1043,7 @@ val TwitterQualityOfLifeFlags = patch(
     )
 }
 
-val TwitterHideNewPostsPill = patch(
+val TwitterHideNewPostsPill = twitterFeature(
     name = "Hide new posts pill",
     description = "Hides the floating new posts pill in timelines.",
     use = false,
@@ -1038,7 +1051,7 @@ val TwitterHideNewPostsPill = patch(
     installHideNewPostsPill()
 }
 
-val TwitterHideComposeButton = patch(
+val TwitterHideComposeButton = twitterFeature(
     name = "Hide compose button",
     description = "Hides the floating compose button on timelines.",
     use = false,
@@ -1046,7 +1059,7 @@ val TwitterHideComposeButton = patch(
     installHideComposeButton()
 }
 
-val TwitterShowPollResults = patch(
+val TwitterShowPollResults = twitterFeature(
     name = "Show poll results",
     description = "Shows poll result percentages without voting.",
     use = false,
@@ -1054,7 +1067,7 @@ val TwitterShowPollResults = patch(
     installShowPollResults()
 }
 
-val TwitterUnlockColorCustomization = patch(
+val TwitterUnlockColorCustomization = twitterFeature(
     name = "Unlock color customization",
     description = "Unlocks Premium app accent color customization in display settings.",
     use = false,
@@ -1062,7 +1075,7 @@ val TwitterUnlockColorCustomization = patch(
     installUnlockColorCustomization()
 }
 
-val TwitterDisableBlur = patch(
+val TwitterDisableBlur = twitterFeature(
     name = "Disable blur",
     description = "Disables Haze blur effects across the app UI.",
     use = false,
@@ -1070,7 +1083,7 @@ val TwitterDisableBlur = patch(
     installDisableBlur()
 }
 
-val TwitterHideDiscoverMore = patch(
+val TwitterHideDiscoverMore = twitterFeature(
     name = "Hide Discover more",
     description = "Removes the Discover more section from post detail timelines.",
     use = false,
@@ -1079,7 +1092,7 @@ val TwitterHideDiscoverMore = patch(
     ensureTwitterTimelineSuppressor()
 }
 
-val TwitterHideVideosForYou = patch(
+val TwitterHideVideosForYou = twitterFeature(
     name = "Hide Videos for you",
     description = "Removes the Videos for you carousel from timelines.",
     use = false,
@@ -1088,7 +1101,7 @@ val TwitterHideVideosForYou = patch(
     ensureTwitterTimelineSuppressor()
 }
 
-val TwitterHideWhoToFollow = patch(
+val TwitterHideWhoToFollow = twitterFeature(
     name = "Hide who to follow",
     description = "Hides Who to follow recommendation sections from timelines and profiles.",
     use = false,
@@ -1097,7 +1110,7 @@ val TwitterHideWhoToFollow = patch(
     ensureTwitterTimelineSuppressor()
 }
 
-val TwitterHideSpacesBar = patch(
+val TwitterHideSpacesBar = twitterFeature(
     name = "Hide Spaces bar",
     description = "Hides the Spaces bar above timelines.",
     use = false,
@@ -1105,7 +1118,7 @@ val TwitterHideSpacesBar = patch(
     installHideSpacesBar()
 }
 
-val TwitterHideTimelineTabsBar = patch(
+val TwitterHideTimelineTabsBar = twitterFeature(
     name = "Hide timeline tabs bar",
     description = "Hides the top tabs bar (For you / Following) on home timelines.",
     use = false,
@@ -1113,7 +1126,7 @@ val TwitterHideTimelineTabsBar = patch(
     installHideTimelineTabsBar()
 }
 
-val TwitterHidePostDividers = patch(
+val TwitterHidePostDividers = twitterFeature(
     name = "Hide post dividers",
     description = "Hides divider lines between posts in timelines.",
     use = false,
@@ -1121,7 +1134,7 @@ val TwitterHidePostDividers = patch(
     installHidePostDividers()
 }
 
-val TwitterDisableChirpFont = patch(
+val TwitterDisableChirpFont = twitterFeature(
     name = "Disable Chirp font",
     description = "Disables the custom Chirp font and uses the system font instead.",
     use = false,
@@ -1129,7 +1142,7 @@ val TwitterDisableChirpFont = patch(
     neutralizeTwitterFlags("af_ui_chirp_enabled")
 }
 
-val TwitterHideFABMenuButtons = patch(
+val TwitterHideFABMenuButtons = twitterFeature(
     name = "Hide FAB menu buttons",
     description = "Hides the expandable menu buttons on the floating compose button.",
     use = false,
@@ -1137,7 +1150,7 @@ val TwitterHideFABMenuButtons = patch(
     neutralizeTwitterFlags("android_compose_fab_menu_enabled")
 }
 
-val TwitterRestoreLegacyFollowerLists = patch(
+val TwitterRestoreLegacyFollowerLists = twitterFeature(
     name = "Restore legacy follower lists",
     description = "Restores the classic follower and following list layout.",
     use = false,
@@ -1145,7 +1158,7 @@ val TwitterRestoreLegacyFollowerLists = patch(
     neutralizeTwitterFlags("android_follower_timelines_stack_enabled")
 }
 
-val TwitterEnableForcePip = patch(
+val TwitterEnableForcePip = twitterFeature(
     name = "Enable PiP mode automatically",
     description = "Enables automatic Picture-in-Picture mode for immersive videos.",
     use = false,
@@ -1153,7 +1166,7 @@ val TwitterEnableForcePip = patch(
     enableTwitterFlags("android_immersive_media_player_native_pip_enabled")
 }
 
-val TwitterEnableUndoPosts = patch(
+val TwitterEnableUndoPosts = twitterFeature(
     name = "Enable Undo Posts",
     description = "Enables the ability to undo posts before publishing.",
     use = false,
@@ -1165,7 +1178,7 @@ val TwitterEnableUndoPosts = patch(
     )
 }
 
-val TwitterDefaultMediaTabPhotos = patch(
+val TwitterDefaultMediaTabPhotos = twitterFeature(
     name = "Default media tab to Photos",
     description = "Opens the Photos sub-tab by default instead of Videos on profile media tabs.",
     use = false,
@@ -1174,7 +1187,7 @@ val TwitterDefaultMediaTabPhotos = patch(
     installDefaultMediaTabPhotos()
 }
 
-val TwitterSortRepliesByRecent = patch(
+val TwitterSortRepliesByRecent = twitterFeature(
     name = "Sort replies by recent",
     description = "Sets the default post reply sorting mode to Recent instead of Relevant.",
     use = false,
@@ -1182,7 +1195,7 @@ val TwitterSortRepliesByRecent = patch(
     installSortRepliesByRecent()
 }
 
-val TwitterHideAiGeneratedPosts = patch(
+val TwitterHideAiGeneratedPosts = twitterFeature(
     name = "Hide AI-generated posts",
     description = "Hides posts marked with AI-generated content disclosures from timelines.",
     use = false,
@@ -1191,7 +1204,7 @@ val TwitterHideAiGeneratedPosts = patch(
     ensureTwitterTimelineSuppressor()
 }
 
-val TwitterHidePostDetailAuthorActions = patch(
+val TwitterHidePostDetailAuthorActions = twitterFeature(
     name = "Hide post author actions",
     description = "Hides the Follow and Message buttons for post authors on post details.",
     use = false,
@@ -1199,44 +1212,65 @@ val TwitterHidePostDetailAuthorActions = patch(
     installHidePostDetailAuthorActions()
 }
 
+val TwitterNexFusionSettingsPatch = patch(
+    name = "NexFusion settings",
+    description = "Adds NexFusion settings inside X (Twitter). Long-press your profile icon at the top left to open NexFusion settings.",
+    use = true,
+) {
+    TwitterPrefs.init(appContext)
+    TwitterFeatureState.syncFromPrefs(appContext)
+    TwitterSettingsInjector.ensureHooked(classLoader)
+
+    val enabledPairs = listOf(
+        TwitterFeatureState.removeAds to TwitterRemoveAds,
+        TwitterFeatureState.unlockVideoDownloads to TwitterUnlockVideoDownloads,
+        TwitterFeatureState.blockUpdateScreen to TwitterBlockUpdateScreen,
+        TwitterFeatureState.blockTelemetry to TwitterBlockTelemetry,
+        TwitterFeatureState.removePremiumUpsell to TwitterRemovePremiumUpsell,
+        TwitterFeatureState.controlVideoAutoScroll to TwitterControlVideoAutoScroll,
+        TwitterFeatureState.dmDebloat to TwitterDmDebloat,
+        TwitterFeatureState.pauseSearchSuggestions to TwitterPauseSearchSuggestions,
+        TwitterFeatureState.showSensitiveMedia to TwitterShowSensitiveMedia,
+        TwitterFeatureState.removeViewCount to TwitterRemoveViewCount,
+        TwitterFeatureState.hideTimelineBookmarks to TwitterHideTimelineBookmarks,
+        TwitterFeatureState.disableImmersivePlayer to TwitterDisableImmersivePlayer,
+        TwitterFeatureState.sanitizeShareLinks to TwitterSanitizeShareLinks,
+        TwitterFeatureState.disableAutoRefresh to TwitterDisableAutoRefresh,
+        TwitterFeatureState.hideGrok to TwitterHideGrok,
+        TwitterFeatureState.customSharingDomain to TwitterCustomSharingDomain,
+        TwitterFeatureState.qualityOfLifeFlags to TwitterQualityOfLifeFlags,
+        TwitterFeatureState.hideNewPostsPill to TwitterHideNewPostsPill,
+        TwitterFeatureState.hideComposeButton to TwitterHideComposeButton,
+        TwitterFeatureState.showPollResults to TwitterShowPollResults,
+        TwitterFeatureState.unlockColorCustomization to TwitterUnlockColorCustomization,
+        TwitterFeatureState.disableBlur to TwitterDisableBlur,
+        TwitterFeatureState.hideDiscoverMore to TwitterHideDiscoverMore,
+        TwitterFeatureState.hideVideosForYou to TwitterHideVideosForYou,
+        TwitterFeatureState.hideWhoToFollow to TwitterHideWhoToFollow,
+        TwitterFeatureState.hideSpacesBar to TwitterHideSpacesBar,
+        TwitterFeatureState.hideTimelineTabs to TwitterHideTimelineTabsBar,
+        TwitterFeatureState.hidePostDividers to TwitterHidePostDividers,
+        TwitterFeatureState.disableChirpFont to TwitterDisableChirpFont,
+        TwitterFeatureState.hideFabMenuButtons to TwitterHideFABMenuButtons,
+        TwitterFeatureState.restoreLegacyFollowerLists to TwitterRestoreLegacyFollowerLists,
+        TwitterFeatureState.enableForcePip to TwitterEnableForcePip,
+        TwitterFeatureState.enableUndoPosts to TwitterEnableUndoPosts,
+        TwitterFeatureState.defaultMediaTabPhotos to TwitterDefaultMediaTabPhotos,
+        TwitterFeatureState.sortRepliesRecent to TwitterSortRepliesByRecent,
+        TwitterFeatureState.hideAiPosts to TwitterHideAiGeneratedPosts,
+        TwitterFeatureState.hidePostDetailAuthorActions to TwitterHidePostDetailAuthorActions,
+    )
+    for ((enabled, targetPatch) in enabledPairs) {
+        if (enabled) {
+            runCatching { twitterFeatureBlocks[targetPatch.name]?.invoke(this) }
+                .onFailure { PatcherLog.info(it) { "X: failed to apply ${targetPatch.name}" } }
+        }
+    }
+    installExtraPikoHooks()
+}
+
 val TwitterPatches = arrayOf(
-    TwitterRemoveAds,
-    TwitterUnlockVideoDownloads,
-    TwitterBlockUpdateScreen,
-    TwitterBlockTelemetry,
-    TwitterRemovePremiumUpsell,
-    TwitterControlVideoAutoScroll,
-    TwitterDmDebloat,
-    TwitterPauseSearchSuggestions,
-    TwitterShowSensitiveMedia,
-    TwitterRemoveViewCount,
-    TwitterHideTimelineBookmarks,
-    TwitterDisableImmersivePlayer,
-    TwitterSanitizeShareLinks,
-    TwitterDisableAutoRefresh,
-    TwitterHideGrok,
-    TwitterCustomSharingDomain,
-    TwitterQualityOfLifeFlags,
-    TwitterHideNewPostsPill,
-    TwitterHideComposeButton,
-    TwitterShowPollResults,
-    TwitterUnlockColorCustomization,
-    TwitterDisableBlur,
-    TwitterHideDiscoverMore,
-    TwitterHideVideosForYou,
-    TwitterHideWhoToFollow,
-    TwitterHideSpacesBar,
-    TwitterHideTimelineTabsBar,
-    TwitterHidePostDividers,
-    TwitterDisableChirpFont,
-    TwitterHideFABMenuButtons,
-    TwitterRestoreLegacyFollowerLists,
-    TwitterEnableForcePip,
-    TwitterEnableUndoPosts,
-    TwitterDefaultMediaTabPhotos,
-    TwitterSortRepliesByRecent,
-    TwitterHideAiGeneratedPosts,
-    TwitterHidePostDetailAuthorActions,
+    TwitterNexFusionSettingsPatch,
 )
 
 private val twitter_newPostsPillMethods = findMethodListDirect {

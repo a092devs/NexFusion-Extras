@@ -586,6 +586,26 @@ internal object WhatsAppMediaHelper {
                 val iv = expanded.copyOfRange(0, 16)
                 val cipherKey = expanded.copyOfRange(16, 48)
 
+                // Probe size via HEAD for audio/video so large files stream immediately instead of buffering whole payload
+                if (mime.startsWith("video") || mime.startsWith("audio")) {
+                    val headConn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "HEAD"
+                        connectTimeout = 10_000
+                        readTimeout = 10_000
+                        setRequestProperty("User-Agent", "WhatsApp/2.26 Android")
+                    }
+                    val totalEncLen = headConn.contentLengthLong
+                    val headCode = headConn.responseCode
+                    headConn.disconnect()
+                    if (headCode in 200..299 && totalEncLen > 2L * 1024L * 1024L) {
+                        val proxy = startStreamingDecryptProxy(url, cipherKey, iv, totalEncLen, mime)
+                        mainHandler.post {
+                            showStreamDialog(context, proxy.url, mime, proxy.closeable, url, cipherKey, iv)
+                        }
+                        return@runCatching
+                    }
+                }
+
                 val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 20_000
@@ -623,6 +643,467 @@ internal object WhatsAppMediaHelper {
                 }
             }
         }
+    }
+
+    private data class StreamProxyHandle(val url: String, val closeable: java.io.Closeable)
+
+    private fun startStreamingDecryptProxy(
+        cdnUrl: String,
+        cipherKey: ByteArray,
+        rootIv: ByteArray,
+        totalEncLen: Long,
+        mime: String,
+    ): StreamProxyHandle {
+        val cipherTotalLen = (totalEncLen - 10L).coerceAtLeast(16L)
+        val server = java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
+        val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val ext = if (mime.startsWith("audio")) "ogg" else "mp4"
+        val streamUrl = "http://127.0.0.1:${server.localPort}/preview.$ext"
+
+        val pool = java.util.concurrent.Executors.newCachedThreadPool()
+        pool.execute {
+            while (!closed.get() && !server.isClosed) {
+                val client = runCatching { server.accept() }.getOrNull() ?: break
+                pool.execute {
+                    client.use { sock ->
+                        runCatching {
+                            val reader = sock.getInputStream().bufferedReader()
+                            val reqLine = reader.readLine() ?: return@runCatching
+                            var rangeHeader: String? = null
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                if (line.isEmpty()) break
+                                if (line.startsWith("Range:", ignoreCase = true)) {
+                                    rangeHeader = line.substringAfter(":").trim()
+                                }
+                            }
+
+                            var reqStart = 0L
+                            var reqEnd = cipherTotalLen - 1L
+                            var isRange = false
+                            if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+                                isRange = true
+                                val spec = rangeHeader.removePrefix("bytes=").split("-")
+                                reqStart = spec.getOrNull(0)?.toLongOrNull()?.coerceIn(0L, cipherTotalLen - 1L) ?: 0L
+                                reqEnd = spec.getOrNull(1)?.toLongOrNull()?.coerceIn(reqStart, cipherTotalLen - 1L)
+                                    ?: (cipherTotalLen - 1L)
+                            }
+
+                            val alignedBlockStart = (reqStart / 16L) * 16L
+                            val skipInFirstBlock = (reqStart - alignedBlockStart).toInt()
+                            val fetchStart = if (alignedBlockStart >= 16L) alignedBlockStart - 16L else 0L
+                            val fetchEnd = reqEnd
+
+                            val cdnConn = (java.net.URL(cdnUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                connectTimeout = 15_000
+                                readTimeout = 20_000
+                                setRequestProperty("User-Agent", "WhatsApp/2.26 Android")
+                                setRequestProperty("Range", "bytes=$fetchStart-$fetchEnd")
+                            }
+                            val cdnCode = cdnConn.responseCode
+                            if (cdnCode !in 200..299) {
+                                cdnConn.disconnect()
+                                return@runCatching
+                            }
+
+                            val out = sock.getOutputStream()
+                            val contentLen = (reqEnd - reqStart + 1L).coerceAtLeast(0L)
+                            val status = if (isRange) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
+                            val headers = buildString {
+                                append("$status\r\n")
+                                append("Content-Type: $mime\r\n")
+                                append("Accept-Ranges: bytes\r\n")
+                                append("Content-Length: $contentLen\r\n")
+                                if (isRange) {
+                                    append("Content-Range: bytes $reqStart-$reqEnd/$cipherTotalLen\r\n")
+                                }
+                                append("Connection: close\r\n\r\n")
+                            }
+                            out.write(headers.toByteArray())
+
+                            cdnConn.inputStream.use { input ->
+                                val ivBuf = if (alignedBlockStart >= 16L) {
+                                    val b = ByteArray(16)
+                                    var read = 0
+                                    while (read < 16) {
+                                        val n = input.read(b, read, 16 - read)
+                                        if (n <= 0) break
+                                        read += n
+                                    }
+                                    if (read < 16) return@use
+                                    b
+                                } else {
+                                    rootIv
+                                }
+
+                                val cipher = javax.crypto.Cipher.getInstance("AES/CBC/NoPadding")
+                                cipher.init(
+                                    javax.crypto.Cipher.DECRYPT_MODE,
+                                    javax.crypto.spec.SecretKeySpec(cipherKey, "AES"),
+                                    javax.crypto.spec.IvParameterSpec(ivBuf),
+                                )
+
+                                val buf = ByteArray(16 * 1024)
+                                var carry = ByteArray(0)
+                                var toSkip = skipInFirstBlock
+                                var remaining = contentLen
+                                while (remaining > 0 && !closed.get()) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    val combined = if (carry.isEmpty()) buf.copyOf(n) else carry + buf.copyOf(n)
+                                    val usableLen = (combined.size / 16) * 16
+                                    carry = if (usableLen < combined.size) combined.copyOfRange(usableLen, combined.size) else ByteArray(0)
+                                    if (usableLen == 0) continue
+
+                                    val dec = cipher.update(combined, 0, usableLen) ?: continue
+                                    val off = toSkip.coerceAtMost(dec.size)
+                                    toSkip -= off
+                                    val avail = (dec.size - off).toLong().coerceAtMost(remaining).toInt()
+                                    if (avail > 0) {
+                                        out.write(dec, off, avail)
+                                        remaining -= avail
+                                    }
+                                }
+                                out.flush()
+                            }
+                            cdnConn.disconnect()
+                        }
+                    }
+                }
+            }
+        }
+
+        val closeable = java.io.Closeable {
+            if (closed.compareAndSet(false, true)) {
+                runCatching { server.close() }
+                runCatching { pool.shutdownNow() }
+            }
+        }
+        return StreamProxyHandle(streamUrl, closeable)
+    }
+
+    private fun showStreamDialog(
+        context: android.content.Context,
+        streamUrl: String,
+        mime: String,
+        proxyCloseable: java.io.Closeable,
+        cdnUrl: String,
+        cipherKey: ByteArray,
+        iv: ByteArray,
+    ) {
+        val dp = { v: Float ->
+            android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_DIP, v, context.resources.displayMetrics
+            ).toInt()
+        }
+        val dialog = android.app.Dialog(context)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialog.setOnDismissListener { runCatching { proxyCloseable.close() } }
+
+        val root = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF0B141A.toInt())
+                cornerRadius = dp(20f).toFloat()
+            }
+            clipToOutline = true
+        }
+        val topBar = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xFF1F2C34.toInt())
+            setPadding(dp(16f), dp(10f), dp(12f), dp(10f))
+        }
+        topBar.addView(android.widget.TextView(context).apply {
+            text = "NexFusion Stream Preview"
+            textSize = 15.5f
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            setTextColor(0xFFE9EDEF.toInt())
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topBar.addView(android.widget.ImageView(context).apply {
+            setImageDrawable(createCloseIconDrawable(context))
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(34f), dp(34f))
+            setOnClickListener { dialog.dismiss() }
+        })
+        root.addView(topBar)
+
+        val mediaContainer = android.widget.FrameLayout(context).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            clipToOutline = true
+            layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val videoView = android.widget.VideoView(context).apply {
+            setVideoURI(android.net.Uri.parse(streamUrl))
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.view.Gravity.CENTER,
+            )
+        }
+        mediaContainer.addView(videoView)
+
+        val dpF = { v: Float ->
+            android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_DIP, v, context.resources.displayMetrics
+            )
+        }
+
+        val controlsBar = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundColor(0xFF1F2C34.toInt())
+            setPadding(dp(18f), dp(10f), dp(18f), dp(12f))
+        }
+
+        fun formatTime(ms: Int): String {
+            val totalSec = (ms / 1000).coerceAtLeast(0)
+            val mins = totalSec / 60
+            val secs = totalSec % 60
+            return String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
+        }
+
+        val timeText = android.widget.TextView(context).apply {
+            text = "00:00 / 00:00"
+            textSize = 11.5f
+            setTextColor(0xFFAEBAC1.toInt())
+            gravity = android.view.Gravity.END
+        }
+        val seekBar = android.widget.SeekBar(context).apply {
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF00A884.toInt())
+            thumbTintList = android.content.res.ColorStateList.valueOf(0xFF00A884.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x44FFFFFF)
+        }
+        controlsBar.addView(seekBar, android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+        ))
+
+        fun createMediaIcon(type: Int): android.graphics.drawable.Drawable {
+            return createVectorCircleDrawable(
+                context,
+                0xFF00A884.toInt(),
+            ) { canvas, cx, cy, r, paint ->
+                val fill = android.graphics.Paint(paint).apply {
+                    style = android.graphics.Paint.Style.FILL
+                }
+                when (type) {
+                    0 -> { // Rewind
+                        val h = r * 0.62f
+                        val w = r * 0.36f
+                        val path = android.graphics.Path().apply {
+                            moveTo(cx, cy - h / 2f); lineTo(cx - w, cy); lineTo(cx, cy + h / 2f); close()
+                            moveTo(cx + w, cy - h / 2f); lineTo(cx, cy); lineTo(cx + w, cy + h / 2f); close()
+                        }
+                        canvas.drawPath(path, fill)
+                    }
+                    1 -> { // Pause
+                        val h = r * 0.64f
+                        val bw = r * 0.20f
+                        val gap = r * 0.20f
+                        canvas.drawRoundRect(cx - gap / 2f - bw, cy - h / 2f, cx - gap / 2f, cy + h / 2f, dpF(1.5f), dpF(1.5f), fill)
+                        canvas.drawRoundRect(cx + gap / 2f, cy - h / 2f, cx + gap / 2f + bw, cy + h / 2f, dpF(1.5f), dpF(1.5f), fill)
+                    }
+                    2 -> { // Play
+                        val h = r * 0.68f
+                        val w = r * 0.56f
+                        val left = cx - w * 0.42f
+                        val path = android.graphics.Path().apply {
+                            moveTo(left, cy - h / 2f); lineTo(left + w, cy); lineTo(left, cy + h / 2f); close()
+                        }
+                        canvas.drawPath(path, fill)
+                    }
+                    3 -> { // Forward
+                        val h = r * 0.62f
+                        val w = r * 0.36f
+                        val path = android.graphics.Path().apply {
+                            moveTo(cx - w, cy - h / 2f); lineTo(cx, cy); lineTo(cx - w, cy + h / 2f); close()
+                            moveTo(cx, cy - h / 2f); lineTo(cx + w, cy); lineTo(cx, cy + h / 2f); close()
+                        }
+                        canvas.drawPath(path, fill)
+                    }
+                }
+            }
+        }
+
+        val btnRow = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(4f), dp(4f), dp(4f), 0)
+        }
+        val ctrlBtnSize = dp(34f)
+        val rewBtn = android.widget.ImageView(context).apply {
+            setImageDrawable(createMediaIcon(0))
+            layoutParams = android.widget.LinearLayout.LayoutParams(ctrlBtnSize, ctrlBtnSize)
+            setOnClickListener {
+                val target = (videoView.currentPosition - 10_000).coerceAtLeast(0)
+                videoView.seekTo(target)
+            }
+        }
+        val playPauseBtn = android.widget.ImageView(context).apply {
+            setImageDrawable(createMediaIcon(1))
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(38f), dp(38f)).apply {
+                marginStart = dp(12f)
+                marginEnd = dp(12f)
+            }
+            setOnClickListener {
+                if (videoView.isPlaying) {
+                    videoView.pause()
+                    setImageDrawable(createMediaIcon(2))
+                } else {
+                    videoView.start()
+                    setImageDrawable(createMediaIcon(1))
+                }
+            }
+        }
+        val fwdBtn = android.widget.ImageView(context).apply {
+            setImageDrawable(createMediaIcon(3))
+            layoutParams = android.widget.LinearLayout.LayoutParams(ctrlBtnSize, ctrlBtnSize)
+            setOnClickListener {
+                val dur = videoView.duration.coerceAtLeast(0)
+                val target = (videoView.currentPosition + 10_000).let { if (dur > 0) it.coerceAtMost(dur) else it }
+                videoView.seekTo(target)
+            }
+        }
+        btnRow.addView(rewBtn)
+        btnRow.addView(playPauseBtn)
+        btnRow.addView(fwdBtn)
+        btnRow.addView(timeText, android.widget.LinearLayout.LayoutParams(
+            0,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f,
+        ))
+        controlsBar.addView(btnRow)
+
+        var userSeeking = false
+        seekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    timeText.text = "${formatTime(progress)} / ${formatTime(videoView.duration)}"
+                }
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) { userSeeking = true }
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {
+                userSeeking = false
+                videoView.seekTo(sb?.progress ?: 0)
+            }
+        })
+
+        val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var lastPlayingUi = true
+        val progressUpdater = object : Runnable {
+            override fun run() {
+                if (dialog.isShowing) {
+                    val dur = videoView.duration.coerceAtLeast(0)
+                    val pos = videoView.currentPosition.coerceAtLeast(0)
+                    if (!userSeeking && dur > 0) {
+                        seekBar.max = dur
+                        seekBar.progress = pos
+                        timeText.text = "${formatTime(pos)} / ${formatTime(dur)}"
+                    }
+                    val nowPlaying = videoView.isPlaying
+                    if (nowPlaying != lastPlayingUi) {
+                        lastPlayingUi = nowPlaying
+                        playPauseBtn.setImageDrawable(createMediaIcon(if (nowPlaying) 1 else 2))
+                    }
+                    uiHandler.postDelayed(this, 400L)
+                }
+            }
+        }
+
+        videoView.setOnPreparedListener { mp ->
+            mp.isLooping = true
+            videoView.start()
+            uiHandler.post(progressUpdater)
+        }
+        dialog.setOnDismissListener {
+            uiHandler.removeCallbacks(progressUpdater)
+            runCatching { proxyCloseable.close() }
+        }
+
+        val bottomOverlay = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val overlayBtnSize = dp(38f)
+        val dlBtn = android.widget.ImageView(context).apply {
+            setImageDrawable(createDownloadIconDrawable(context))
+            layoutParams = android.widget.LinearLayout.LayoutParams(overlayBtnSize, overlayBtnSize).apply {
+                marginEnd = dp(10f)
+            }
+            setOnClickListener {
+                android.widget.Toast.makeText(context, "Downloading to Downloads...", android.widget.Toast.LENGTH_SHORT).show()
+                java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                    runCatching {
+                        val conn = (java.net.URL(cdnUrl).openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 15_000
+                            readTimeout = 30_000
+                            setRequestProperty("User-Agent", "WhatsApp/2.26 Android")
+                        }
+                        val encBytes = conn.inputStream.use { it.readBytes() }
+                        conn.disconnect()
+                        val cipherData = encBytes.copyOfRange(0, encBytes.size - 10)
+                        val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+                        cipher.init(
+                            javax.crypto.Cipher.DECRYPT_MODE,
+                            javax.crypto.spec.SecretKeySpec(cipherKey, "AES"),
+                            javax.crypto.spec.IvParameterSpec(iv),
+                        )
+                        val plain = cipher.doFinal(cipherData)
+                        val ext = if (mime.startsWith("audio")) "ogg" else "mp4"
+                        val tmp = File(context.cacheDir, "nf_dl_${System.currentTimeMillis()}.$ext")
+                        tmp.writeBytes(plain)
+                        saveToDownloads(context, tmp, "Preview")
+                        tmp.delete()
+                    }.onFailure { err ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            android.widget.Toast.makeText(context, "Download failed: ${err.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+        var isFull = false
+        val fullBtn = android.widget.ImageView(context).apply {
+            setImageDrawable(createFullscreenIconDrawable(context, false))
+            layoutParams = android.widget.LinearLayout.LayoutParams(overlayBtnSize, overlayBtnSize)
+        }
+        fun applyStreamWindowSize(full: Boolean) {
+            val win = dialog.window ?: return
+            win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            if (full) {
+                (root.background as? android.graphics.drawable.GradientDrawable)?.cornerRadius = 0f
+                win.setLayout(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                fullBtn.setImageDrawable(createFullscreenIconDrawable(context, true))
+            } else {
+                (root.background as? android.graphics.drawable.GradientDrawable)?.cornerRadius = dpF(20f)
+                val dm = context.resources.displayMetrics
+                win.setLayout((dm.widthPixels * 0.92f).toInt(), (dm.heightPixels * 0.72f).toInt())
+                fullBtn.setImageDrawable(createFullscreenIconDrawable(context, false))
+            }
+        }
+        fullBtn.setOnClickListener {
+            isFull = !isFull
+            applyStreamWindowSize(isFull)
+        }
+        bottomOverlay.addView(dlBtn)
+        bottomOverlay.addView(fullBtn)
+        mediaContainer.addView(
+            bottomOverlay,
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM or android.view.Gravity.END,
+            ).apply { setMargins(dp(12f), dp(12f), dp(12f), dp(12f)) },
+        )
+        root.addView(mediaContainer)
+        root.addView(controlsBar)
+
+        dialog.setContentView(root)
+        applyStreamWindowSize(false)
+        dialog.show()
     }
 
     private fun createVectorCircleDrawable(
