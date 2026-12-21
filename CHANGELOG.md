@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.45
+
+- **WhatsApp**
+  - Fixed Media Preview errors when previewing media from messages using newer CDN paths or expired URLs.
+
 ## 1.0.44
 
 - **Telegram**

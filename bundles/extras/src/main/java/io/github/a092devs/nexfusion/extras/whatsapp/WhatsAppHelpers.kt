@@ -518,6 +518,7 @@ internal object WhatsAppMediaHelper {
 
     fun extractMediaInfo(fMessage: Any): Triple<String, ByteArray, String>? {
         var url: String? = null
+        var directPath: String? = null
         var mediaKey: ByteArray? = null
         var mime = "image/jpeg"
 
@@ -532,6 +533,8 @@ internal object WhatsAppMediaHelper {
                         is String -> {
                             if (url == null && v.startsWith("https://") && v.contains("whatsapp.net")) {
                                 url = v
+                            } else if (directPath == null && (v.startsWith("/v/") || v.startsWith("/o1/v/") || v.startsWith("/mms/"))) {
+                                directPath = v
                             } else if (v.startsWith("image/") || v.startsWith("video/") || v.startsWith("audio/")) {
                                 mime = v
                             }
@@ -552,15 +555,15 @@ internal object WhatsAppMediaHelper {
             }
         }
 
-        scan(fMessage, 2)
-        val u = url ?: return null
+        scan(fMessage, 3)
+        val u = url ?: directPath?.let { "https://mmg.whatsapp.net$it" } ?: return null
         val k = mediaKey ?: return null
         return Triple(u, k, mime)
     }
 
     fun showMediaPreviewDialog(context: android.content.Context, fMessage: Any) {
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-        val existingFile = findMediaFileInObject(fMessage, 2)
+        val existingFile = findMediaFileInObject(fMessage, 3)
         if (existingFile != null) {
             showFileDialog(context, existingFile, if (existingFile.extension.lowercase() in listOf("mp4", "3gp", "mkv")) "video/mp4" else "image/jpeg")
             return
@@ -586,9 +589,17 @@ internal object WhatsAppMediaHelper {
                 val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 20_000
+                    setRequestProperty("User-Agent", "WhatsApp/2.26 Android")
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    conn.disconnect()
+                    error("Media unavailable (HTTP $code)")
                 }
                 val encBytes = conn.inputStream.use { it.readBytes() }
-                if (encBytes.size <= 10) error("Empty encrypted payload")
+                if (encBytes.size <= 10 || (encBytes.size - 10) % 16 != 0) {
+                    error("Invalid encrypted payload (${encBytes.size} bytes)")
+                }
                 val cipherData = encBytes.copyOfRange(0, encBytes.size - 10)
 
                 val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
