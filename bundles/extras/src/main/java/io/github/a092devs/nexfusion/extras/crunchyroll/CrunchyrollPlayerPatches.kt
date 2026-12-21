@@ -52,18 +52,270 @@ val CrunchyrollPictureInPicture = patch(
     }.onFailure { PatcherLog.info(it) { "Crunchyroll: PictureInPictureIsEnabled hook failed" } }
 
     runCatching {
-        WatchScreenUserLeaveHintFingerprint.hookMethod {
-            before { param ->
-                val activity = param.thisObject as? Activity ?: return@before
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.isInPictureInPictureMode) {
-                    runCatching {
-                        val playerView = runCatching { activity.javaClass.getMethod("getPlayerView").invoke(activity) }.getOrNull()
-                        val isPlaying = playerView?.let { pv ->
-                            runCatching { pv.javaClass.getMethod("isPlaying").invoke(pv) as? Boolean }.getOrNull()
-                        } ?: true
-                        if (isPlaying) {
-                            activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+        val pipActionRewind = "io.github.a092devs.nexfusion.CR_PIP_REWIND"
+        val pipActionPlayPause = "io.github.a092devs.nexfusion.CR_PIP_PLAY_PAUSE"
+        val pipActionForward = "io.github.a092devs.nexfusion.CR_PIP_FORWARD"
+        val registeredActivities = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(java.util.WeakHashMap<Activity, Boolean>()),
+        )
+
+        fun findPlayerInView(view: View?): Any? {
+            if (view == null) return null
+            runCatching {
+                val p = view.javaClass.getMethod("getPlayer").invoke(view)
+                if (p != null) return p
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    findPlayerInView(view.getChildAt(i))?.let { return it }
+                }
+            }
+            return null
+        }
+
+        fun resolvePlayer(activity: Activity): Any? {
+            runCatching {
+                val pv = activity.javaClass.getMethod("getPlayerView").invoke(activity)
+                val p = pv?.javaClass?.getMethod("getPlayer")?.invoke(pv)
+                if (p != null) return p
+            }
+            var cls: Class<*>? = activity.javaClass
+            while (cls != null && cls != Activity::class.java) {
+                for (f in cls.declaredFields) {
+                    val tName = f.type.name
+                    if (tName.contains("PlayerView") || tName.endsWith(".Player") || tName.endsWith(".ExoPlayer")) {
+                        f.isAccessible = true
+                        val v = runCatching { f.get(activity) }.getOrNull() ?: continue
+                        if (tName.contains("PlayerView")) {
+                            val p = runCatching { v.javaClass.getMethod("getPlayer").invoke(v) }.getOrNull()
+                            if (p != null) return p
+                        } else {
+                            return v
                         }
+                    }
+                }
+                cls = cls.superclass
+            }
+            return runCatching { findPlayerInView(activity.window?.decorView) }.getOrNull()
+        }
+
+        fun dispatchMediaKey(activity: Activity, keyCode: Int) {
+            runCatching {
+                val am = activity.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return
+                val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode)
+                val up = android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode)
+                am.dispatchMediaKeyEvent(down)
+                am.dispatchMediaKeyEvent(up)
+            }
+        }
+
+        fun isPlayerPlaying(activity: Activity): Boolean {
+            val player = resolvePlayer(activity)
+            if (player != null) {
+                runCatching { return player.javaClass.getMethod("isPlaying").invoke(player) as? Boolean ?: true }
+            }
+            val pv = runCatching { activity.javaClass.getMethod("getPlayerView").invoke(activity) }.getOrNull()
+            return pv?.let { runCatching { it.javaClass.getMethod("isPlaying").invoke(it) as? Boolean }.getOrNull() } ?: true
+        }
+
+        fun createPipIcon(activity: Activity, kind: String): android.graphics.drawable.Icon {
+            val density = activity.resources.displayMetrics.density
+            val size = (24f * density).toInt().coerceAtLeast(48)
+            val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                style = android.graphics.Paint.Style.FILL
+            }
+            val s = size.toFloat()
+            when (kind) {
+                "play" -> {
+                    val path = android.graphics.Path().apply {
+                        moveTo(s * 0.30f, s * 0.20f)
+                        lineTo(s * 0.80f, s * 0.50f)
+                        lineTo(s * 0.30f, s * 0.80f)
+                        close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                "pause" -> {
+                    canvas.drawRoundRect(s * 0.26f, s * 0.22f, s * 0.43f, s * 0.78f, s * 0.04f, s * 0.04f, paint)
+                    canvas.drawRoundRect(s * 0.57f, s * 0.22f, s * 0.74f, s * 0.78f, s * 0.04f, s * 0.04f, paint)
+                }
+                "rew" -> {
+                    val p1 = android.graphics.Path().apply {
+                        moveTo(s * 0.48f, s * 0.24f)
+                        lineTo(s * 0.14f, s * 0.50f)
+                        lineTo(s * 0.48f, s * 0.76f)
+                        close()
+                    }
+                    val p2 = android.graphics.Path().apply {
+                        moveTo(s * 0.84f, s * 0.24f)
+                        lineTo(s * 0.50f, s * 0.50f)
+                        lineTo(s * 0.84f, s * 0.76f)
+                        close()
+                    }
+                    canvas.drawPath(p1, paint)
+                    canvas.drawPath(p2, paint)
+                }
+                "ff" -> {
+                    val p1 = android.graphics.Path().apply {
+                        moveTo(s * 0.16f, s * 0.24f)
+                        lineTo(s * 0.50f, s * 0.50f)
+                        lineTo(s * 0.16f, s * 0.76f)
+                        close()
+                    }
+                    val p2 = android.graphics.Path().apply {
+                        moveTo(s * 0.52f, s * 0.24f)
+                        lineTo(s * 0.86f, s * 0.50f)
+                        lineTo(s * 0.52f, s * 0.76f)
+                        close()
+                    }
+                    canvas.drawPath(p1, paint)
+                    canvas.drawPath(p2, paint)
+                }
+            }
+            return android.graphics.drawable.Icon.createWithBitmap(bmp)
+        }
+
+        fun buildPipParams(activity: Activity, overridePlaying: Boolean? = null): PictureInPictureParams {
+            val isPlaying = overridePlaying ?: isPlayerPlaying(activity)
+            val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            val rwIntent = android.content.Intent(pipActionRewind).setPackage(activity.packageName)
+            val ppIntent = android.content.Intent(pipActionPlayPause).setPackage(activity.packageName)
+            val ffIntent = android.content.Intent(pipActionForward).setPackage(activity.packageName)
+            val rwPi = android.app.PendingIntent.getBroadcast(activity, 101, rwIntent, flags)
+            val ppPi = android.app.PendingIntent.getBroadcast(activity, 102, ppIntent, flags)
+            val ffPi = android.app.PendingIntent.getBroadcast(activity, 103, ffIntent, flags)
+            val rwAction = android.app.RemoteAction(
+                createPipIcon(activity, "rew"),
+                "Rewind",
+                "Rewind 10s",
+                rwPi,
+            )
+            val ppAction = android.app.RemoteAction(
+                createPipIcon(activity, if (isPlaying) "pause" else "play"),
+                if (isPlaying) "Pause" else "Play",
+                if (isPlaying) "Pause" else "Play",
+                ppPi,
+            )
+            val ffAction = android.app.RemoteAction(
+                createPipIcon(activity, "ff"),
+                "Forward",
+                "Forward 10s",
+                ffPi,
+            )
+            return PictureInPictureParams.Builder()
+                .setActions(listOf(rwAction, ppAction, ffAction))
+                .build()
+        }
+
+        fun ensurePipReceiver(activity: Activity) {
+            if (!registeredActivities.add(activity)) return
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: android.content.Intent?) {
+                    val action = intent?.action ?: return
+                    PatcherLog.state { "Crunchyroll PiP: received action=$action" }
+                    val player = resolvePlayer(activity)
+                    if (player == null) {
+                        val keyCode = when (action) {
+                            pipActionPlayPause -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                            pipActionRewind -> android.view.KeyEvent.KEYCODE_MEDIA_REWIND
+                            pipActionForward -> android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+                            else -> null
+                        }
+                        if (keyCode != null) dispatchMediaKey(activity, keyCode)
+                        return
+                    }
+                    when (action) {
+                        pipActionPlayPause -> {
+                            val playing = runCatching {
+                                player.javaClass.getMethod("isPlaying").invoke(player) as? Boolean
+                            }.getOrDefault(false) ?: false
+                            val toggled = runCatching {
+                                if (playing) {
+                                    player.javaClass.getMethod("pause").invoke(player)
+                                } else {
+                                    player.javaClass.getMethod("play").invoke(player)
+                                }
+                                true
+                            }.getOrDefault(false) || runCatching {
+                                player.javaClass.getMethod("setPlayWhenReady", Boolean::class.javaPrimitiveType).invoke(player, !playing)
+                                true
+                            }.getOrDefault(false)
+                            if (!toggled) dispatchMediaKey(activity, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode) {
+                                runCatching { activity.setPictureInPictureParams(buildPipParams(activity, overridePlaying = !playing)) }
+                            }
+                        }
+                        pipActionRewind -> {
+                            val sought = runCatching {
+                                val pos = (player.javaClass.getMethod("getCurrentPosition").invoke(player) as? Number)?.toLong() ?: 0L
+                                val target = (pos - 10_000L).coerceAtLeast(0L)
+                                XposedHelpers.callMethod(player, "seekTo", target)
+                                true
+                            }.getOrDefault(false) || runCatching {
+                                XposedHelpers.callMethod(player, "seekBack")
+                                true
+                            }.getOrDefault(false)
+                            if (!sought) dispatchMediaKey(activity, android.view.KeyEvent.KEYCODE_MEDIA_REWIND)
+                        }
+                        pipActionForward -> {
+                            val sought = runCatching {
+                                val pos = (player.javaClass.getMethod("getCurrentPosition").invoke(player) as? Number)?.toLong() ?: 0L
+                                val dur = runCatching {
+                                    (player.javaClass.getMethod("getDuration").invoke(player) as? Number)?.toLong() ?: Long.MAX_VALUE
+                                }.getOrDefault(Long.MAX_VALUE)
+                                val target = if (dur > 0L) (pos + 10_000L).coerceAtMost(dur) else (pos + 10_000L)
+                                XposedHelpers.callMethod(player, "seekTo", target)
+                                true
+                            }.getOrDefault(false) || runCatching {
+                                XposedHelpers.callMethod(player, "seekForward")
+                                true
+                            }.getOrDefault(false)
+                            if (!sought) dispatchMediaKey(activity, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+                        }
+                    }
+                }
+            }
+            val filter = android.content.IntentFilter().apply {
+                addAction(pipActionRewind)
+                addAction(pipActionPlayPause)
+                addAction(pipActionForward)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                activity.registerReceiver(receiver, filter)
+            }
+        }
+
+        val pipModeHookedClasses = java.util.Collections.synchronizedSet(HashSet<String>())
+        WatchScreenUserLeaveHintFingerprint.hookMethod {
+            after { param ->
+                val activity = param.thisObject as? Activity ?: return@after
+                if (pipModeHookedClasses.add(activity.javaClass.name)) {
+                    runCatching {
+                        XposedBridge.hookAllMethods(activity.javaClass, "onPictureInPictureModeChanged", object : XC_MethodHook() {
+                            override fun afterHookedMethod(p: MethodHookParam) {
+                                val act = p.thisObject as? Activity ?: return
+                                val inPip = p.args.firstOrNull() as? Boolean ?: false
+                                if (inPip && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    ensurePipReceiver(act)
+                                    runCatching { act.setPictureInPictureParams(buildPipParams(act)) }
+                                }
+                            }
+                        })
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ensurePipReceiver(activity)
+                    val isPlaying = isPlayerPlaying(activity)
+                    if (!activity.isInPictureInPictureMode && isPlaying) {
+                        runCatching { activity.enterPictureInPictureMode(buildPipParams(activity)) }
+                    } else if (activity.isInPictureInPictureMode) {
+                        runCatching { activity.setPictureInPictureParams(buildPipParams(activity)) }
                     }
                 }
             }

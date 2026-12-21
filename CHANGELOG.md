@@ -4,6 +4,16 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.44
+
+- **Telegram**
+  - Fixed the **NexFusion** option alignment in the three-dots menu so both the icon and text line up properly across screen sizes and Telegram clients.
+  - Deleted messages now dim immediately in real time while a chat is open, display a delete badge icon, and can still be deleted manually by you.
+  - Improved **Hide Stories**, **Hide Sponsored Ads**, **Allow Content Saving**, and **Local Premium** on newer Telegram builds.
+  - Added **Mark read after send**, **Unlimited pinned chats**, **Disable double-tap reaction**, **Disable number rounding**, **Auto-reveal spoilers**, **Show message ID**, **Disable app logging**, **Fix TL scheme parse errors**, and **Disable channel / profile swipe back**.
+- **Crunchyroll**
+  - Fixed Picture-in-Picture (PiP) playback controls (**Play/Pause**, **Rewind 10s**, **Forward 10s**) with cleaner solid icons and proper Play/Pause icon updates.
+
 ## 1.0.43
 
 - **Telegram**

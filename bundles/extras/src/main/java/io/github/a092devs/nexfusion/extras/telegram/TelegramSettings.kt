@@ -88,6 +88,14 @@ internal object TelegramFeatureState {
     @Volatile var disableProxySponsor = false
     @Volatile var unlimitedPins = false
     @Volatile var disableDoubleTapReaction = false
+    @Volatile var disableNumberRounding = false
+    @Volatile var revealSpoilers = false
+    @Volatile var showMessageId = false
+    @Volatile var disableAppLogging = false
+    @Volatile var fixTlError = false
+    @Volatile var markReadAfterSend = false
+    @Volatile var disableChannelSwipeBack = false
+    @Volatile var disableProfileSwipeBack = false
 
     fun syncFromPrefs(context: Context) {
         localPremium = TelegramPrefs.getBool(context, "tg_local_premium", localPremium)
@@ -114,6 +122,14 @@ internal object TelegramFeatureState {
         disableProxySponsor = TelegramPrefs.getBool(context, "tg_disable_proxy_sponsor", disableProxySponsor)
         unlimitedPins = TelegramPrefs.getBool(context, "tg_unlimited_pins", unlimitedPins)
         disableDoubleTapReaction = TelegramPrefs.getBool(context, "tg_disable_double_tap_reaction", disableDoubleTapReaction)
+        disableNumberRounding = TelegramPrefs.getBool(context, "tg_disable_number_rounding", disableNumberRounding)
+        revealSpoilers = TelegramPrefs.getBool(context, "tg_reveal_spoilers", revealSpoilers)
+        showMessageId = TelegramPrefs.getBool(context, "tg_show_message_id", showMessageId)
+        disableAppLogging = TelegramPrefs.getBool(context, "tg_disable_app_logging", disableAppLogging)
+        fixTlError = TelegramPrefs.getBool(context, "tg_fix_tl_error", fixTlError)
+        markReadAfterSend = TelegramPrefs.getBool(context, "tg_mark_read_after_send", markReadAfterSend)
+        disableChannelSwipeBack = TelegramPrefs.getBool(context, "tg_disable_channel_swipe_back", disableChannelSwipeBack)
+        disableProfileSwipeBack = TelegramPrefs.getBool(context, "tg_disable_profile_swipe_back", disableProfileSwipeBack)
     }
 }
 
@@ -198,7 +214,50 @@ internal object TelegramSettingsInjector {
         return popupLayout?.findViewWithTag<View>(MENU_ITEM_ID) != null
     }
 
+    private fun alignSubItemWithSibling(subItem: View, parent: android.view.ViewGroup?) {
+        if (parent == null || subItem !is android.view.ViewGroup) return
+        var sibling: android.view.ViewGroup? = null
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child !== subItem && child is android.view.ViewGroup && child.javaClass == subItem.javaClass && child.childCount >= 2) {
+                sibling = child
+                break
+            }
+        }
+        val ref = sibling ?: return
+        subItem.setPaddingRelative(ref.paddingStart, ref.paddingTop, ref.paddingEnd, ref.paddingBottom)
+        for (i in 0 until minOf(subItem.childCount, ref.childCount)) {
+            val targetChild = subItem.getChildAt(i)
+            val refChild = ref.getChildAt(i)
+            targetChild.setPaddingRelative(refChild.paddingStart, refChild.paddingTop, refChild.paddingEnd, refChild.paddingBottom)
+            val refLp = refChild.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+            val targetLp = targetChild.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+            if (refLp != null && targetLp != null) {
+                targetLp.marginStart = refLp.marginStart
+                targetLp.marginEnd = refLp.marginEnd
+                targetLp.width = refLp.width
+                targetLp.height = refLp.height
+                targetChild.layoutParams = targetLp
+            }
+        }
+    }
+
     private fun applyMenuIcon(subItem: Any, ctx: Context) {
+        val nativeIconRes = listOf("msg_settings", "msg_settings_solar", "outline_settings")
+            .firstNotNullOfOrNull { name -> ctx.resources.getIdentifier(name, "drawable", ctx.packageName).takeIf { it != 0 } } ?: 0
+        if (nativeIconRes != 0) {
+            val appliedNative = runCatching {
+                XposedHelpers.callMethod(subItem, "setTextAndIcon", "NexFusion", nativeIconRes)
+                true
+            }.getOrDefault(false) || runCatching {
+                XposedHelpers.callMethod(subItem, "setIcon", nativeIconRes)
+                true
+            }.getOrDefault(false)
+            if (appliedNative) {
+                (subItem as? View)?.let { v -> alignSubItemWithSibling(v, v.parent as? android.view.ViewGroup) }
+                return
+            }
+        }
         val icon = createMenuIconDrawable(ctx)
         val applied = runCatching {
             XposedHelpers.callMethod(subItem, "setTextAndIcon", "NexFusion", 0, icon)
@@ -217,6 +276,7 @@ internal object TelegramSettingsInjector {
                 }
             }
         }
+        (subItem as? View)?.let { v -> alignSubItemWithSibling(v, v.parent as? android.view.ViewGroup) }
     }
 
     private fun ensureSubMenuItem(overflowItem: Any) {
@@ -395,13 +455,30 @@ internal object TelegramSettingsInjector {
                                 )
                                 ?: return
                             val action = Runnable { showSettingsDialog(activity) }
-                            val icon = createMenuIconDrawable(activity)
+                            val nativeIconRes = listOf("msg_settings", "msg_settings_solar", "outline_settings")
+                                .firstNotNullOfOrNull { name -> activity.resources.getIdentifier(name, "drawable", activity.packageName).takeIf { it != 0 } } ?: 0
+                            val added = if (nativeIconRes != 0) {
+                                runCatching {
+                                    XposedHelpers.callMethod(itemOptions, "add", nativeIconRes, "NexFusion", action)
+                                    true
+                                }.getOrDefault(false)
+                            } else false
+                            if (!added) {
+                                val icon = createMenuIconDrawable(activity)
+                                runCatching {
+                                    XposedHelpers.callMethod(itemOptions, "add", icon, "NexFusion", action)
+                                }.recoverCatching {
+                                    XposedHelpers.callMethod(itemOptions, "add", "NexFusion", action)
+                                }.onFailure {
+                                    PatcherLog.error(it) { "Telegram: ItemOptions.add failed" }
+                                }
+                            }
                             runCatching {
-                                XposedHelpers.callMethod(itemOptions, "add", icon, "NexFusion", action)
-                            }.recoverCatching {
-                                XposedHelpers.callMethod(itemOptions, "add", "NexFusion", action)
-                            }.onFailure {
-                                PatcherLog.error(it) { "Telegram: ItemOptions.add failed" }
+                                val layout = XposedHelpers.callMethod(itemOptions, "getLayout") as? android.view.ViewGroup
+                                    ?: (XposedHelpers.getObjectField(itemOptions, "layout") as? android.view.ViewGroup)
+                                if (layout != null && layout.childCount >= 2) {
+                                    alignSubItemWithSibling(layout.getChildAt(layout.childCount - 1), layout)
+                                }
                             }
                         }
                     })
@@ -545,6 +622,16 @@ internal object TelegramSettingsInjector {
             return null
         }
 
+        fun findSampleImageView(v: View): android.widget.ImageView? {
+            if (v is android.widget.ImageView && v.visibility == View.VISIBLE) return v
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) {
+                    findSampleImageView(v.getChildAt(i))?.let { return it }
+                }
+            }
+            return null
+        }
+
         fun findSampleTextView(v: View): TextView? {
             if (v is TextView) return v
             if (v is android.view.ViewGroup) {
@@ -562,41 +649,56 @@ internal object TelegramSettingsInjector {
             val ctx = contentView.context ?: return
             val density = ctx.resources.displayMetrics.density
             val sampleTv = findSampleTextView(sampleRow)
+            val sampleIv = findSampleImageView(sampleRow)
             val textColor = sampleTv?.currentTextColor ?: 0xFFFFFFFF.toInt()
             val textSizePx = sampleTv?.textSize ?: (15f * density)
 
-            val row = LinearLayout(ctx).apply {
+            val minRowHeight = sampleRow.height.takeIf { it > 0 }
+                ?: sampleRow.minimumHeight.takeIf { it > 0 }
+                ?: (textSizePx * 3f).toInt()
+            val row = FrameLayout(ctx).apply {
                 tag = rowTag
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 isFocusable = true
-                val hPad = (sampleRow.paddingLeft.takeIf { it > 0 } ?: (16 * density).toInt())
-                val vPad = (sampleRow.paddingTop.takeIf { it > 0 } ?: (12 * density).toInt())
-                val rPad = (sampleRow.paddingRight.takeIf { it > 0 } ?: hPad)
-                val bPad = (sampleRow.paddingBottom.takeIf { it > 0 } ?: vPad)
-                setPadding(hPad, vPad, rPad, bPad)
-                minimumHeight = sampleRow.height.takeIf { it > 0 } ?: (48 * density).toInt()
+                minimumHeight = minRowHeight
                 val tvAttr = TypedValue()
                 if (ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, tvAttr, true)) {
                     setBackgroundResource(tvAttr.resourceId)
                 }
             }
+            val iconW = sampleIv?.width?.takeIf { it > 0 }
+                ?: sampleIv?.drawable?.intrinsicWidth?.takeIf { it > 0 }
+                ?: (textSizePx * 1.4f).toInt()
+            val iconH = sampleIv?.height?.takeIf { it > 0 } ?: iconW
+            val iconX = sampleIv?.left?.takeIf { it > 0 } ?: sampleRow.paddingStart
+            val textX = if (sampleTv != null && sampleTv.left + sampleTv.paddingLeft > iconX) {
+                sampleTv.left + sampleTv.paddingLeft
+            } else {
+                iconX + iconW + sampleRow.paddingStart
+            }
             val iconView = android.widget.ImageView(ctx).apply {
                 setImageDrawable(createMenuIconDrawable(ctx))
-                val size = (22 * density).toInt()
-                layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                    marginEnd = (16 * density).toInt()
+                scaleType = sampleIv?.scaleType ?: android.widget.ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = FrameLayout.LayoutParams(
+                    iconW,
+                    iconH,
+                    Gravity.CENTER_VERTICAL or Gravity.START,
+                ).apply {
+                    marginStart = iconX
                 }
             }
             val labelView = TextView(ctx).apply {
                 text = "NexFusion"
                 setTextColor(textColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                )
+                sampleTv?.typeface?.let { typeface = it }
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER_VERTICAL or Gravity.START,
+                ).apply {
+                    marginStart = textX
+                }
             }
             row.addView(iconView)
             row.addView(labelView)
@@ -918,6 +1020,9 @@ internal object TelegramSettingsInjector {
         addRow(privacyCard, "tg_hide_seen_groups", "Hide seen status (Groups & Channels)", "Don't send read receipts in groups, discussions & channels", TelegramFeatureState.hideSeenGroups) {
             TelegramFeatureState.hideSeenGroups = it
         }
+        addRow(privacyCard, "tg_mark_read_after_send", "Mark read after send", "Automatically send read receipts when you reply in a chat", TelegramFeatureState.markReadAfterSend) {
+            TelegramFeatureState.markReadAfterSend = it
+        }
         addRow(privacyCard, "tg_hide_typing", "Hide typing & recording", "Prevent sending typing and voice/video recording status", TelegramFeatureState.hideTyping) {
             TelegramFeatureState.hideTyping = it
         }
@@ -983,6 +1088,33 @@ internal object TelegramSettingsInjector {
         }
         addRow(uiCard, "tg_disable_proxy_sponsor", "Hide proxy sponsor channel", "Remove the proxy sponsor channel from the top of chats", TelegramFeatureState.disableProxySponsor) {
             TelegramFeatureState.disableProxySponsor = it
+        }
+        addRow(uiCard, "tg_disable_number_rounding", "Disable number rounding", "Show exact numbers instead of 5.3K abbreviations", TelegramFeatureState.disableNumberRounding) {
+            TelegramFeatureState.disableNumberRounding = it
+        }
+        addRow(uiCard, "tg_reveal_spoilers", "Auto-reveal spoilers", "Automatically reveal spoiler-masked text and media", TelegramFeatureState.revealSpoilers) {
+            TelegramFeatureState.revealSpoilers = it
+        }
+        addRow(uiCard, "tg_show_message_id", "Show message ID", "Display each message's ID badge on the message cell", TelegramFeatureState.showMessageId) {
+            TelegramFeatureState.showMessageId = it
+        }
+        addRow(uiCard, "tg_disable_app_logging", "Disable app logging", "Stop Telegram from writing debug and network log files", TelegramFeatureState.disableAppLogging) {
+            TelegramFeatureState.disableAppLogging = it
+        }
+        addRow(uiCard, "tg_fix_tl_error", "Fix TL scheme parse errors", "Suppress TL scheme parse error popups", TelegramFeatureState.fixTlError) {
+            TelegramFeatureState.fixTlError = it
+        }
+        addRow(uiCard, "tg_unlimited_pins", "Unlimited pinned chats", "Pin up to 999 chats and folder dialogs locally", TelegramFeatureState.unlimitedPins) {
+            TelegramFeatureState.unlimitedPins = it
+        }
+        addRow(uiCard, "tg_disable_double_tap_reaction", "Disable double-tap reaction", "Prevent accidental reactions when double-tapping messages", TelegramFeatureState.disableDoubleTapReaction) {
+            TelegramFeatureState.disableDoubleTapReaction = it
+        }
+        addRow(uiCard, "tg_disable_channel_swipe_back", "Disable channel swipe back", "Disable swipe-back gesture in channels", TelegramFeatureState.disableChannelSwipeBack) {
+            TelegramFeatureState.disableChannelSwipeBack = it
+        }
+        addRow(uiCard, "tg_disable_profile_swipe_back", "Disable profile swipe back", "Disable swipe-back gesture in profile screens", TelegramFeatureState.disableProfileSwipeBack) {
+            TelegramFeatureState.disableProfileSwipeBack = it
         }
         addRow(uiCard, "tg_unlimited_pins", "Unlimited pinned chats", "Lift local client-side pinned chat limits", TelegramFeatureState.unlimitedPins) {
             TelegramFeatureState.unlimitedPins = it
