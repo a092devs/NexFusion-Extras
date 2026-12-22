@@ -79,6 +79,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.nokoprint",
                 patches = NokoPrintPatches,
                 targets = listOf(
+                    AppTarget("5.30.10"),
                     AppTarget("5.30.8"),
                     AppTarget("5.28.8"),
                 ),
@@ -323,6 +324,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.instagram.android",
                 patches = InstagramPatches,
                 targets = listOf(
+                    AppTarget("459.1.0.56.68"),
                     AppTarget("458.0.0.58.163"),
                     AppTarget("457.0.0.55.73"),
                     AppTarget("456.0.0.53.78"),

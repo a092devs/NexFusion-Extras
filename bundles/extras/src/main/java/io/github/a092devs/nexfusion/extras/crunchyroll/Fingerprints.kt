@@ -655,3 +655,30 @@ internal object ExoDownloadingModuleGetDownloadManagerFingerprint : Fingerprint(
         methodCall(definingClass = "Ljava/util/concurrent/Executors;", name = "newFixedThreadPool"),
     ),
 )
+
+internal object BrowseSortEnumFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.STATIC, AccessFlags.CONSTRUCTOR),
+    parameters = emptyList(),
+    returnType = "V",
+    filters = listOf(
+        string("Popularity"),
+        string("NewlyAdded"),
+    ),
+)
+
+internal object BrowseSortFallbackFingerprint : Fingerprint(
+    filters = listOf(
+        string("browseSectionIndexer"),
+    ),
+)
+
+internal object MobileBottomNavigationFingerprint : Fingerprint(
+    returnType = "V",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
+    parameters = listOf("L", "Ljava/lang/String;", "Z", "L", "L", "Landroidx/compose/ui/d;", "L", "L", "I"),
+    filters = listOf(
+        string("selectedTab"),
+        string("onTabSelected"),
+        string("onProfileLongPress"),
+    ),
+)

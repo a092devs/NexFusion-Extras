@@ -55,12 +55,17 @@ val CrunchyrollHideFeedPromos = crunchyrollFeature(
             "MediaCardItem(",
             "GamesCollectionFeedItem(",
             "MangaCollectionFeedItem(",
+            "PromoBanner",
+            "BannerCarousel",
         )
         ::HomeFeedItemVisibilityFilterFingerprint.hookMethod {
             before { param ->
                 val item = param.args.firstOrNull() ?: return@before
                 val s = item.toString()
-                if (suppressedPrefixes.any { s.startsWith(it) }) {
+                if (suppressedPrefixes.any { s.startsWith(it, ignoreCase = true) } ||
+                    s.contains("Trending Anime", ignoreCase = true) ||
+                    s.contains("Most Popular", ignoreCase = true)
+                ) {
                     param.result = false
                 }
             }

@@ -4,6 +4,19 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.48
+
+- **App Compatibility**
+  - Added support for **Instagram `459.1.0.56.68`** and **NokoPrint `5.30.10`**.
+- **Crunchyroll (`3.132.2`)**
+  - Added **Liquid Glass Style** (Watch Screen cards, Show Page cards, Account/Profile styling, Skip buttons, Floating Navigation Bar, and Glass Player UI) — all Crunchyroll options start disabled by default so you can enable what you want in NexFusion settings.
+  - Added **Floating Liquid Glass Navigation Bar** on the home screen with Home long-press to open NexFusion settings and Account long-press support.
+  - Added **Glass Player** bottom control bar (`Lock`, `-10s`, `Play/Pause`, `+10s`, `Speed`, `Aspect`, `Subtitles`) positioned cleanly below the seekbar, syncing with player auto-hide and staying hidden in Picture-in-Picture mode.
+  - Added a **dynamic Aspect Ratio icon** that updates across `Fit`, `Fill`, `100%`, `Stretch`, and `Zoom`.
+  - Added **Subtitle Drag & Pinch Resize** and **Browse Default Sort: Newly Added**.
+  - Improved **Hide feed & show promos** to also hide `Trending Anime` and `Most Popular` promotional rows.
+  - Added **Rounded Posters** option.
+
 ## 1.0.47
 
 - Signed release bundles consistently with the official release key so future updates verify without certificate mismatches.

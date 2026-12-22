@@ -94,6 +94,10 @@ private object CrunchyrollRuntime {
     @Volatile var enablePlayerControls = false
     @Volatile var enableSpeedAspectGestures = false
     @Volatile var enableModSettings = false
+    @Volatile var enableLiquidGlassUi = false
+    @Volatile var enableRoundedPosters = false
+    @Volatile var enableSubtitleCustomization = false
+    @Volatile var currentMainActivity: java.lang.ref.WeakReference<Activity> = java.lang.ref.WeakReference(null)
     @Volatile private var pipAssumedPlaying = true
     @Volatile private var isUpdatingPipParams = false
 
@@ -107,7 +111,23 @@ private object CrunchyrollRuntime {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val activity = param.thisObject as? Activity ?: return
+                        if (activity.javaClass.name.contains("MobileMainActivity", ignoreCase = true)) {
+                            currentMainActivity = java.lang.ref.WeakReference(activity)
+                        }
                         onActivityReady(activity)
+                    }
+                },
+            )
+
+            XposedBridge.hookAllMethods(
+                Activity::class.java,
+                "onPause",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        if (activity.javaClass.name.contains("MobileMainActivity", ignoreCase = true)) {
+                            CrunchyrollGlassHelpers.hideComposeFloatingNavBar(activity)
+                        }
                     }
                 },
             )
@@ -176,6 +196,37 @@ private object CrunchyrollRuntime {
             attachHomeLongPressTrigger(activity)
         }
 
+        if (enableLiquidGlassUi) {
+            mainHandler.post {
+                if (activity.isFinishing || activity.isDestroyed) return@post
+                if (clsName.contains("WatchScreen", ignoreCase = true)) {
+                    CrunchyrollGlassHelpers.attachWatchScreenGlass(activity)
+                }
+                if (clsName.contains("ShowPage", ignoreCase = true)) {
+                    CrunchyrollGlassHelpers.attachShowPageGlass(activity)
+                }
+                if (clsName.contains("Settings", ignoreCase = true) || clsName.contains("Account", ignoreCase = true)) {
+                    CrunchyrollGlassHelpers.attachProfileGlass(activity) {
+                        showCrunchyrollSettingsDialog(activity)
+                    }
+                }
+                if (clsName.contains("BottomBar", ignoreCase = true) || clsName.contains("MobileMainActivity", ignoreCase = true)) {
+                    CrunchyrollGlassHelpers.attachFloatingNavBar(activity, decor)
+                }
+            }
+        }
+        if ((enableLiquidGlassUi || enableRoundedPosters) && !isPlayerActivity(activity)) {
+            mainHandler.post {
+                if (activity.isFinishing || activity.isDestroyed) return@post
+                CrunchyrollGlassHelpers.attachMainObservers(
+                    activity = activity,
+                    decor = decor,
+                    enableRoundedPosters = enableRoundedPosters,
+                    enableFloatingNavBar = enableLiquidGlassUi,
+                )
+            }
+        }
+
         if (isPlayerActivity(activity)) {
             mainHandler.post {
                 if (activity.isFinishing || activity.isDestroyed) return@post
@@ -203,6 +254,7 @@ private object CrunchyrollRuntime {
             CrunchyrollUiEnhancer.setupControls(
                 activity = activity,
                 controlsLayout = controls,
+                enableGlassPlayer = enableLiquidGlassUi,
                 enablePip = enablePlayerControls,
                 enableSpeedAspect = enableSpeedAspectGestures,
                 playerProvider = { findPlayerInActivity(activity) },
@@ -226,6 +278,10 @@ private object CrunchyrollRuntime {
                     findPlayerInActivity(activity)
                 }
             }
+        }
+
+        if (enableLiquidGlassUi) {
+            CrunchyrollGlassHelpers.styleSkipButtons(decor)
         }
     }
 
@@ -543,7 +599,7 @@ private object CrunchyrollRuntime {
         val items: List<OptionItem>,
     )
 
-    private fun showCrunchyrollSettingsDialog(activity: Activity) {
+    fun showCrunchyrollSettingsDialog(activity: Activity) {
         val ctx: Context = activity
         val sp = CrunchyrollPrefs.init(ctx)
         val palette = DialogLayoutHelper.appNativePalette(
@@ -626,6 +682,13 @@ private object CrunchyrollRuntime {
 
         val sections = listOf(
             SectionSpec(
+                "Liquid Glass UI",
+                listOf(
+                    OptionItem("liquid_glass_ui", "Liquid Glass Style", "Full Liquid Glass UI across Crunchyroll", "Applies frosted glass & warm glow across Watch Screen, Show Page, Account/Profile, Floating NavBar, and Skip buttons."),
+                    OptionItem("rounded_posters_glow", "Rounded Posters", "Round anime poster corners across feeds", "Applies rounded corners to anime posters across feeds while keeping hero banners intact."),
+                ),
+            ),
+            SectionSpec(
                 "UI & Appearance",
                 listOf(
                     OptionItem("hide_cast", "Hide Cast", "Hide Chromecast buttons & mini-controller", "Removes Google Cast / Chromecast buttons, player overlays, and mini-controller UI."),
@@ -638,8 +701,15 @@ private object CrunchyrollRuntime {
             SectionSpec(
                 "Player & PiP",
                 listOf(
-                    OptionItem("player_controls_pip", "Picture-in-Picture", "Toolbar PiP button & solid PiP actions", "Adds a PiP toolbar button and native PiP with solid Rewind 10s, Play/Pause, and Forward 10s actions.", defaultOn = true),
-                    OptionItem("speed_aspect_gestures", "Speed, Aspect Ratio & Gestures", "0.25x-4x speed, Fit/Fill/Zoom & swipe HUD", "Adds Speed and Aspect Ratio toolbar pills, 2x hold-to-boost, and brightness/volume swipe HUD.", defaultOn = true),
+                    OptionItem("player_controls_pip", "Picture-in-Picture", "Toolbar PiP button & solid PiP actions", "Adds a PiP toolbar button and native PiP with solid Rewind 10s, Play/Pause, and Forward 10s actions."),
+                    OptionItem("speed_aspect_gestures", "Speed, Aspect Ratio & Gestures", "0.25x-4x speed, Fit/Fill/Zoom & swipe HUD", "Adds Speed and Aspect Ratio toolbar pills, 2x hold-to-boost, and brightness/volume swipe HUD."),
+                    OptionItem("subtitle_customization", "Subtitle Drag & Pinch Resize", "Drag to move, pinch to resize subtitles", "Lets you drag subtitles vertically and pinch-to-resize them directly on the video player."),
+                ),
+            ),
+            SectionSpec(
+                "Browse & Discovery",
+                listOf(
+                    OptionItem("browse_newly_added", "Browse Default Sort: Newly Added", "Default Browse sort to Newly Added", "Defaults Browse & Category sorting to Newly Added instead of Popularity while keeping Popularity selectable."),
                 ),
             ),
             SectionSpec(
@@ -792,6 +862,13 @@ private object CrunchyrollRuntime {
             }
         })
         root.addView(footer)
+        root.addView(TextView(ctx).apply {
+            text = "Liquid Glass UI ported from Crunchyroll-Evolved (Awesome Vaibhav)"
+            textSize = 11f
+            setTextColor(palette.textSecondary)
+            gravity = Gravity.CENTER
+            setPadding(dp(12f), dp(4f), dp(12f), dp(10f))
+        })
 
         dialog = AlertDialog.Builder(activity).setView(root).create()
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -846,6 +923,53 @@ val CrunchyrollSpeedAspectGestures = crunchyrollFeature(
     CrunchyrollRuntime.ensureInstalled()
 }
 
+val CrunchyrollSubtitleCustomization = crunchyrollFeature(
+    name = "Subtitle Drag & Pinch Resize",
+    description = "Drag subtitles vertically and pinch-to-resize them directly on the player.",
+    use = true,
+) {
+    CrunchyrollRuntime.enableSubtitleCustomization = true
+    runCatching {
+        val subCls = classLoader.loadClass("com.crunchyroll.subtitles.SubtitlesView")
+        XposedBridge.hookAllConstructors(
+            subCls,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val v = param.thisObject as? View ?: return
+                    v.post { CrunchyrollUiEnhancer.registerAndWireSubtitleView(v) }
+                }
+            },
+        )
+    }.onFailure { PatcherLog.info(it) { "Crunchyroll: SubtitlesView hook failed" } }
+}
+
+val CrunchyrollBrowseNewlyAdded = crunchyrollFeature(
+    name = "Browse Default Sort: Newly Added",
+    description = "Defaults Browse & Category sorting to Newly Added instead of Popularity.",
+    use = true,
+) {
+    runCatching {
+        val sortEnumCls = BrowseSortEnumFingerprint.method.declaringClass
+        val newlyAdded = sortEnumCls.getField("NewlyAdded").get(null) ?: return@runCatching
+        val popularity = sortEnumCls.getField("Popularity").get(null) ?: return@runCatching
+        val swapped = AtomicBoolean(false)
+        BrowseSortFallbackFingerprint.hookMethod {
+            after { param ->
+                if (!swapped.compareAndSet(false, true)) return@after
+                val obj = param.thisObject ?: return@after
+                for (f in obj.javaClass.declaredFields) {
+                    if (f.type == sortEnumCls) {
+                        f.isAccessible = true
+                        if (f.get(obj) === popularity) {
+                            f.set(obj, newlyAdded)
+                        }
+                    }
+                }
+            }
+        }
+    }.onFailure { PatcherLog.info(it) { "Crunchyroll: BrowseNewlyAdded hook failed" } }
+}
+
 val CrunchyrollNexFusionSettingsPatch = patch(
     name = "NexFusion settings",
     description = "Adds NexFusion settings inside Crunchyroll. Long-press the Home button to open NexFusion settings.",
@@ -853,11 +977,43 @@ val CrunchyrollNexFusionSettingsPatch = patch(
 ) {
     CrunchyrollPrefs.init(appContext)
     CrunchyrollRuntime.enableModSettings = true
+    CrunchyrollRuntime.enableLiquidGlassUi = CrunchyrollPrefs.getBool(appContext, "liquid_glass_ui", false)
+    CrunchyrollRuntime.enableRoundedPosters = CrunchyrollPrefs.getBool(appContext, "rounded_posters_glow", false)
     CrunchyrollRuntime.ensureInstalled()
 
+    if (CrunchyrollRuntime.enableLiquidGlassUi) {
+        runCatching {
+            MobileBottomNavigationFingerprint.hookMethod {
+                before { param ->
+                    val activity = CrunchyrollRuntime.currentMainActivity.get() ?: return@before
+                    if (activity.isFinishing || activity.isDestroyed) return@before
+                    val selectedTab = param.args.getOrNull(0) ?: return@before
+                    val onTabSelected = param.args.getOrNull(3) ?: return@before
+                    val onProfileLongPress = param.args.getOrNull(4)
+                    val tabs = (param.args.getOrNull(6) as? Iterable<*>)?.filterNotNull().orEmpty()
+                    if (tabs.isEmpty()) return@before
+
+                    param.result = null
+                    activity.runOnUiThread {
+                        CrunchyrollGlassHelpers.updateComposeFloatingNavBar(
+                            activity = activity,
+                            selectedTab = selectedTab,
+                            tabs = tabs,
+                            onTabSelected = onTabSelected,
+                            onProfileLongPress = onProfileLongPress,
+                            onHomeLongPress = { CrunchyrollRuntime.showCrunchyrollSettingsDialog(activity) },
+                        )
+                    }
+                }
+            }
+        }.onFailure { PatcherLog.info(it) { "Crunchyroll: MobileBottomNavigation hook failed" } }
+    }
+
     val enabledPairs = listOf(
-        CrunchyrollPrefs.getBool(appContext, "player_controls_pip", true) to CrunchyrollPlayerControls,
-        CrunchyrollPrefs.getBool(appContext, "speed_aspect_gestures", true) to CrunchyrollSpeedAspectGestures,
+        CrunchyrollPrefs.getBool(appContext, "player_controls_pip", false) to CrunchyrollPlayerControls,
+        CrunchyrollPrefs.getBool(appContext, "speed_aspect_gestures", false) to CrunchyrollSpeedAspectGestures,
+        CrunchyrollPrefs.getBool(appContext, "subtitle_customization", false) to CrunchyrollSubtitleCustomization,
+        CrunchyrollPrefs.getBool(appContext, "browse_newly_added", false) to CrunchyrollBrowseNewlyAdded,
         CrunchyrollPrefs.getBool(appContext, "hide_cast", false) to CrunchyrollHideCast,
         CrunchyrollPrefs.getBool(appContext, "hide_feed_promos", false) to CrunchyrollHideFeedPromos,
         CrunchyrollPrefs.getBool(appContext, "suppress_modals", false) to CrunchyrollSuppressModals,

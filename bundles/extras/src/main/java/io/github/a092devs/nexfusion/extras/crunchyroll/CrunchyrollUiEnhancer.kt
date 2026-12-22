@@ -54,6 +54,79 @@ internal object CrunchyrollUiEnhancer {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val styledControls = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
     private val hookedPlayerViewClasses = Collections.synchronizedSet(HashSet<String>())
+    private val wiredSubViews = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+
+    fun registerAndWireSubtitleView(subView: View) {
+        if (!wiredSubViews.add(subView)) return
+        val ctx = subView.context ?: return
+        val sp = CrunchyrollPrefs.init(ctx)
+        val savedScale = sp.getFloat("sub_scale", 1.0f).coerceIn(0.6f, 2.2f)
+        val savedTransY = sp.getFloat("sub_trans_y_dp", 0f)
+        subView.scaleX = savedScale
+        subView.scaleY = savedScale
+        subView.translationY = dpf(ctx, savedTransY)
+
+        var startY = 0f
+        var startTransY = 0f
+        var startDist = 0f
+        var startScale = 1.0f
+        var dragging = false
+        var pinching = false
+        val touchSlop = ViewConfiguration.get(ctx).scaledTouchSlop
+
+        subView.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startY = ev.rawY
+                    startTransY = v.translationY
+                    dragging = false
+                    pinching = false
+                    false
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (ev.pointerCount >= 2) {
+                        val dx = ev.getX(0) - ev.getX(1)
+                        val dy = ev.getY(0) - ev.getY(1)
+                        startDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                        startScale = v.scaleX
+                        pinching = startDist > 10f
+                        true
+                    } else false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (pinching && ev.pointerCount >= 2 && startDist > 10f) {
+                        val dx = ev.getX(0) - ev.getX(1)
+                        val dy = ev.getY(0) - ev.getY(1)
+                        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                        val nextScale = (startScale * (dist / startDist)).coerceIn(0.6f, 2.2f)
+                        v.scaleX = nextScale
+                        v.scaleY = nextScale
+                        true
+                    } else if (ev.pointerCount == 1) {
+                        val dy = ev.rawY - startY
+                        if (!dragging && abs(dy) > touchSlop) dragging = true
+                        if (dragging) {
+                            v.translationY = (startTransY + dy).coerceIn(-dpf(ctx, 220f), dpf(ctx, 120f))
+                            true
+                        } else false
+                    } else false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging || pinching) {
+                        val density = ctx.resources.displayMetrics.density.coerceAtLeast(1f)
+                        sp.edit()
+                            .putFloat("sub_scale", v.scaleX)
+                            .putFloat("sub_trans_y_dp", v.translationY / density)
+                            .apply()
+                        dragging = false
+                        pinching = false
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+    }
 
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()
     fun dpf(ctx: Context, v: Float): Float = v * ctx.resources.displayMetrics.density
@@ -61,6 +134,7 @@ internal object CrunchyrollUiEnhancer {
     fun setupControls(
         activity: Activity,
         controlsLayout: ViewGroup,
+        enableGlassPlayer: Boolean,
         enablePip: Boolean,
         enableSpeedAspect: Boolean,
         playerProvider: () -> Any?,
@@ -76,17 +150,335 @@ internal object CrunchyrollUiEnhancer {
             val toolbar = runCatching { jCls.getField("e").get(bindingJ) as? ViewGroup }.getOrNull() ?: return@runCatching
             val targetRow = findToolbarRow(toolbar) ?: toolbar
 
-            if (enableSpeedAspect) {
-                addSpeedPill(activity, targetRow, playerProvider)
-                addAspectPill(activity, targetRow, controlsLayout)
-                addSubtitlePill(activity, targetRow)
-                addLockPill(activity, targetRow, controlsLayout)
-                restoreSavedSpeedAndAspect(activity, controlsLayout, playerProvider)
-            }
-            if (enablePip) {
-                addPipButton(activity, targetRow, onPipClick)
+            if (enableGlassPlayer) {
+                // Ported from Crunchyroll-Evolved: hide center overlay controls so video stays unobstructed
+                val bindingI = runCatching { jCls.getField("b").get(bindingJ) }.getOrNull()
+                if (bindingI != null) {
+                    val iCls = bindingI.javaClass
+                    val centerContainer = runCatching { iCls.getField("a").get(bindingI) as? View }.getOrNull()
+                    val playBtn = runCatching { iCls.getField("b").get(bindingI) as? View }.getOrNull()
+                    val rewBtn = runCatching { iCls.getField("c").get(bindingI) as? View }.getOrNull()
+                    val ffwdBtn = runCatching { iCls.getField("d").get(bindingI) as? View }.getOrNull()
+                    centerContainer?.visibility = View.GONE
+                    playBtn?.visibility = View.GONE
+                    rewBtn?.visibility = View.GONE
+                    ffwdBtn?.visibility = View.GONE
+                    centerContainer?.viewTreeObserver?.addOnPreDrawListener {
+                        if (centerContainer.visibility != View.GONE) centerContainer.visibility = View.GONE
+                        if (playBtn != null && playBtn.visibility != View.GONE) playBtn.visibility = View.GONE
+                        if (rewBtn != null && rewBtn.visibility != View.GONE) rewBtn.visibility = View.GONE
+                        if (ffwdBtn != null && ffwdBtn.visibility != View.GONE) ffwdBtn.visibility = View.GONE
+                        true
+                    }
+                }
+
+                // Add sleek Glass Bottom Control Bar below timeline (Lock, -10s, Play/Pause, +10s, Speed, Aspect)
+                val timelineView = runCatching { jCls.getField("d").get(bindingJ) as? View }.getOrNull()
+                val timelineParent = (timelineView?.parent as? ViewGroup) ?: controlsLayout
+                addGlassBottomBar(activity, timelineParent, timelineView, targetRow, controlsLayout, playBtnProvider = {
+                    runCatching {
+                        val bI = jCls.getField("b").get(bindingJ)
+                        bI?.javaClass?.getField("b")?.get(bI) as? View
+                    }.getOrNull()
+                }, playerProvider = playerProvider)
+                if (enablePip) {
+                    addPipButton(activity, targetRow, onPipClick)
+                }
+                if (enableSpeedAspect) {
+                    restoreSavedSpeedAndAspect(activity, controlsLayout, playerProvider)
+                }
+            } else {
+                if (enableSpeedAspect) {
+                    addSpeedPill(activity, targetRow, playerProvider)
+                    addAspectPill(activity, targetRow, controlsLayout)
+                    addSubtitlePill(activity, targetRow)
+                    addLockPill(activity, targetRow, controlsLayout)
+                    restoreSavedSpeedAndAspect(activity, controlsLayout, playerProvider)
+                }
+                if (enablePip) {
+                    addPipButton(activity, targetRow, onPipClick)
+                }
             }
         }
+    }
+
+    private fun addGlassBottomBar(
+        activity: Activity,
+        container: ViewGroup,
+        timelineView: View?,
+        toolbarRow: View?,
+        controlsLayout: ViewGroup,
+        playBtnProvider: () -> View?,
+        playerProvider: () -> Any?,
+    ) {
+        if (container.findViewWithTag<View>("nf_cr_glass_bottom_bar") != null) return
+        val bar = LinearLayout(activity).apply {
+            tag = "nf_cr_glass_bottom_bar"
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(activity, 10f), dp(activity, 4f), dp(activity, 10f), dp(activity, 6f))
+        }
+
+        fun makeIconBtn(desc: String, bmp: Bitmap, onClick: (ImageView) -> Unit): ImageView {
+            val size = dp(activity, 38f)
+            val pad = dp(activity, 8f)
+            return ImageView(activity).apply {
+                contentDescription = desc
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(pad, pad, pad, pad)
+                setImageBitmap(bmp)
+                setOnClickListener { onClick(this) }
+                layoutParams = LinearLayout.LayoutParams(0, size, 1f)
+            }
+        }
+
+        // 1. Lock
+        bar.addView(makeIconBtn("Lock", createLockBitmap(activity)) {
+            lockScreenWithUnlockPill(activity, controlsLayout)
+        })
+        // 2. Rewind 10s
+        bar.addView(makeIconBtn("Rewind 10s", createPipRewindBitmap(activity)) {
+            playerProvider()?.let { p ->
+                runCatching {
+                    val pos = p.javaClass.getMethod("getCurrentPosition").invoke(p) as Long
+                    p.javaClass.getMethod("seekTo", Long::class.javaPrimitiveType).invoke(p, (pos - 10_000L).coerceAtLeast(0L))
+                }
+            }
+        })
+        // 3. Orange Circle Play/Pause
+        var assumedPlaying = true
+        val ppSize = dp(activity, 42f)
+        val ppBtn = ImageView(activity).apply {
+            contentDescription = "Play / Pause"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(activity, 9f), dp(activity, 9f), dp(activity, 9f), dp(activity, 9f))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(BRAND_ORANGE)
+            }
+            setImageBitmap(createPipPlayPauseBitmap(activity, assumedPlaying))
+            layoutParams = LinearLayout.LayoutParams(ppSize, ppSize).apply {
+                marginStart = dp(activity, 8f)
+                marginEnd = dp(activity, 8f)
+            }
+            setOnClickListener {
+                playBtnProvider()?.performClick() ?: playerProvider()?.let { p ->
+                    runCatching {
+                        val playing = p.javaClass.getMethod("isPlaying").invoke(p) as? Boolean ?: assumedPlaying
+                        p.javaClass.getMethod("setPlayWhenReady", Boolean::class.javaPrimitiveType).invoke(p, !playing)
+                        assumedPlaying = !playing
+                    }
+                }
+                assumedPlaying = !assumedPlaying
+                setImageBitmap(createPipPlayPauseBitmap(activity, assumedPlaying))
+            }
+        }
+        bar.addView(ppBtn)
+        // 4. Forward 10s
+        bar.addView(makeIconBtn("Forward 10s", createPipForwardBitmap(activity)) {
+            playerProvider()?.let { p ->
+                runCatching {
+                    val pos = p.javaClass.getMethod("getCurrentPosition").invoke(p) as Long
+                    p.javaClass.getMethod("seekTo", Long::class.javaPrimitiveType).invoke(p, pos + 10_000L)
+                }
+            }
+        })
+        // 5. Speedometer
+        val speedBtn = makeIconBtn("Playback Speed", createSpeedBitmap(activity)) { btn ->
+            val dummy = TextView(activity)
+            showSpeedDialog(activity, dummy, playerProvider)
+        }
+        bar.addView(speedBtn)
+        // 6. Aspect Ratio (dynamic icon per mode)
+        val initialAspectIdx = CrunchyrollPrefs.init(activity).getInt("ui_aspect_idx", 0).coerceIn(0, ASPECT_MODES.lastIndex)
+        bar.addView(makeIconBtn("Aspect Ratio", createAspectBitmap(activity, initialAspectIdx)) { btn ->
+            val cur = CrunchyrollPrefs.init(activity).getInt("ui_aspect_idx", 0)
+            val next = (cur + 1) % ASPECT_MODES.size
+            CrunchyrollPrefs.init(activity).edit().putInt("ui_aspect_idx", next).apply()
+            btn.setImageBitmap(createAspectBitmap(activity, next))
+            applyAspectResizeMode(activity, controlsLayout, ASPECT_MODES[next])
+            showOrUpdateHud(activity, null, "Aspect: ${ASPECT_LABELS[next]}")?.let { hud ->
+                mainHandler.postDelayed({ hud.visibility = View.GONE }, 900L)
+            }
+        })
+        // 7. Subtitles
+        bar.addView(makeIconBtn("Subtitles", createSubBitmap(activity)) {
+            showSubtitleDialog(activity)
+        })
+
+        val pkg = activity.packageName
+        val toolbarById = controlsLayout.resources.getIdentifier("player_toolbar", "id", pkg)
+            .takeIf { it != 0 }?.let { controlsLayout.findViewById<View>(it) } ?: toolbarRow
+        val timelineById = controlsLayout.resources.getIdentifier("timeline", "id", pkg)
+            .takeIf { it != 0 }?.let { controlsLayout.findViewById<View>(it) } ?: timelineView
+        val syncVisibility = {
+            val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInPictureInPictureMode
+            val toolbarVis = toolbarById != null && toolbarById.visibility == View.VISIBLE && toolbarById.alpha > 0.05f
+            val timelineVis = timelineById != null && timelineById.visibility == View.VISIBLE && timelineById.alpha > 0.05f
+            val shouldShow = !inPip && (toolbarVis || timelineVis)
+            val targetVis = if (shouldShow) View.VISIBLE else View.GONE
+            if (bar.visibility != targetVis) bar.visibility = targetVis
+            val refAlpha = when {
+                toolbarVis -> toolbarById!!.alpha
+                timelineVis -> timelineById!!.alpha
+                else -> 0f
+            }
+            val targetAlpha = if (shouldShow) refAlpha else 0f
+            if (bar.alpha != targetAlpha) bar.alpha = targetAlpha
+        }
+        syncVisibility()
+        container.viewTreeObserver.addOnPreDrawListener {
+            syncVisibility()
+            true
+        }
+
+        if (container is android.widget.RelativeLayout) {
+            bar.id = View.generateViewId()
+            val rlp = android.widget.RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                addRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM)
+                bottomMargin = dp(activity, 8f)
+                marginStart = dp(activity, 12f)
+                marginEnd = dp(activity, 12f)
+            }
+            container.addView(bar, rlp)
+            if (timelineView != null && timelineView.parent === container) {
+                val tLp = timelineView.layoutParams as? android.widget.RelativeLayout.LayoutParams
+                if (tLp != null) {
+                    tLp.removeRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM)
+                    tLp.addRule(android.widget.RelativeLayout.ABOVE, bar.id)
+                    tLp.bottomMargin = dp(activity, 2f)
+                    timelineView.layoutParams = tLp
+                }
+            }
+            return
+        }
+
+        if (container.javaClass.name.contains("ConstraintLayout")) {
+            val added = runCatching {
+                val clpCls = container.javaClass.classLoader.loadClass("androidx.constraintlayout.widget.ConstraintLayout\$LayoutParams")
+                val ctor = clpCls.getConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                val clp = ctor.newInstance(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) as ViewGroup.MarginLayoutParams
+                clpCls.getField("bottomToBottom").setInt(clp, 0)
+                clpCls.getField("startToStart").setInt(clp, 0)
+                clpCls.getField("endToEnd").setInt(clp, 0)
+                clp.bottomMargin = dp(activity, 6f)
+                bar.id = View.generateViewId()
+                container.addView(bar, clp)
+                if (timelineView != null && timelineView.parent === container && clpCls.isInstance(timelineView.layoutParams)) {
+                    val tLp = timelineView.layoutParams as ViewGroup.MarginLayoutParams
+                    clpCls.getField("bottomToBottom").setInt(tLp, -1)
+                    clpCls.getField("bottomToTop").setInt(tLp, bar.id)
+                    tLp.bottomMargin = dp(activity, 2f)
+                    timelineView.layoutParams = tLp
+                }
+                true
+            }.getOrDefault(false)
+            if (added) return
+        }
+
+        val lp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM,
+        ).apply {
+            bottomMargin = dp(activity, 6f)
+        }
+        container.addView(bar, lp)
+    }
+
+    private fun createLockBitmap(ctx: Context): Bitmap {
+        val s = dp(ctx, 22f).coerceAtLeast(22)
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = dpf(ctx, 1.8f)
+        }
+        c.drawArc(RectF(s * 0.28f, s * 0.14f, s * 0.72f, s * 0.52f), 180f, 180f, false, p)
+        c.drawRoundRect(RectF(s * 0.2f, s * 0.42f, s * 0.8f, s * 0.86f), dpf(ctx, 2.5f), dpf(ctx, 2.5f), p)
+        return bmp
+    }
+
+    private fun createSpeedBitmap(ctx: Context): Bitmap {
+        val s = dp(ctx, 22f).coerceAtLeast(22)
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = dpf(ctx, 1.8f); strokeCap = Paint.Cap.ROUND
+        }
+        c.drawArc(RectF(s * 0.15f, s * 0.2f, s * 0.85f, s * 0.9f), 180f, 180f, false, p)
+        c.drawLine(s * 0.5f, s * 0.65f, s * 0.74f, s * 0.36f, p)
+        return bmp
+    }
+
+    private fun createAspectBitmap(ctx: Context, modeIdx: Int = 0): Bitmap {
+        val s = dp(ctx, 22f).coerceAtLeast(22)
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = dpf(ctx, 1.7f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val r = dpf(ctx, 2.5f)
+        when (modeIdx % ASPECT_MODES.size) {
+            1 -> { // Fill: screen frame + outward diagonal arrows
+                c.drawRoundRect(RectF(s * 0.14f, s * 0.22f, s * 0.86f, s * 0.78f), r, r, p)
+                c.drawLine(s * 0.42f, s * 0.44f, s * 0.26f, s * 0.32f, p)
+                c.drawLine(s * 0.26f, s * 0.32f, s * 0.36f, s * 0.32f, p)
+                c.drawLine(s * 0.26f, s * 0.32f, s * 0.26f, s * 0.42f, p)
+                c.drawLine(s * 0.58f, s * 0.56f, s * 0.74f, s * 0.68f, p)
+                c.drawLine(s * 0.74f, s * 0.68f, s * 0.64f, s * 0.68f, p)
+                c.drawLine(s * 0.74f, s * 0.68f, s * 0.74f, s * 0.58f, p)
+            }
+            2 -> { // 100%: screen frame + centered inner box
+                c.drawRoundRect(RectF(s * 0.14f, s * 0.22f, s * 0.86f, s * 0.78f), r, r, p)
+                c.drawRoundRect(RectF(s * 0.34f, s * 0.38f, s * 0.66f, s * 0.62f), dpf(ctx, 1.2f), dpf(ctx, 1.2f), p)
+            }
+            3 -> { // Stretch: screen frame + horizontal outward arrows
+                c.drawRoundRect(RectF(s * 0.14f, s * 0.22f, s * 0.86f, s * 0.78f), r, r, p)
+                c.drawLine(s * 0.26f, s * 0.50f, s * 0.74f, s * 0.50f, p)
+                c.drawLine(s * 0.26f, s * 0.50f, s * 0.35f, s * 0.41f, p)
+                c.drawLine(s * 0.26f, s * 0.50f, s * 0.35f, s * 0.59f, p)
+                c.drawLine(s * 0.74f, s * 0.50f, s * 0.65f, s * 0.41f, p)
+                c.drawLine(s * 0.74f, s * 0.50f, s * 0.65f, s * 0.59f, p)
+            }
+            4 -> { // Zoom: open corner brackets + outward corner expansion
+                val l = s * 0.14f; val t = s * 0.22f; val ri = s * 0.86f; val b = s * 0.78f; val k = s * 0.18f
+                c.drawLine(l, t + k, l, t, p); c.drawLine(l, t, l + k, t, p)
+                c.drawLine(ri - k, t, ri, t, p); c.drawLine(ri, t, ri, t + k, p)
+                c.drawLine(l, b - k, l, b, p); c.drawLine(l, b, l + k, b, p)
+                c.drawLine(ri - k, b, ri, b, p); c.drawLine(ri, b, ri, b - k, p)
+                c.drawRoundRect(RectF(s * 0.30f, s * 0.36f, s * 0.70f, s * 0.64f), dpf(ctx, 1.5f), dpf(ctx, 1.5f), p)
+            }
+            else -> { // Fit (0): screen frame + inward-pointing fit arrows
+                c.drawRoundRect(RectF(s * 0.14f, s * 0.22f, s * 0.86f, s * 0.78f), r, r, p)
+                c.drawLine(s * 0.26f, s * 0.32f, s * 0.42f, s * 0.44f, p)
+                c.drawLine(s * 0.42f, s * 0.44f, s * 0.32f, s * 0.44f, p)
+                c.drawLine(s * 0.42f, s * 0.44f, s * 0.42f, s * 0.34f, p)
+                c.drawLine(s * 0.74f, s * 0.68f, s * 0.58f, s * 0.56f, p)
+                c.drawLine(s * 0.58f, s * 0.56f, s * 0.68f, s * 0.56f, p)
+                c.drawLine(s * 0.58f, s * 0.56f, s * 0.58f, s * 0.66f, p)
+            }
+        }
+        return bmp
+    }
+
+    private fun createSubBitmap(ctx: Context): Bitmap {
+        val s = dp(ctx, 22f).coerceAtLeast(22)
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = dpf(ctx, 1.8f); strokeCap = Paint.Cap.ROUND
+        }
+        c.drawRoundRect(RectF(s * 0.14f, s * 0.22f, s * 0.86f, s * 0.78f), dpf(ctx, 2.5f), dpf(ctx, 2.5f), p)
+        c.drawLine(s * 0.28f, s * 0.56f, s * 0.52f, s * 0.56f, p)
+        c.drawLine(s * 0.60f, s * 0.56f, s * 0.72f, s * 0.56f, p)
+        return bmp
     }
 
     private fun makePillBg(ctx: Context): GradientDrawable = GradientDrawable().apply {
