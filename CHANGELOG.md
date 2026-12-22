@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.49
+
+- **Instagram (`459.1.0.56.68`)**
+  - Fixed internal debug options (`[INTERNAL] Pause Playback`, `Clear EQR cache`, `Show Reel Ranker Score`, etc.) appearing in Story menus when *Enable developer options* is enabled.
+
 ## 1.0.48
 
 - **App Compatibility**

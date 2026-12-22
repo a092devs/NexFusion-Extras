@@ -382,6 +382,8 @@ private object DevOptionsHelper {
     }
 }
 
+private val isLaunchingDevOptions = ThreadLocal.withInitial { false }
+
 val EnableDeveloperOptions = igPatch(
     name = "Enable developer options",
     description = "Unlocks Instagram's internal Developer Options menu (long-press the Search tab icon to open).",
@@ -405,7 +407,12 @@ val EnableDeveloperOptions = igPatch(
                 }?.apply { isAccessible = true }?.get(null)
                     ?: cls.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
             }
-            targetLauncher.invoke(receiver, activity, activity, userSession)
+            isLaunchingDevOptions.set(true)
+            try {
+                targetLauncher.invoke(receiver, activity, activity, userSession)
+            } finally {
+                isLaunchingDevOptions.set(false)
+            }
         }.onFailure { err ->
             XposedBridge.log("NexFusion DevOptions failed: ${err.stackTraceToString().take(800)}")
             Toast.makeText(activity, "Open Profile → Settings → Internal / Developer Options", Toast.LENGTH_SHORT).show()
@@ -414,7 +421,9 @@ val EnableDeveloperOptions = igPatch(
     runCatching {
         ::employeeGateMethod.hookMethod {
             before { param ->
-                if (NexFusionInstagramSettings.isToggleEnabled("enable_developer_options")) {
+                if (isLaunchingDevOptions.get() == true &&
+                    NexFusionInstagramSettings.isToggleEnabled("enable_developer_options")
+                ) {
                     param.result = true
                 }
             }
@@ -422,7 +431,9 @@ val EnableDeveloperOptions = igPatch(
         runCatching {
             ::devOptionsSettingsGateMethod.hookMethod {
                 before { param ->
-                    if (NexFusionInstagramSettings.isToggleEnabled("enable_developer_options")) {
+                    if (isLaunchingDevOptions.get() == true &&
+                        NexFusionInstagramSettings.isToggleEnabled("enable_developer_options")
+                    ) {
                         param.result = true
                     }
                 }
