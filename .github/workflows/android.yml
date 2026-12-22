@@ -37,6 +37,28 @@ jobs:
               if: github.ref != 'refs/heads/main'
               run: ./gradlew testDebugUnitTest
 
+            - name: Prepare signing
+              shell: bash
+              env:
+                  KEYSTORE: ${{ secrets.KEYSTORE }}
+                  STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+                  KEY_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+                  ALIAS_PASSWORD: ${{ secrets.KEYSTORE_ALIAS_PASSWORD }}
+              run: |
+                  set -euo pipefail
+                  if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$ALIAS_PASSWORD" ]]; then
+                    echo "::notice::Signing secrets unavailable; using debug signing."
+                    exit 0
+                  fi
+                  printf '%s' "$KEYSTORE" | base64 --decode > key.jks
+                  {
+                    printf 'KEYSTORE_PASSWORD=%s\n' "$STORE_PASSWORD"
+                    printf 'KEYSTORE_ALIAS=%s\n' "$KEY_ALIAS"
+                    printf 'KEYSTORE_ALIAS_PASSWORD=%s\n' "$ALIAS_PASSWORD"
+                    printf 'KEYSTORE_FILE=../../key.jks\n'
+                  } > signing.properties
+                  test -s key.jks
+
             - name: Build patch bundles
               run: ./gradlew assembleBundle
 
