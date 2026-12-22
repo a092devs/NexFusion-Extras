@@ -336,7 +336,8 @@ private class DynamicRemovalPolicy(
         val hasContentFlags = current.any {
             it == FilterSwitch.HIDE_LIVE_OPS ||
                 it == FilterSwitch.HIDE_PRE_REGISTRATION_GAMES ||
-                it == FilterSwitch.HIDE_SEARCH_PROMOTIONS
+                it == FilterSwitch.HIDE_SEARCH_PROMOTIONS ||
+                it == FilterSwitch.HIDE_APP_RECOMMENDATIONS
         }
         if (!hasContentFlags) return sponsored
         if (cachedSignature != current || cachedFullPolicy == null) {
@@ -461,6 +462,12 @@ val HideSearchPromotionsPatch = streamSwitchPatch(
     name = "Hide promoted search shelves",
     description = "Hides promoted recommendation shelves inside Play Store search results.",
     switch = FilterSwitch.HIDE_SEARCH_PROMOTIONS,
+)
+
+val HideAppRecommendationsPatch = streamSwitchPatch(
+    name = "Hide app recommendations",
+    description = "Hides You might also like, More apps to try, Featured stories, and Community posts shelves on app pages.",
+    switch = FilterSwitch.HIDE_APP_RECOMMENDATIONS,
 )
 
 val SortSearchResultsPatch = patch(
@@ -661,6 +668,7 @@ val PlayStorePatches = arrayOf(
     HideLiveOpsPatch,
     HidePreRegistrationGamesPatch,
     HideSearchPromotionsPatch,
+    HideAppRecommendationsPatch,
     SortSearchResultsPatch,
     HideNotificationBadgePatch,
     HideHelpFeedbackPatch,

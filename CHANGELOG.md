@@ -4,6 +4,11 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.50
+
+- **Google Play Store (`55.1.11-34`)**
+  - Added **Hide app recommendations** to filter *You might also like*, *More apps to try*, *Featured stories*, and *Community posts* shelves in Play Store streams.
+
 ## 1.0.49
 
 - **Instagram (`459.1.0.56.68`)**

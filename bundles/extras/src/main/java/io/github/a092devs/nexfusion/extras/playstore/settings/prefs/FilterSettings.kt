@@ -45,6 +45,7 @@ enum class FilterSwitch(
     HIDE_LIVE_OPS("hide_live_ops", FilterCategory.CONTENT),
     HIDE_PRE_REGISTRATION_GAMES("hide_pre_registration_games", FilterCategory.CONTENT),
     HIDE_SEARCH_PROMOTIONS("hide_search_promotions", FilterCategory.CONTENT),
+    HIDE_APP_RECOMMENDATIONS("hide_app_recommendations", FilterCategory.CONTENT),
     SORT_SEARCH_RESULTS("sort_search_results", FilterCategory.CONTENT),
     HIDE_SHORTS_AND_DRAMAS(
         "hide_shorts_and_dramas",
