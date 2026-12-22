@@ -655,15 +655,30 @@ internal object DiscordValencedPlugins {
             val latestVer = plugin.optJSONObject("channels")?.optString(channel)?.takeIf { it.isNotEmpty() && versions.has(it) }
                 ?: versions.keys().asSequence().sortedWith(::compareVersionsDesc).firstOrNull()
                 ?: continue
+            val latestObj = versions.optJSONObject(latestVer) ?: continue
+            val channelVer = plugin.optJSONObject("channels")?.optString(channel)?.takeIf { it.isNotEmpty() }
             if (compareVersionsDesc(latestVer, currentVer) < 0) {
+                val blocker = if (held) {
+                    mapOf(
+                        "type" to "unresolved",
+                        "id" to id,
+                        "reason" to "held",
+                        "installed" to currentVer,
+                        "range" to latestVer,
+                    )
+                } else null
                 updates.add(
                     mapOf(
                         "id" to id,
-                        "current" to currentVer,
-                        "latest" to latestVer,
-                        "repo" to repoUrl,
+                        "installed" to currentVer,
+                        "available" to latestVer,
                         "channel" to channel,
-                        "held" to held,
+                        "channelVersion" to channelVer?.takeIf { it != latestVer },
+                        "repo" to repoUrl,
+                        "size" to latestObj.optLong("size", 0L),
+                        "includes" to emptyList<Map<String, Any?>>(),
+                        "warnings" to emptyList<Map<String, Any?>>(),
+                        "blocker" to blocker,
                     ),
                 )
             }

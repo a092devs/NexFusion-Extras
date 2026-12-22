@@ -29,6 +29,7 @@ internal class MediaExtractor(
     private val liveTreeListGetter: Method? = null,
     private val liveTreeClassGetter: Method? = null,
     private val liveTreeStringGetter: Method? = null,
+    private val liveTreeNodeGetter: Method? = null,
     private val log: (String) -> Unit,
 ) {
     constructor(
@@ -43,6 +44,7 @@ internal class MediaExtractor(
         liveTreeListGetter: Method? = null,
         liveTreeClassGetter: Method? = null,
         liveTreeStringGetter: Method? = null,
+        liveTreeNodeGetter: Method? = null,
         log: (String) -> Unit,
     ) : this(
         mediaClass,
@@ -58,6 +60,7 @@ internal class MediaExtractor(
         liveTreeListGetter?.apply { isAccessible = true },
         liveTreeClassGetter?.apply { isAccessible = true },
         liveTreeStringGetter?.apply { isAccessible = true },
+        liveTreeNodeGetter?.apply { isAccessible = true },
         log,
     )
 
@@ -122,6 +125,18 @@ internal class MediaExtractor(
                 }
                 .distinctBy { it.url }
                 .sortedByDescending { it.width.toLong() * it.height }
+        }.ifEmpty {
+            val imgNode = getByHash(liveTreeNodeGetter, media, IMAGE_VERSIONS2_HASH)
+            val candidates = (imgNode?.let { getByHash(liveTreeListGetter, it, CANDIDATES_HASH) as? List<*> }).orEmpty()
+            candidates.mapNotNull { candidate ->
+                candidate ?: return@mapNotNull null
+                val url = (runCatching { invoke(candidate, "getUrl") as? String }.getOrNull())
+                    ?: (getByHash(liveTreeStringGetter, candidate, URL_HASH) as? String)
+                    ?: return@mapNotNull null
+                val w = runCatching { invoke(candidate, "getWidth") as? Int }.getOrNull() ?: 0
+                val h = runCatching { invoke(candidate, "getHeight") as? Int }.getOrNull() ?: 0
+                Variant(url, w, h)
+            }.distinctBy { it.url }.sortedByDescending { it.width.toLong() * it.height }
         }
         val manifest = (get(dashManifestGetter, media) as? String)
             ?: (getByHash(liveTreeStringGetter, media, VIDEO_DASH_MANIFEST_HASH) as? String)
@@ -152,12 +167,28 @@ internal class MediaExtractor(
         runCatching { it.invoke(owner) }.onFailure { e -> log("${it.name} failed: $e") }.getOrNull()
     }
 
+    private fun unwrapLiveTreeTarget(getter: Method, owner: Any): Any? {
+        if (getter.declaringClass.isInstance(owner)) return owner
+        var c: Class<*>? = owner.javaClass
+        while (c != null && c != Any::class.java) {
+            for (f in fields(c)) {
+                if (getter.declaringClass.isAssignableFrom(f.type)) {
+                    f.get(owner)?.let { return it }
+                }
+            }
+            c = c.superclass
+        }
+        return null
+    }
+
     private fun getByHash(getter: Method?, owner: Any, hash: Int): Any? = getter?.let {
-        runCatching { it.invoke(owner, hash) }.getOrNull()
+        val target = unwrapLiveTreeTarget(it, owner) ?: return null
+        runCatching { it.invoke(target, hash) }.getOrNull()
     }
 
     private fun getByHashClass(getter: Method?, owner: Any, hash: Int, clazz: Class<*>): Any? = getter?.let {
-        runCatching { it.invoke(owner, hash, clazz) }.getOrNull()
+        val target = unwrapLiveTreeTarget(it, owner) ?: return null
+        runCatching { it.invoke(target, hash, clazz) }.getOrNull()
     }
 
     private companion object {
@@ -165,6 +196,8 @@ internal class MediaExtractor(
         val VIDEO_VERSIONS_HASH = "video_versions".hashCode()
         val IMAGE_VERSIONS2_HASH = "image_versions2".hashCode()
         val VIDEO_DASH_MANIFEST_HASH = "video_dash_manifest".hashCode()
+        val CANDIDATES_HASH = "candidates".hashCode()
+        val URL_HASH = "url".hashCode()
     }
 
     /**

@@ -324,6 +324,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.instagram.android",
                 patches = InstagramPatches,
                 targets = listOf(
+                    AppTarget("460.0.0.45.74"),
                     AppTarget("459.1.0.56.68"),
                     AppTarget("458.0.0.58.163"),
                     AppTarget("457.0.0.55.73"),
@@ -374,6 +375,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.discord",
                 patches = DiscordPatches,
                 targets = listOf(
+                    AppTarget("359.24 - Stable"),
                     AppTarget("359.20 - Stable"),
                     AppTarget("358.15 - Stable"),
                     AppTarget("357.17 - Stable"),
@@ -427,6 +429,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.android.vending",
                 patches = PlayStorePatches,
                 targets = listOf(
+                    AppTarget("55.1.15-34 [0] [PR] 1047245551"),
                     AppTarget("55.1.11-34 [0] [PR] 1043531870"),
                     AppTarget("54.9.11-34 [0] [PR] 1037598933"),
                 ),

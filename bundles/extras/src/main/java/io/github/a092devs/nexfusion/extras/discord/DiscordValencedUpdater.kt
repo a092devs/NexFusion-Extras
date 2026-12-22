@@ -18,7 +18,7 @@ internal object DiscordConstants {
     const val MAIN_SCRIPT_FILE = "valenced.bundle"
     const val MANIFEST_FILE = "manifest.json"
     const val LOADER_NAME = "ValencedAndroid"
-    const val FALLBACK_VERSION = "1.3.0"
+    const val FALLBACK_VERSION = "1.4.3"
     const val DEFAULT_BUNDLE_URL =
         "https://github.com/Valenced/valenced/releases/latest/download/valenced.bundle"
     const val DEFAULT_MANIFEST_URL =
@@ -34,7 +34,7 @@ internal object DiscordValencedUpdater {
     private const val BUNDLE_ETAG_FILE = "bundle_etag.txt"
     private const val MANIFEST_ETAG_FILE = "manifest_etag.txt"
     private const val BUNDLE_REV_FILE = "bundled_revision.txt"
-    private const val BUNDLED_REVISION = "1.3.0-main-f028f81-2"
+    private const val BUNDLED_REVISION = "1.4.3-main-1919252-1"
     private const val BUNDLED_BUNDLE_RES = "valenced/valenced.bundle"
     private const val BUNDLED_MANIFEST_RES = "valenced/manifest.json"
     private const val CONFIG_FILE = "loader.json"

@@ -4,6 +4,18 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.51
+
+- **Discord (`359.24 - Stable`)**
+  - Added compatibility for **Discord `359.24 - Stable`**.
+  - Updated **Valenced** to **`1.4.3`** (includes Discord 357/358/359 support, `SliderProps` and bound constructor fixes, and UI/error boundary improvements).
+  - Fixed **Check for updates** in Valenced Plugins settings failing with a "Failed to check for plugin updates" error.
+- **Instagram (`460.0.0.45.74`)**
+  - Added compatibility for **Instagram `460.0.0.45.74`**.
+  - Fixed media download LiveTree extraction on `460.0.0.45.74`.
+- **Google Play Store (`55.1.15-34`)**
+  - Added compatibility for **Google Play Store `55.1.15-34 [0] [PR] 1047245551`**.
+
 ## 1.0.50
 
 - **Google Play Store (`55.1.11-34`)**

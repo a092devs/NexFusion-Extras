@@ -875,10 +875,15 @@ val DownloadMedia = patch(
         runCatching(find).onFailure { PatcherLog.error(it) { "$name not found" } }.getOrNull()
     val mediaClass = optional("Media class") { ::mediaClassRef.clazz }
     val liveTreeListGetter = runCatching { ::mediaLiveTreeListGetter.method.apply { isAccessible = true } }.getOrNull()
-    val liveTreeClassGetter = runCatching { ::mediaLiveTreeClassGetter.method.apply { isAccessible = true } }.getOrNull()
     val liveTreeNodeGetter = runCatching { ::mediaLiveTreeNodeGetter.method.apply { isAccessible = true } }.getOrNull()
     val liveTreeStringGetter = runCatching { ::liveTreeStringGetter.method.apply { isAccessible = true } }.getOrNull()
-    val hasLiveTree = liveTreeListGetter != null && liveTreeClassGetter != null
+    val hasLiveTreeClassMethod = mediaClass?.declaredMethods?.any {
+        it.parameterCount == 2 && it.parameterTypes[0] == Int::class.javaPrimitiveType && it.parameterTypes[1] == Class::class.java
+    } == true
+    val liveTreeClassGetter =
+        if (!hasLiveTreeClassMethod && liveTreeListGetter != null && liveTreeNodeGetter != null && liveTreeStringGetter != null) null
+        else runCatching { ::mediaLiveTreeClassGetter.method.apply { isAccessible = true } }.getOrNull()
+    val hasLiveTree = liveTreeListGetter != null && (liveTreeClassGetter != null || (liveTreeNodeGetter != null && liveTreeStringGetter != null))
     val extractor = MediaExtractor(
         classLoader,
         mediaClass,
@@ -891,6 +896,7 @@ val DownloadMedia = patch(
         liveTreeListGetter,
         liveTreeClassGetter,
         liveTreeStringGetter,
+        liveTreeNodeGetter,
         ::log,
     )
     val dialog = InstagramDialog(
