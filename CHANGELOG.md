@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.53
+
+- **LinkedIn**
+  - Unified all LinkedIn patches under a single **NexFusion settings** toggle in NexFusion Manager.
+  - Added an in-app **NexFusion Settings** dialog accessible by long-pressing the **Home** bottom navigation tab, with search, grouped toggles, long-press option details, and quick app restart.
+
 ## 1.0.52
 
 - **LinkedIn (`4.1.1288`)**

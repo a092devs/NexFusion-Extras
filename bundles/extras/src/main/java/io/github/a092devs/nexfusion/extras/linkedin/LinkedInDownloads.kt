@@ -51,6 +51,7 @@ private fun IHook.installSduiMediaCollectorHook() {
         if (targets.isEmpty()) return
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.downloadMedia) return
                 val component = param.args.firstOrNull { it != null && it.javaClass.name.contains("Component") } ?: return
                 collectMediaFromComponent(component)
             }
@@ -104,6 +105,7 @@ private fun IHook.installSduiFragmentLifecycleHooks() {
             onResumeMethods.forEach { method ->
                 XposedBridge.hookMethod(method, object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
+                        if (!LinkedInFeatureState.downloadMedia) return
                         SduiMediaDownloadManager.onFragmentResumed(param.thisObject)
                     }
                 })
@@ -117,6 +119,7 @@ private fun IHook.installSduiFragmentLifecycleHooks() {
             onPauseMethods.forEach { method ->
                 XposedBridge.hookMethod(method, object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
+                        if (!LinkedInFeatureState.downloadMedia) return
                         SduiMediaDownloadManager.onFragmentPaused(param.thisObject)
                     }
                 })
@@ -451,6 +454,7 @@ private fun IHook.installMediaViewerPresenterHooks() {
             if (onBindMethods.isEmpty()) continue
             val hook = object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!LinkedInFeatureState.downloadMedia) return
                     val viewData = param.args.getOrNull(0) ?: return
                     val binding = param.args.getOrNull(1) ?: return
                     attachLegacyDownloadOverlay(viewData, binding)

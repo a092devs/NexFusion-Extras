@@ -20,11 +20,13 @@ val SanitizeShareLinks = patch(
     use = false,
 ) {
     hookBefore("Landroid/content/ClipboardManager;->setPrimaryClip(Landroid/content/ClipData;)V") { param ->
+        if (!LinkedInFeatureState.sanitizeShareLinks) return@hookBefore
         val clip = param.args.getOrNull(0) as? ClipData ?: return@hookBefore
         param.args[0] = cleanClip(clip)
     }
 
     hookBefore("Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;") { param ->
+        if (!LinkedInFeatureState.sanitizeShareLinks) return@hookBefore
         if (param.args.getOrNull(0) != Intent.EXTRA_TEXT) return@hookBefore
         val value = param.args.getOrNull(1) as? String ?: return@hookBefore
         param.args[1] = LinkCleaner.clean(value)
@@ -45,6 +47,7 @@ val OpenLinksDirectly = patch(
             if (constructor.parameterTypes.firstOrNull() != Uri::class.java) continue
             XposedBridge.hookMethod(constructor, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!LinkedInFeatureState.openLinksDirectly) return
                     val uri = param.args.getOrNull(0) as? Uri ?: return
                     param.args[0] = unwrapSafetyUrl(uri)
                 }
@@ -62,7 +65,10 @@ val OpenLinksDirectly = patch(
                 it.parameterTypes.size == 1 && it.parameterTypes[0] == String::class.java
         } ?: throw NoSuchMethodException("RichTextUtils.getLinkShimmingLink(String)")
         XposedBridge.hookMethod(shim, object : XC_MethodReplacement() {
-            override fun replaceHookedMethod(param: MethodHookParam) = param.args[0]
+            override fun replaceHookedMethod(param: MethodHookParam): Any? {
+                if (!LinkedInFeatureState.openLinksDirectly) return XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args)
+                return param.args[0]
+            }
         })
     } catch (t: Throwable) {
         PatcherLog.info(t) { "NexFusion: LinkedIn RichTextUtils.getLinkShimmingLink not found" }
@@ -86,6 +92,7 @@ val BlockTracking = patch(
         for (method in methods) {
             XposedBridge.hookMethod(method, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!LinkedInFeatureState.blockTracking) return
                     param.setResult(null)
                 }
             })
@@ -104,7 +111,12 @@ val AnonymousProfileViewing = patch(
         val trackingCls = classLoader.loadClass("com.linkedin.android.profile.components.tracking.ProfileTrackingFeatureImpl")
         for (m in trackingCls.declaredMethods) {
             if (m.name.contains("sendCustomProfileViewEvent")) {
-                XposedBridge.hookMethod(m, XC_MethodReplacement.DO_NOTHING)
+                XposedBridge.hookMethod(m, object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (!LinkedInFeatureState.anonymousProfileViewing) return
+                        param.result = null
+                    }
+                })
             }
         }
     }
@@ -115,6 +127,7 @@ val AnonymousProfileViewing = patch(
             if (m.name == "send") {
                 XposedBridge.hookMethod(m, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (!LinkedInFeatureState.anonymousProfileViewing) return
                         val event = param.args.firstOrNull()?.toString() ?: ""
                         if (event.contains("ProfileViewEvent") || event.contains("profile_view")) {
                             param.result = null
@@ -124,6 +137,7 @@ val AnonymousProfileViewing = patch(
             } else if (m.name == "sendViaLiTracker") {
                 XposedBridge.hookMethod(m, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (!LinkedInFeatureState.anonymousProfileViewing) return
                         val eventName = param.args.firstOrNull()?.toString() ?: ""
                         val event = param.args.getOrNull(1)?.toString() ?: ""
                         if (eventName.contains("ProfileView") || event.contains("profile")) {
@@ -141,6 +155,7 @@ val AnonymousProfileViewing = patch(
             if (m.name == "sendViaTfe") {
                 XposedBridge.hookMethod(m, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (!LinkedInFeatureState.anonymousProfileViewing) return
                         val eventName = param.args.firstOrNull()?.toString() ?: ""
                         val event = param.args.getOrNull(2)?.toString() ?: ""
                         if (eventName.contains("ProfileView") || event.contains("profile")) {
@@ -153,7 +168,7 @@ val AnonymousProfileViewing = patch(
     }
 }
 
-val LinkedInPatches = arrayOf(
+private val AllLinkedInPatches = arrayOf(
     DownloadMedia,
     DocumentPdfDownload,
     SanitizeShareLinks,
@@ -177,9 +192,19 @@ val LinkedInPatches = arrayOf(
     SwipeFeeds,
     CopyText,
     ViewerTapToHide,
-    MaterialYouTheme,
-    PitchBlackTheme,
 )
+
+val LinkedInNexFusionSettings = patch(
+    name = "NexFusion settings",
+    description = "Adds NexFusion settings inside LinkedIn (long-press the Home tab) to toggle all LinkedIn features without leaving the app.",
+    use = true,
+) {
+    LinkedInFeatureState.syncFromPrefs(appContext)
+    LinkedInSettings.ensureHooked(classLoader)
+    dependsOn(*AllLinkedInPatches)
+}
+
+val LinkedInPatches = arrayOf(LinkedInNexFusionSettings)
 
 /** Hooks [descriptor] with a before callback, skipping targets this LinkedIn version does not have. */
 private fun IHook.hookBefore(descriptor: String, body: (MethodHookParam) -> Unit) {

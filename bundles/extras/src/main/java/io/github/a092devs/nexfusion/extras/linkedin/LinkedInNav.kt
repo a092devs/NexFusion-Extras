@@ -30,6 +30,7 @@ val KeepFeed = patch(
 
         XposedBridge.hookMethod(method, object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.keepFeed) return
                 val orig = param.result as? Long ?: return
                 if (orig <= 0L) return
                 val stack = Thread.currentThread().stackTrace
@@ -84,6 +85,7 @@ private fun IHook.installNavigationBarFilter() {
         if (getTabs != null) {
             XposedBridge.hookMethod(getTabs, object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!LinkedInFeatureState.customizeNavigationBar) return
                     val tabs = param.result as? List<*> ?: return
                     param.result = filterHomeTabs(tabs)
                 }
@@ -101,6 +103,7 @@ private fun IHook.installNavigationBarFilter() {
         if (setItems != null) {
             XposedBridge.hookMethod(setItems, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!LinkedInFeatureState.customizeNavigationBar) return
                     val tabs = param.args[0] as? List<*> ?: return
                     param.args[0] = filterHomeTabs(tabs)
                 }
@@ -145,7 +148,11 @@ private fun getTabIdentifier(tab: Any): String {
 
 private val preparedBars = WeakHashMap<ViewGroup, Boolean>()
 
+private var tabArrangementHookInstalled = false
+
 private fun IHook.installTabArrangementHook(hideLabels: Boolean, hideBadges: Boolean) {
+    if (tabArrangementHookInstalled) return
+    tabArrangementHookInstalled = true
     try {
         val barClass = classLoader.loadClass("com.linkedin.android.home.bottomnav.SlimBottomBar")
         val resize = barClass.declaredMethods.firstOrNull {
@@ -158,10 +165,10 @@ private fun IHook.installTabArrangementHook(hideLabels: Boolean, hideBadges: Boo
                 val row = findChildById(bar, "bb_slim_bottom_bar_item_container") as? ViewGroup ?: return
                 if (preparedBars.put(row, true) == null) {
                     row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                        arrangeTabs(row, hideLabels, hideBadges)
+                        arrangeTabs(row, LinkedInFeatureState.hideTabLabels, LinkedInFeatureState.hideTabBadges)
                     }
                 }
-                arrangeTabs(row, hideLabels, hideBadges)
+                arrangeTabs(row, LinkedInFeatureState.hideTabLabels, LinkedInFeatureState.hideTabBadges)
             }
         })
     } catch (t: Throwable) {
@@ -218,6 +225,7 @@ val SwipeFeeds = patch(
         val swipeHandler = FeedSwipeGestureHandler()
         XposedBridge.hookMethod(dispatchTouch, object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.swipeFeeds) return
                 val view = param.thisObject as? View ?: return
                 val event = param.args[0] as? MotionEvent ?: return
                 swipeHandler.onTouch(view, event)

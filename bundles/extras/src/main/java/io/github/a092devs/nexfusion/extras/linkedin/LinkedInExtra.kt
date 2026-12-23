@@ -1,13 +1,6 @@
 package io.github.a092devs.nexfusion.extras.linkedin
 
 import android.content.Context
-import android.content.res.ColorStateList
-import android.content.res.Resources
-import android.content.res.TypedArray
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import io.github.a092devs.nexfusion.compat.XC_MethodHook
 import io.github.a092devs.nexfusion.compat.XC_MethodHook.MethodHookParam
 import io.github.a092devs.nexfusion.compat.XposedBridge
@@ -42,6 +35,7 @@ val HideSponsoredMessages = patch(
             constructor,
             object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!LinkedInFeatureState.hideSponsoredMessages) return
                     val conversations = param.args.getOrNull(0) as? List<*> ?: return
                     param.args[0] = conversations.filterNot(::isSponsoredConversation)
                 }
@@ -69,6 +63,7 @@ val GhostNoTypingIndicator = patch(
         if (targets.isEmpty()) throw NoSuchMethodException("sendTypingIndicator(...)")
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.ghostNoTypingIndicator) return
                 param.result = success.invoke(null, null as Any?)
             }
         }
@@ -95,6 +90,7 @@ val GhostNoReadReceipts = patch(
         val liveDataClass = classLoader.loadClass("androidx.lifecycle.MutableLiveData")
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.ghostNoReadReceipts) return
                 if (param.args.getOrNull(1) != true) return
                 if (!calledFromChatList()) return
                 param.result = liveDataClass.getDeclaredConstructor().newInstance()
@@ -121,6 +117,7 @@ val DisableDoubleTapLike = patch(
         if (targets.isEmpty()) throw NoSuchMethodException("ClickActions(ActionListViewData x3)")
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.disableDoubleTapLike) return
                 param.args[2] = null
             }
         }
@@ -135,7 +132,7 @@ val HideFeedAds = patch(
     description = "Removes promoted posts from the feed, in the server-driven and legacy lists.",
     use = false,
 ) {
-    hookSduiTransformer { component -> isSponsoredComponent(component) }
+    hookSduiTransformer { component -> LinkedInFeatureState.hideFeedAds && isSponsoredComponent(component) }
 
     // Legacy feed: the model filter rebuilds the collection through copyWithNewElements.
     try {
@@ -146,6 +143,7 @@ val HideFeedAds = patch(
         if (targets.isEmpty()) throw NoSuchMethodException("CollectionTemplate.copyWithNewElements(List)")
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.hideFeedAds) return
                 val updates = param.args.getOrNull(0) as? List<*> ?: return
                 param.args[0] = filterSponsoredUpdates(updates)
             }
@@ -161,7 +159,7 @@ val HideSuggestedPosts = patch(
     description = "Removes \"Suggested\" posts from outside your network from the feed.",
     use = false,
 ) {
-    hookSduiTransformer { component -> isSuggestedComponent(component) }
+    hookSduiTransformer { component -> LinkedInFeatureState.hideSuggestedPosts && isSuggestedComponent(component) }
 }
 
 val HidePromotedJobs = patch(
@@ -169,7 +167,7 @@ val HidePromotedJobs = patch(
     description = "Removes promoted job listings from the Jobs tab and job search.",
     use = false,
 ) {
-    hookSduiTransformer { component -> isPromotedJobComponent(component) }
+    hookSduiTransformer { component -> LinkedInFeatureState.hidePromotedJobs && isPromotedJobComponent(component) }
 }
 
 val HidePremiumUpsells = patch(
@@ -177,7 +175,7 @@ val HidePremiumUpsells = patch(
     description = "Removes Premium and AI upsell cards and banners, including on profiles and the Me panel.",
     use = false,
 ) {
-    hookSduiTransformer { component -> isPremiumUpsellComponent(component) }
+    hookSduiTransformer { component -> LinkedInFeatureState.hidePremiumUpsells && isPremiumUpsellComponent(component) }
 
     try {
         val navPanelTransformer = classLoader.loadClass("com.linkedin.android.home.navpanel.HomeNavPanelTransformer")
@@ -186,6 +184,7 @@ val HidePremiumUpsells = patch(
         }
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.hidePremiumUpsells) return
                 param.args[0] = null
             }
         }
@@ -201,7 +200,7 @@ val ExpandPosts = patch(
     use = false,
 ) {
     registerSduiTransformer { component, viewName, payload ->
-        if (viewName == "feed-commentary" && payload != null) {
+        if (LinkedInFeatureState.expandPosts && viewName == "feed-commentary" && payload != null) {
             expandCommentary(component, payload)
         } else null
     }
@@ -212,67 +211,7 @@ val FeedFilters = patch(
     description = "Filters celebrations, job cards, reposts, videos, reaction counts, AI coach prompts, puzzle games, recommendations, and new posts pills.",
     use = false,
 ) {
-    hookSduiTransformer { component -> isFeedFilteredComponent(component) }
-}
-
-val PitchBlackTheme = patch(
-    name = "Pitch black theme",
-    description = "Replaces the dark mode gray backgrounds with pure AMOLED pitch black (#000000).",
-    use = false,
-) {
-    val colors = LinkedInPitchBlackColors()
-
-    PorterDuffColorFilter::class.java.getConstructor(Int::class.javaPrimitiveType, PorterDuff.Mode::class.java).hookMethod {
-        before { it.args[0] = colors.map(it.args[0] as Int) }
-    }
-    ColorStateList::class.java.getMethod("getColorForState", IntArray::class.java, Int::class.javaPrimitiveType).hookMethod {
-        after { param ->
-            param.result = colors.map(param.result as Int)
-        }
-    }
-    Color::class.java.getMethod("parseColor", String::class.java).hookMethod {
-        after { it.result = colors.map(it.result as Int) }
-    }
-    Paint::class.java.getMethod("setColor", Int::class.javaPrimitiveType).hookMethod {
-        before { it.args[0] = colors.map(it.args[0] as Int) }
-    }
-    Resources::class.java.getMethod("getColor", Int::class.javaPrimitiveType, Resources.Theme::class.java).hookMethod {
-        after { it.result = colors.map(it.result as Int) }
-    }
-    TypedArray::class.java.getMethod("getColor", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).hookMethod {
-        after { it.result = colors.map(it.result as Int) }
-    }
-}
-
-val MaterialYouTheme = patch(
-    name = "Material You theme",
-    description = "Applies dynamic wallpaper colors to LinkedIn accents and card backgrounds on Android 12+.",
-    use = false,
-) {
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-        val colors = LinkedInMaterialYouColors(appContext)
-
-        PorterDuffColorFilter::class.java.getConstructor(Int::class.javaPrimitiveType, PorterDuff.Mode::class.java).hookMethod {
-            before { it.args[0] = colors.map(it.args[0] as Int) }
-        }
-        ColorStateList::class.java.getMethod("getColorForState", IntArray::class.java, Int::class.javaPrimitiveType).hookMethod {
-            after { param ->
-                param.result = colors.map(param.result as Int)
-            }
-        }
-        Color::class.java.getMethod("parseColor", String::class.java).hookMethod {
-            after { it.result = colors.map(it.result as Int) }
-        }
-        Paint::class.java.getMethod("setColor", Int::class.javaPrimitiveType).hookMethod {
-            before { it.args[0] = colors.map(it.args[0] as Int) }
-        }
-        Resources::class.java.getMethod("getColor", Int::class.javaPrimitiveType, Resources.Theme::class.java).hookMethod {
-            after { it.result = colors.map(it.result as Int) }
-        }
-        TypedArray::class.java.getMethod("getColor", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).hookMethod {
-            after { it.result = colors.map(it.result as Int) }
-        }
-    }
+    hookSduiTransformer { component -> LinkedInFeatureState.feedFilters && isFeedFilteredComponent(component) }
 }
 
 private val sduiPredicates = mutableListOf<(Any) -> Boolean>()
@@ -486,20 +425,6 @@ private fun expandCommentary(component: Any, payload: ByteArray): Any? {
     }.getOrNull()
 }
 
-private class LinkedInPitchBlackColors {
-    fun map(color: Int): Int {
-        val rgb = color and 0xFFFFFF
-        val alpha = color and -0x1000000
-        val mappedRgb = when (rgb) {
-            0x1B1F23 -> 0x000000 // AMOLED_CANVAS
-            0x1D2226 -> 0x0D0D0D // AMOLED_CARD
-            0x293037, 0x293138 -> 0x1A1A1A // AMOLED_TINT
-            else -> rgb
-        }
-        return alpha or mappedRgb
-    }
-}
-
 /** viewTracking.metadata[] contains a TrackingMetadata whose sponsoredData is set. */
 private fun hasSponsoredTracking(viewTracking: Any?): Boolean {
     val metadata = callOrNull(viewTracking, "getMetadataList") as? List<*> ?: return false
@@ -555,55 +480,5 @@ internal fun callOrNull(target: Any?, name: String): Any? {
         cls.methods.filter { it.parameterTypes.isEmpty() }.associateBy { it.name }
     }[name] ?: return null
     return runCatching { method.invoke(target) }.getOrNull()
-}
-
-/** Maps LinkedIn's blue palette and Mercado background surfaces to Android 12+ wallpaper dynamic colors. */
-private class LinkedInMaterialYouColors(context: Context) {
-    private fun Context.systemColor(name: String, fallback: Int): Int = try {
-        val id = resources.getIdentifier(name, "color", "android")
-        if (id != 0) getColor(id) else fallback
-    } catch (_: Exception) {
-        fallback
-    }
-
-    private val accentShades = mapOf(
-        0xF6FBFF to "system_accent1_10",
-        0xE8F3FF to "system_accent1_50",
-        0xD0E8FF to "system_accent1_100",
-        0xD2E9FF to "system_accent1_100",
-        0xA8D4FF to "system_accent1_200",
-        0xAAD6FF to "system_accent1_200",
-        0x70B5F9 to "system_accent1_200",
-        0x71B7FB to "system_accent1_200",
-        0x378FE9 to "system_accent1_400",
-        0x0A66C2 to "system_accent1_600",
-        0x004182 to "system_accent1_700",
-        0x09223B to "system_accent1_800",
-        0x0A2037 to "system_accent1_900",
-    )
-
-    private val backgroundShades = mapOf(
-        0x1B1F23 to "system_neutral2_800",
-        0x1D2226 to "system_neutral2_800",
-        0x293037 to "system_neutral2_700",
-        0x293138 to "system_neutral2_700",
-        0xF4F2EE to "system_neutral2_50",
-        0xF3F2EF to "system_neutral2_50",
-    )
-
-    private val resolvedColors = buildMap {
-        for ((rgb, name) in accentShades) {
-            put(rgb, context.systemColor(name, rgb or -0x1000000))
-        }
-        for ((rgb, name) in backgroundShades) {
-            put(rgb, context.systemColor(name, rgb or -0x1000000))
-        }
-    }
-
-    fun map(color: Int): Int {
-        val rgb = color and 0xFFFFFF
-        val mapped = resolvedColors[rgb] ?: return color
-        return (color and -0x1000000) or (mapped and 0xFFFFFF)
-    }
 }
 

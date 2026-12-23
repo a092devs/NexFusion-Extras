@@ -21,7 +21,6 @@ val CopyText = patch(
     description = "Long press a post's text to copy all of it, including the part behind \"...more\".",
     use = false,
 ) {
-    CopyPostTextHandler.enabled = true
     ensureSduiTransformerHook()
     try {
         val actionListName = "com.linkedin.sdui.viewdata.action.ActionListViewData"

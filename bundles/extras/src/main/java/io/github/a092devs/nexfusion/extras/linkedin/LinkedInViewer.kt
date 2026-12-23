@@ -79,6 +79,7 @@ private fun IHook.installViewerStateHooks() {
         val viewerTapHandler = ViewerTapHandler()
         XposedBridge.hookMethod(dispatchTouch, object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!LinkedInFeatureState.viewerTapToHide) return
                 val view = param.thisObject as? View ?: return
                 val event = param.args[0] as? MotionEvent ?: return
                 viewerTapHandler.onTouch(view, event)
@@ -343,6 +344,7 @@ private fun IHook.installDocumentCaptureHook() {
         for (constructor in docClass.declaredConstructors) {
             XposedBridge.hookMethod(constructor, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!LinkedInFeatureState.documentPdfDownload) return
                     val args = param.args
                     val documentAsset = args.getOrNull(2)
                     val source = args.getOrNull(3) ?: args.firstOrNull {
