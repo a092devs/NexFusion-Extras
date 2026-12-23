@@ -76,3 +76,41 @@ object metricsTransporter_transmitMethod : Fingerprint(
     parameters = listOf("Lcom/amazon/minerva/client/thirdparty/transport/SerializedBatch;"),
     returnType = "Lcom/amazon/minerva/client/thirdparty/transport/UploadResult;",
 )
+
+object areYouStillWatching_thresholdExceededMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/aavpui/feature/areyoustillwatching/AreYouStillWatchingInteractionTracker;",
+    name = "checkAndResetIfThresholdExceeded",
+    parameters = emptyList(),
+    returnType = "Z",
+)
+
+object areYouStillWatching_trySetPendingMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/aavpui/feature/areyoustillwatching/AreYouStillWatchingInteractionTracker\$Companion;",
+    name = "trySetPending",
+    parameters = emptyList(),
+    returnType = "Z",
+)
+
+object contextualButtonModel_initMethod : Fingerprint(
+    definingClass = "Lcom/amazon/video/sdk/chrome/playbackfeature/v2/context/controllers/contexualbuttons/model/ContextualButtonModel;",
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf(
+        "Lcom/amazon/video/sdk/chrome/playbackfeature/v2/context/controllers/contexualbuttons/model/ContextualButtonType;",
+        "Z",
+        "Z",
+        "Lkotlin/jvm/functions/Function0;",
+        "Ljava/lang/Long;",
+        "Ljava/lang/String;",
+        "Ljava/lang/String;",
+        "Ljava/lang/Integer;",
+        "Lkotlin/jvm/functions/Function0;",
+    ),
+)
+
+object legacySkipSceneButton_showMethod : Fingerprint(
+    definingClass = "Lcom/amazon/avod/playbackclient/skipscene/SkipSceneButton;",
+    name = "show",
+    parameters = listOf("Lcom/amazon/atvtransitiontimecodeservice/types/ElementType;"),
+    returnType = "V",
+)

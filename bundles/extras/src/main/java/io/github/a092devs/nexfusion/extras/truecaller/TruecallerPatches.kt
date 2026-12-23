@@ -26,8 +26,10 @@ import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_pr
 import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_premiumTierMethod
 import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_productKindMethod
 import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_queueSearchReportMethod
+import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_reportSenderMethod
 import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_shouldSendProfileViewMethod
 import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_shouldShowAdsMethod
+import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_typingSenderMethod
 import io.github.a092devs.nexfusion.extras.truecaller.fingerprints.truecaller_updateManagerFutureMethod
 import java.util.concurrent.CompletableFuture
 import io.github.a092devs.nexfusion.patch
@@ -231,11 +233,49 @@ val StopContactUploadPatch = patch(
     }
 }
 
+val HideTypingStatusPatch = patch(
+    name = "Hide typing status",
+    description = "Stops Truecaller chats from showing others that you are typing.",
+    use = false,
+) {
+    runCatching {
+        truecaller_typingSenderMethod.hookMethod(XC_MethodReplacement.returnConstant(null))
+        PatcherLog.info { "Truecaller: Hide typing status hook registered" }
+    }.onFailure {
+        PatcherLog.error(it) { "Truecaller: Hide typing status hook failed" }
+    }
+}
+
+val PrivateReadReceiptsPatch = patch(
+    name = "Private read receipts",
+    description = "Stops sending read receipts in Truecaller chats while still showing when others read yours.",
+    use = false,
+) {
+    runCatching {
+        truecaller_reportSenderMethod.hookMethod {
+            before { param ->
+                val reportType = param.args.getOrNull(0) as? Enum<*> ?: return@before
+                if (reportType.name == "RECEIVED") return@before
+                val sendResultClass = XposedHelpers.findClass(
+                    "com.truecaller.messaging.transport.im.SendResult",
+                    param.thisObject?.javaClass?.classLoader ?: classLoader,
+                )
+                param.result = XposedHelpers.getStaticObjectField(sendResultClass, "SUCCESS")
+            }
+        }
+        PatcherLog.info { "Truecaller: Private read receipts hook registered" }
+    }.onFailure {
+        PatcherLog.error(it) { "Truecaller: Private read receipts hook failed" }
+    }
+}
+
 val TruecallerPatches = arrayOf(
     EnablePremiumPatch,
     DisableAdsPatch,
     HideAfterCallScreenPatch,
     AnonymousProfileViewingPatch,
+    HideTypingStatusPatch,
+    PrivateReadReceiptsPatch,
     StopContactUploadPatch,
     DisableTelemetryPatch,
     DisableUpdatePromptsPatch,

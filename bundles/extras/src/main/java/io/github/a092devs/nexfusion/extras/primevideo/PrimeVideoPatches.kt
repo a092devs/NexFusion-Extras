@@ -10,6 +10,10 @@ import io.github.a092devs.nexfusion.compat.XC_MethodReplacement
 import io.github.a092devs.nexfusion.compat.XposedBridge
 import io.github.a092devs.nexfusion.compat.XposedHelpers
 import io.github.a092devs.nexfusion.extras.common.installScreenshotBypass
+import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.areYouStillWatching_thresholdExceededMethod
+import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.areYouStillWatching_trySetPendingMethod
+import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.contextualButtonModel_initMethod
+import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.legacySkipSceneButton_showMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIChatConfig_computeEnabledMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIChatConfig_computeMobileCompanionMethod
 import io.github.a092devs.nexfusion.extras.primevideo.fingerprints.lighthouseAIChatConfig_isEnabledMethod
@@ -235,8 +239,75 @@ val EnableScreenshotsPatch = patch(
     PatcherLog.info { "Prime Video: Enable screenshots hooks registered" }
 }
 
+val AutoSkipIntroRecapPatch = patch(
+    name = "Auto-skip intro and recap",
+    description = "Automatically presses Skip Intro and Skip Recap buttons during playback.",
+    use = false,
+) {
+    runCatching {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val seenKeys = LinkedHashSet<String>()
+        fun firstPress(key: String): Boolean = synchronized(seenKeys) {
+            if (seenKeys.size > 64) seenKeys.clear()
+            seenKeys.add(key)
+        }
+
+        contextualButtonModel_initMethod.hookMethod {
+            after { param ->
+                val type = param.args.getOrNull(0)?.toString() ?: return@after
+                if (type != "SKIP_INTRO" && type != "SKIP_RECAP") return@after
+                val targetPlayhead = param.args.getOrNull(4)
+                val onClick = param.args.getOrNull(8) ?: return@after
+                if (!firstPress("pv:$type:$targetPlayhead")) return@after
+                mainHandler.postDelayed({
+                    runCatching { XposedHelpers.callMethod(onClick, "invoke") }
+                }, 250L)
+            }
+        }
+
+        legacySkipSceneButton_showMethod.hookMethod {
+            before { param ->
+                val button = param.thisObject ?: return@before
+                val type = param.args.getOrNull(0)?.toString() ?: return@before
+                if (!type.contains("INTRO") && !type.contains("RECAP")) return@before
+                if (!firstPress("pv-legacy:$type:${System.identityHashCode(button)}")) return@before
+                mainHandler.postDelayed({
+                    runCatching {
+                        val target = button.javaClass.declaredFields
+                            .firstOrNull { android.view.View::class.java.isAssignableFrom(it.type) }
+                            ?.apply { isAccessible = true }
+                            ?.get(button) as? android.view.View
+                            ?: (button as? android.view.View)
+                        target?.performClick()
+                    }
+                }, 250L)
+            }
+        }
+        PatcherLog.info { "Prime Video: Auto-skip intro and recap hooks registered" }
+    }.onFailure {
+        PatcherLog.error(it) { "Prime Video: Auto-skip intro and recap hook failed" }
+    }
+}
+
+val SkipStillWatchingPatch = patch(
+    name = "Skip Are you still watching",
+    description = "Stops Prime Video from pausing autoplay to ask whether you are still watching.",
+    use = false,
+) {
+    runCatching {
+        val returnFalse = XC_MethodReplacement.returnConstant(false)
+        areYouStillWatching_thresholdExceededMethod.hookMethod(returnFalse)
+        areYouStillWatching_trySetPendingMethod.hookMethod(returnFalse)
+        PatcherLog.info { "Prime Video: Skip Are you still watching hooks registered" }
+    }.onFailure {
+        PatcherLog.error(it) { "Prime Video: Skip Are you still watching hook failed" }
+    }
+}
+
 val PrimeVideoPatches = arrayOf(
     SkipAdsPatch,
+    AutoSkipIntroRecapPatch,
+    SkipStillWatchingPatch,
     EnableScreenshotsPatch,
     DisableAIPatch,
     BlockAnalyticsTrackingPatch,

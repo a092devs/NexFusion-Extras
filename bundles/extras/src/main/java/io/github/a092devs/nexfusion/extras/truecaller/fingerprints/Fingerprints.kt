@@ -164,3 +164,24 @@ object truecaller_bottomBarTabsMethod : Fingerprint(
         "Z",
     ),
 )
+
+object truecaller_typingSenderMethod : Fingerprint(
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf(
+        "L",
+        "Z",
+        "Lcom/truecaller/api/services/messenger/v1/models/input/InputUserTypingKind;",
+        "L",
+    ),
+)
+
+object truecaller_reportSenderMethod : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Lcom/truecaller/messaging/transport/im/SendResult;",
+    parameters = listOf(
+        "Lcom/truecaller/api/services/messenger/v1/models/input/InputReportType;",
+        "Ljava/lang/String;",
+        "Ljava/lang/Long;",
+        "L",
+    ),
+)

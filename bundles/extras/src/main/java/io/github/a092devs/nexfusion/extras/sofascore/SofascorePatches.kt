@@ -20,6 +20,7 @@ import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascoreGetFo
 import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascoreGetHasServerAdsMethod
 import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascoreInAppMessagingDataCollectionMethod
 import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascoreLoadOrCueVideoMethod
+import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascoreLocalInboxMessagesMethod
 import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascoreOddsEnabledMethod
 import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascoreOddsProvidersDisabledMethod
 import io.github.a092devs.nexfusion.extras.sofascore.fingerprints.sofascorePerformanceMonitoringEnabledMethod
@@ -273,6 +274,20 @@ val SofascoreOpenLinksInBrowserPatch = patch(
     }
 }
 
+val SofascoreHideInboxTipsPatch = patch(
+    name = "Hide inbox tips",
+    description = "Stops Sofascore from adding its own tips to your inbox.",
+    use = false,
+) {
+    runCatching {
+        val unit = runCatching { classLoader.loadClass("kotlin.Unit").getField("INSTANCE").get(null) }.getOrNull()
+        ::sofascoreLocalInboxMessagesMethod.hookMethod(XC_MethodReplacement.returnConstant(unit))
+        PatcherLog.info { "Sofascore: Hide inbox tips hook registered" }
+    }.onFailure {
+        PatcherLog.error(it) { "Sofascore: Hide inbox tips hook failed" }
+    }
+}
+
 val SofascorePatches = arrayOf(
     SofascoreDisableAdsPatch,
     SofascoreEnablePremiumPatch,
@@ -281,6 +296,7 @@ val SofascorePatches = arrayOf(
     SofascoreHideAiInsightsPatch,
     SofascoreHidePredictionsPatch,
     SofascoreBlockMarketingNotificationsPatch,
+    SofascoreHideInboxTipsPatch,
     SofascoreDisableTelemetryPatch,
     SofascoreDisableUpdatePromptsPatch,
     SofascoreTurnOffVideoAutoplayPatch,

@@ -98,6 +98,8 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.amazon.avod.thirdpartyclient",
                 patches = PrimeVideoPatches,
                 targets = listOf(
+                    AppTarget("3.0.484.2547"),
+                    AppTarget("3.0.483.2247"),
                     AppTarget("3.0.482.2147"),
                     AppTarget("3.0.470.1047"),
                 ),
@@ -106,7 +108,10 @@ class ExtrasPatches : PatchBundle {
                 appName = "Truecaller",
                 packageName = "com.truecaller",
                 patches = TruecallerPatches,
-                targets = listOf(AppTarget("26.46.7")),
+                targets = listOf(
+                    AppTarget("26.49.9"),
+                    AppTarget("26.46.7"),
+                ),
             ),
             AppPatchInfo(
                 appName = "WPS Office",
@@ -336,6 +341,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.linkedin.android",
                 patches = LinkedInPatches,
                 targets = listOf(
+                    AppTarget("4.1.1288"),
                     AppTarget("4.1.1286"),
                     AppTarget("4.1.1285"),
                     AppTarget("4.1.1283"),
@@ -420,6 +426,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.sofascore.results",
                 patches = SofascorePatches,
                 targets = listOf(
+                    AppTarget("26.12.07"),
                     AppTarget("26.11.23"),
                     AppTarget("26.08.18"),
                 ),

@@ -118,7 +118,7 @@ private fun filterHomeTabs(tabs: List<*>): List<*> {
         if (tab == null) continue
         val tabName = getTabIdentifier(tab)
         // Keep HOME always, filter unwanted tabs if needed, but ensure >= 3 tabs remain
-        if (tabName == "nav_jobs" || tabName == "JOBS" || tabName == "VIDEO" || tabName == "NEWS") {
+        if (tabName == "nav_jobs" || tabName == "JOBS" || tabName == "nav_video" || tabName == "VIDEO" || tabName == "nav_news" || tabName == "NEWS") {
             // Unwanted tabs to remove
             continue
         }

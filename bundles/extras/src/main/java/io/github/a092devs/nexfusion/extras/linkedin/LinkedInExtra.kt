@@ -310,6 +310,8 @@ internal fun IHook.ensureSduiTransformerHook() {
                 val predicates = synchronized(sduiPredicates) { sduiPredicates.toList() }
                 for (p in predicates) {
                     if (p(component)) {
+                        val vt = if (callOrNull(component, "hasViewTracking") == true) callOrNull(component, "getViewTracking") else null
+                        android.util.Log.i("NexFusionLI", "filtered viewName=" + (callOrNull(vt, "getViewName") as? String))
                         param.result = null
                         return
                     }
@@ -477,7 +479,7 @@ private fun expandCommentary(component: Any, payload: ByteArray): Any? {
             ProtoField(1, 2, expand),
             ProtoEditor.messageField(13)
         )))
-        val updated = fields.toMutableList().apply { add(trigger) }
+        val updated = fields.filterNot { it.number == 25 }.toMutableList().apply { add(trigger) }
         val newBytes = ProtoEditor.write(updated)
         val parseFrom = component.javaClass.getMethod("parseFrom", ByteArray::class.java)
         parseFrom.invoke(null, newBytes)

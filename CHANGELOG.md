@@ -4,6 +4,22 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.52
+
+- **LinkedIn (`4.1.1288`)**
+  - Added support for **LinkedIn `4.1.1288`**.
+  - Fixed a white screen on launch caused by **Expand posts**.
+  - Updated **Customize navigation bar** to properly hide the Video tab.
+- **Truecaller (`26.49.9`)**
+  - Added support for **Truecaller `26.49.9`**.
+  - Added **Hide typing status** and **Private read receipts** patches.
+- **Sofascore (`26.12.07`)**
+  - Added support for **Sofascore `26.12.07`**.
+  - Added **Hide inbox tips** patch.
+- **Prime Video (`3.0.483.2247`, `3.0.484.2547`)**
+  - Added support for **Prime Video `3.0.483.2247`** and **`3.0.484.2547`**.
+  - Added **Auto-skip intro and recap** and **Skip Are you still watching** patches.
+
 ## 1.0.51
 
 - **Discord (`359.24 - Stable`)**

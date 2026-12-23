@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a broken patch or issue in NexFusion Extras
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: App name and version
+      placeholder: "e.g. FreeReels 2.4.70"
+    validations:
+      required: true
+  - type: input
+    id: bundle
+    attributes:
+      label: NexFusion Extras bundle version
+      placeholder: "e.g. 1.0.51"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue and steps to reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: LSPosed / NexFusion logs
+      render: text

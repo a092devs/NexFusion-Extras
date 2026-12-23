@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest a new app or patch for NexFusion Extras
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: Target app name and package
+      placeholder: "e.g. Instagram (com.instagram.android)"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the feature or patch you would like
+    validations:
+      required: true

@@ -2,7 +2,9 @@ package io.github.a092devs.nexfusion.extras.sofascore.fingerprints
 
 import io.github.a092devs.nexfusion.morphe.AccessFlags
 import io.github.a092devs.nexfusion.morphe.Fingerprint
+import io.github.a092devs.nexfusion.morphe.Opcode
 import io.github.a092devs.nexfusion.morphe.StringComparisonType
+import io.github.a092devs.nexfusion.morphe.fieldAccess
 import io.github.a092devs.nexfusion.morphe.findMethodDirect
 import io.github.a092devs.nexfusion.morphe.methodCall
 import io.github.a092devs.nexfusion.morphe.string
@@ -198,6 +200,22 @@ internal val sofascoreCustomTabOpenerMethod = findMethodDirect {
             string(
                 "org.chromium.chrome.browser.customtabs.EXTRA_DISABLE_DOWNLOAD_BUTTON",
                 StringComparisonType.EQUALS,
+            ),
+        ),
+    ).run()!!
+}
+
+internal val sofascoreLocalInboxMessagesMethod = findMethodDirect {
+    Fingerprint(
+        name = "invokeSuspend",
+        returnType = "Ljava/lang/Object;",
+        parameters = listOf("Ljava/lang/Object;"),
+        filters = listOf(
+            string("app_session", StringComparisonType.EQUALS),
+            fieldAccess(
+                definingClass = "Lcom/sofascore/model/newNetwork/InboxMessageType;",
+                name = "LOCAL_WELCOME",
+                opcode = Opcode.SGET_OBJECT,
             ),
         ),
     ).run()!!
