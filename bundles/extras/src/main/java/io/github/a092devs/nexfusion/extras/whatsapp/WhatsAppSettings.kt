@@ -320,6 +320,27 @@ internal object WhatsAppSettingsInjector {
             return refreshChip
         }
 
+        sections.sortBy { it.headerView.text.toString().lowercase(Locale.ROOT) }
+        for (sec in sections) {
+            list.removeView(sec.headerView)
+            list.removeView(sec.card)
+            list.addView(sec.headerView)
+            list.addView(sec.card)
+            val sortedRows = sec.rows.sortedBy { it.third }
+            sec.rows.clear()
+            sec.card.removeAllViews()
+            sortedRows.forEachIndexed { idx, (row, _, searchable) ->
+                val div = if (idx > 0) {
+                    View(ctx).apply {
+                        setBackgroundColor(dividerColor)
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1f).coerceAtLeast(1))
+                    }.also { sec.card.addView(it) }
+                } else null
+                sec.card.addView(row)
+                sec.rows.add(Triple(row, div, searchable))
+            }
+        }
+
         searchBox.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -1486,7 +1507,13 @@ internal object WhatsAppSettingsInjector {
                     Triple(3575, "Animated Emojis", "Enables Lottie animated emoji playback in chats."),
                     Triple(13591, "Extended Media Preview", "Enables enhanced media preview controls."),
                     Triple(6798, "Enhanced Voice Playback", "Enables improved voice note waveform & playback controls."),
-                )
+                    Triple(36628, "Audio-to-Sticker Conversion (1)", "Enables converting audio files into WhatsApp stickers."),
+                    Triple(36629, "Audio-to-Sticker Conversion (2)", "Enables sticker audio playback & export support."),
+                    Triple(39082, "Audio-to-Sticker Conversion (3)", "Enables audio sticker pack creation UI."),
+                    Triple(40190, "Audio-to-Sticker Conversion (4)", "Enables audio sticker sharing in chats."),
+                    Triple(43169, "Audio-to-Sticker Conversion (5)", "Enables audio sticker picker integration."),
+                    Triple(44446, "Audio-to-Sticker Conversion (6)", "Enables extended audio sticker format support."),
+                ).sortedBy { it.second.lowercase(Locale.ROOT) }
                 val kRoot = DialogLayoutHelper.createMaxHeightLinearLayout(ctx, 0.78f).apply {
                     orientation = LinearLayout.VERTICAL
                     background = GradientDrawable().apply { setColor(bgColor); cornerRadius = dp(ctx, 20f).toFloat() }

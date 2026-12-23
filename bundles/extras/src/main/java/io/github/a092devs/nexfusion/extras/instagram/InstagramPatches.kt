@@ -1409,7 +1409,7 @@ val DisableStorySwipeUpReply = igPatch(
 
 val IgNexFusionSettings = patch(
     name = "NexFusion settings",
-    description = "Enables the in-app NexFusion settings menu (long-press Home tab) to toggle all Instagram features independently.",
+    description = "Long-press the Home button inside Instagram to open NexFusion settings and toggle all ad-blocking, media download, ghost mode, privacy, story, feed, and UI features.",
     use = true,
 ) {
     dependsOn(

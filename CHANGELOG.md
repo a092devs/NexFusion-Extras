@@ -4,6 +4,18 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.54
+
+- **Facebook**
+  - Added initial patch support with an in-app **NexFusion settings** menu (long-press the Facebook logo at the top), including ad blocking (News Feed, Stories, Reels, Marketplace, affiliate links), feed filtering (suggested posts, People You May Know, Reels, Threads promos, AI content, stories), **Hide suggested stories**, **Hide Stories tray**, **Hide seen status** in stories, **Disable auto-refresh**, **AMOLED dark theme**, **Background playback**, **Disable HDR**, **Allow screenshots**, **Clean tracking URLs**, **Open links in external browser**, navigation tab hiding (Reels, Marketplace, Games), and media downloads (Posts/Watch 3-dot menu, Reels, and Stories saved to `Download/NexFusion/Facebook`).
+- **Telegram**
+  - Added **Show ID and DC in profile** (tap ID to copy) and **Show estimated registration date** on a separate row below the ID.
+  - Added **Translate all chats** (automatic full-chat translation bar for non-Premium accounts) and improved **Always show Translate button** so non-Premium accounts can translate messages without hanging.
+  - Added forwarding support for **text** messages and **media** (retaining original media types/extensions) in restricted chats and channels.
+  - Fixed **user-initiated message deletion** when **Anti-delete messages** is enabled, removed duplicate **Disable double-tap reaction** entry, improved **Show message ID** alignment, and hardened hooks for **Hide phone number**, **Prevent secret media self-destruct**, **Disable screenshot notifications**, **Hide app update prompts**, and **Disable app logging**.
+- **All Apps (NexFusion Settings) & X**
+  - Sorted settings toggles alphabetically across all supported apps, fixed orientation handling for in-app settings dialogs, clarified in-app trigger instructions in patch descriptions, and updated X media download path to `Download/NexFusion/X`.
+
 ## 1.0.53
 
 - **LinkedIn**

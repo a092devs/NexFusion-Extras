@@ -654,6 +654,33 @@ private fun PatchExecutor.installVideoDownloadUnlock() {
         }
     }
 
+    // Redirect X's built-in DownloadManager destination to Download/NexFusion/X
+    runCatching {
+        XposedHelpers.findAndHookMethod(
+            android.app.DownloadManager.Request::class.java,
+            "setDestinationInExternalPublicDir",
+            String::class.java,
+            String::class.java,
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val dirType = param.args[0] as? String ?: return
+                    val subPath = param.args[1] as? String ?: return
+                    if (subPath.startsWith("NexFusion/")) return
+                    if (dirType == android.os.Environment.DIRECTORY_DOWNLOADS ||
+                        dirType == android.os.Environment.DIRECTORY_MOVIES ||
+                        dirType == android.os.Environment.DIRECTORY_PICTURES
+                    ) {
+                        val fileName = subPath.substringAfterLast('/')
+                        if (fileName.isNotBlank()) {
+                            param.args[0] = android.os.Environment.DIRECTORY_DOWNLOADS
+                            param.args[1] = "NexFusion/X/$fileName"
+                        }
+                    }
+                }
+            },
+        )
+    }
+
     // Upstream forces the Premium check to true inside download call sites;
     // the gate marks those methods, so the override only applies while a download surface builds.
     val siteBlock: HookDsl<IHookCallback>.() -> Unit = {
@@ -1214,7 +1241,7 @@ val TwitterHidePostDetailAuthorActions = twitterFeature(
 
 val TwitterNexFusionSettingsPatch = patch(
     name = "NexFusion settings",
-    description = "Adds NexFusion settings inside X (Twitter). Long-press your profile icon at the top left to open NexFusion settings.",
+    description = "Long-press your profile icon at the top left or open the 3-dots menu inside X (Twitter) and tap NexFusion to toggle all ad-blocking, timeline, media download, privacy, link, and UI features.",
     use = true,
 ) {
     TwitterPrefs.init(appContext)

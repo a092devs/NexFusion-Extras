@@ -1,0 +1,491 @@
+package io.github.a092devs.nexfusion.extras.facebook
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Environment
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import io.github.a092devs.nexfusion.extras.common.DialogLayoutHelper
+import java.lang.ref.WeakReference
+import kotlin.system.exitProcess
+
+internal object FacebookMediaCapture {
+    @Volatile var lastVideoId: String? = null
+    @Volatile var lastHdUrl: String? = null
+    @Volatile var lastSdUrl: String? = null
+    private val URL_REGEX = Regex("""https?://[^\s"'<>\\]+""")
+
+    fun captureFromObject(obj: Any?) {
+        if (obj == null) return
+        val dump = runCatching { obj.toString() }.getOrNull().orEmpty()
+        captureFromDump(dump)
+        // Prefer progressive Uri fields on VideoPlayerParams / VideoDataSource (contains muxed audio+video)
+        runCatching {
+            val allFields = obj.javaClass.fields + obj.javaClass.declaredFields
+            for (f in allFields) {
+                f.isAccessible = true
+                val v = f.get(obj) ?: continue
+                if (v.javaClass.name.contains("VideoPlayerParams") || v.javaClass.name.contains("VideoDataSource")) {
+                    captureFromObject(v)
+                } else if (v is android.net.Uri) {
+                    val u = v.toString()
+                    if (u.startsWith("http")) {
+                        lastHdUrl = u
+                        if (lastSdUrl == null) lastSdUrl = u
+                    }
+                }
+            }
+        }
+    }
+
+    fun captureFromDump(dump: String) {
+        if (dump.isBlank()) return
+        val vid = Regex("""VideoId:\s*([A-Za-z0-9_-]+)""").find(dump)?.groupValues?.getOrNull(1)
+        val baseUrls = Regex("""<BaseURL>([^<]+)</BaseURL>""").findAll(dump)
+            .map { it.groupValues[1].replace("&amp;", "&").trim() }
+            .filter { it.startsWith("http") }
+            .toList()
+        val rawUrls = URL_REGEX.findAll(dump)
+            .map { it.value.replace("\\u0026", "&").replace("\\/", "/").replace("&amp;", "&").trimEnd(',', ')', ']', '}') }
+            .filter { it.contains(".mp4", ignoreCase = true) || it.contains("fbcdn.net", ignoreCase = true) }
+            .toList()
+        val urls = (baseUrls + rawUrls).distinct()
+        if (urls.isEmpty()) return
+        lastVideoId = vid ?: System.currentTimeMillis().toString()
+        lastHdUrl = urls.firstOrNull { it.contains("hd", ignoreCase = true) || it.contains("1080", ignoreCase = true) || it.contains("720", ignoreCase = true) }
+            ?: urls.first()
+        lastSdUrl = urls.firstOrNull { it.contains("sd", ignoreCase = true) } ?: urls.last()
+    }
+
+    fun downloadFromDump(context: Context, dump: String): Boolean {
+        captureFromDump(dump)
+        if (lastHdUrl.isNullOrBlank() && lastSdUrl.isNullOrBlank()) return false
+        downloadLast(context)
+        return true
+    }
+
+    fun downloadLast(context: Context) {
+        val url = lastHdUrl ?: lastSdUrl
+        android.util.Log.i("NexFusionFB", "downloadLast vid=$lastVideoId url=$url")
+        if (url.isNullOrBlank()) {
+            Toast.makeText(context, "Play a Facebook video or reel first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val fileName = "fb_${lastVideoId ?: System.currentTimeMillis()}.mp4"
+            val req = DownloadManager.Request(Uri.parse(url))
+                .setTitle(fileName)
+                .setDescription("Downloading Facebook video")
+                .addRequestHeader("User-Agent", "Mozilla/5.0")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "NexFusion/Facebook/$fileName")
+            dm.enqueue(req)
+            Toast.makeText(context, "Downloading $fileName to Download/NexFusion/Facebook", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            android.util.Log.e("NexFusionFB", "downloadLast failed", it)
+            Toast.makeText(context, "Download failed: ${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+internal object FacebookPrefs {
+    private const val PREFS_NAME = "nexfusion_facebook_prefs"
+
+    fun getBool(context: Context, key: String, defaultValue: Boolean): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(key, defaultValue)
+    }
+
+    fun putBool(context: Context, key: String, value: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(key, value)
+            .apply()
+    }
+}
+
+internal object FacebookFeatureState {
+    @Volatile var adsNewsFeed = true
+    @Volatile var adsStories = true
+    @Volatile var adsReels = true
+    @Volatile var adsMarketplace = true
+    @Volatile var adsGame = true
+    @Volatile var adsOptOut = true
+
+    @Volatile var feedSuggestions = false
+    @Volatile var feedPymk = false
+    @Volatile var feedReels = false
+    @Volatile var feedThreads = false
+    @Volatile var feedStories = false
+    @Volatile var feedAiContent = false
+    @Volatile var feedSuggestedReels = false
+    @Volatile var storiesHideTray = false
+    @Volatile var storiesHideSuggested = false
+    @Volatile var storiesHideSeen = false
+
+    @Volatile var dlReels = true
+    @Volatile var dlStories = true
+    @Volatile var dlFeedMedia = true
+
+    @Volatile var navHideReels = false
+    @Volatile var navHideMarketplace = false
+    @Volatile var navHideGames = false
+    @Volatile var feedNoAutoRefresh = false
+    @Volatile var backExits = false
+    @Volatile var hideAffiliateLinks = false
+    @Volatile var disableAutoPlay = false
+
+    @Volatile var cleanUrls = true
+    @Volatile var externalBrowser = false
+    @Volatile var allowScreenshots = false
+    @Volatile var noHdr = false
+    @Volatile var amoledDark = false
+    @Volatile var backgroundPlayback = false
+
+    fun syncFromPrefs(context: Context) {
+        adsNewsFeed = FacebookPrefs.getBool(context, "fb_ads_news_feed", adsNewsFeed)
+        adsStories = FacebookPrefs.getBool(context, "fb_ads_stories", adsStories)
+        adsReels = FacebookPrefs.getBool(context, "fb_ads_reels", adsReels)
+        adsMarketplace = FacebookPrefs.getBool(context, "fb_ads_marketplace", adsMarketplace)
+        adsGame = FacebookPrefs.getBool(context, "fb_ads_game", adsGame)
+        adsOptOut = FacebookPrefs.getBool(context, "fb_ads_opt_out", adsOptOut)
+
+        feedSuggestions = FacebookPrefs.getBool(context, "fb_feed_suggestions", feedSuggestions)
+        feedPymk = FacebookPrefs.getBool(context, "fb_feed_pymk", feedPymk)
+        feedReels = FacebookPrefs.getBool(context, "fb_feed_reels", feedReels)
+        feedThreads = FacebookPrefs.getBool(context, "fb_feed_threads", feedThreads)
+        feedStories = FacebookPrefs.getBool(context, "fb_feed_stories", feedStories)
+        feedAiContent = FacebookPrefs.getBool(context, "fb_feed_ai", feedAiContent)
+        feedSuggestedReels = FacebookPrefs.getBool(context, "fb_feed_suggested_reels", feedSuggestedReels)
+        storiesHideTray = FacebookPrefs.getBool(context, "fb_stories_hide_tray", storiesHideTray)
+        storiesHideSuggested = FacebookPrefs.getBool(context, "fb_stories_hide_suggested", storiesHideSuggested)
+        storiesHideSeen = FacebookPrefs.getBool(context, "fb_stories_hide_seen", storiesHideSeen)
+
+        dlReels = FacebookPrefs.getBool(context, "fb_dl_reels", dlReels)
+        dlStories = FacebookPrefs.getBool(context, "fb_dl_stories", dlStories)
+        dlFeedMedia = FacebookPrefs.getBool(context, "fb_dl_feed", dlFeedMedia)
+
+        navHideReels = FacebookPrefs.getBool(context, "fb_nav_hide_reels", navHideReels)
+        navHideMarketplace = FacebookPrefs.getBool(context, "fb_nav_hide_marketplace", navHideMarketplace)
+        navHideGames = FacebookPrefs.getBool(context, "fb_nav_hide_games", navHideGames)
+        feedNoAutoRefresh = FacebookPrefs.getBool(context, "fb_feed_no_auto_refresh", feedNoAutoRefresh)
+        backExits = FacebookPrefs.getBool(context, "fb_back_exits", backExits)
+        hideAffiliateLinks = FacebookPrefs.getBool(context, "fb_hide_affiliate", hideAffiliateLinks)
+        disableAutoPlay = FacebookPrefs.getBool(context, "fb_disable_autoplay", disableAutoPlay)
+
+        cleanUrls = FacebookPrefs.getBool(context, "fb_clean_urls", cleanUrls)
+        externalBrowser = FacebookPrefs.getBool(context, "fb_external_browser", externalBrowser)
+        allowScreenshots = FacebookPrefs.getBool(context, "fb_allow_screenshots", allowScreenshots)
+        noHdr = FacebookPrefs.getBool(context, "fb_no_hdr", noHdr)
+        amoledDark = FacebookPrefs.getBool(context, "fb_amoled_dark", amoledDark)
+        backgroundPlayback = FacebookPrefs.getBool(context, "fb_background_playback", backgroundPlayback)
+    }
+}
+
+internal object FacebookSettingsDialog {
+    private var activeDialogRef: WeakReference<AlertDialog>? = null
+
+    fun show(context: Context) {
+        val prev = activeDialogRef?.get()
+        if (prev != null && prev.isShowing) return
+        val ctx = (context as? Activity) ?: context
+        FacebookFeatureState.syncFromPrefs(ctx)
+
+        val isDark = (ctx.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val bgColor = if (isDark) Color.parseColor("#18191A") else Color.parseColor("#F0F2F5")
+        val cardColor = if (isDark) Color.parseColor("#242526") else Color.WHITE
+        val textColor = if (isDark) Color.parseColor("#E4E6EB") else Color.parseColor("#050505")
+        val subColor = if (isDark) Color.parseColor("#B0B3B8") else Color.parseColor("#65676B")
+        val accentColor = Color.parseColor("#1877F2")
+
+        fun dp(v: Int): Int = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            v.toFloat(),
+            ctx.resources.displayMetrics,
+        ).toInt()
+
+        val root = DialogLayoutHelper.createMaxHeightLinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bgColor)
+            setPadding(dp(16), dp(16), dp(16), dp(14))
+        }
+
+        val titleTv = TextView(ctx).apply {
+            text = "NexFusion"
+            setTextColor(textColor)
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+        }
+        val subtitleTv = TextView(ctx).apply {
+            text = "Facebook Ad Remover, Feed Filters & Tweaks"
+            setTextColor(subColor)
+            textSize = 12f
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        root.addView(titleTv)
+        root.addView(subtitleTv)
+
+        val searchBox = EditText(ctx).apply {
+            hint = "Search features..."
+            setHintTextColor(subColor)
+            setTextColor(textColor)
+            textSize = 14f
+            setSingleLine(true)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+        root.addView(searchBox, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(10) })
+
+        val scroll = ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+        }
+        val list = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f,
+        ))
+
+        data class RowEntry(val title: String, val desc: String, val row: LinearLayout)
+        val allRows = mutableListOf<RowEntry>()
+
+        fun makeCard(): LinearLayout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dp(14).toFloat()
+            }
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+        }
+
+        val fbSections = mutableListOf<Triple<TextView, LinearLayout, MutableList<Pair<String, View>>>>()
+        val cardToRows = HashMap<LinearLayout, MutableList<Pair<String, View>>>()
+
+        fun addSection(title: String): LinearLayout {
+            val hdr = TextView(ctx).apply {
+                text = title
+                setTextColor(accentColor)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(4), dp(10), dp(4), dp(4))
+            }
+            list.addView(hdr)
+            val card = makeCard()
+            list.addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            val secRows = mutableListOf<Pair<String, View>>()
+            fbSections += Triple(hdr, card, secRows)
+            cardToRows[card] = secRows
+            return card
+        }
+
+        fun addRow(
+            card: LinearLayout,
+            key: String,
+            title: String,
+            desc: String,
+            initial: Boolean,
+            onChange: (Boolean) -> Unit,
+        ) {
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(9), 0, dp(9))
+            }
+            val textCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            val tView = TextView(ctx).apply {
+                text = title
+                setTextColor(textColor)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+            }
+            val dView = TextView(ctx).apply {
+                text = desc
+                setTextColor(subColor)
+                textSize = 11.5f
+            }
+            textCol.addView(tView)
+            textCol.addView(dView)
+            row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+            val sw = Switch(ctx).apply {
+                isChecked = initial
+                setOnCheckedChangeListener { _, checked ->
+                    FacebookPrefs.putBool(ctx, key, checked)
+                    onChange(checked)
+                }
+            }
+            row.addView(sw)
+            row.setOnClickListener { sw.toggle() }
+            card.addView(row)
+            cardToRows[card]?.add(title.lowercase() to row)
+            allRows += RowEntry(title.lowercase(), desc.lowercase(), row)
+        }
+
+        val adsCard = addSection("ADS & SPONSORED")
+        addRow(adsCard, "fb_ads_news_feed", "Hide News Feed ads", "Remove sponsored posts and ad units in News Feed", FacebookFeatureState.adsNewsFeed) { FacebookFeatureState.adsNewsFeed = it }
+        addRow(adsCard, "fb_ads_stories", "Hide Stories ads", "Block sponsored ads inside Stories viewer", FacebookFeatureState.adsStories) { FacebookFeatureState.adsStories = it }
+        addRow(adsCard, "fb_ads_reels", "Hide Reels ads", "Remove sponsored ads in Reels", FacebookFeatureState.adsReels) { FacebookFeatureState.adsReels = it }
+        addRow(adsCard, "fb_ads_marketplace", "Hide Marketplace ads", "Remove sponsored listings in Marketplace", FacebookFeatureState.adsMarketplace) { FacebookFeatureState.adsMarketplace = it }
+        addRow(adsCard, "fb_ads_game", "Hide in-app Game ads", "Block ads inside Facebook Instant Games", FacebookFeatureState.adsGame) { FacebookFeatureState.adsGame = it }
+        addRow(adsCard, "fb_ads_opt_out", "Spoof ad-free session", "Tell Facebook an ad-free session is active", FacebookFeatureState.adsOptOut) { FacebookFeatureState.adsOptOut = it }
+
+        val feedCard = addSection("FEED & STORIES")
+        addRow(feedCard, "fb_feed_suggestions", "Hide Suggested for you", "Filter suggested posts from News Feed", FacebookFeatureState.feedSuggestions) { FacebookFeatureState.feedSuggestions = it }
+        addRow(feedCard, "fb_feed_pymk", "Hide People you may know", "Remove friend suggestion cards", FacebookFeatureState.feedPymk) { FacebookFeatureState.feedPymk = it }
+        addRow(feedCard, "fb_feed_reels", "Hide Reels in feed", "Remove Reels carousels from News Feed", FacebookFeatureState.feedReels) { FacebookFeatureState.feedReels = it }
+        addRow(feedCard, "fb_feed_threads", "Hide Threads promos", "Remove Threads cross-promotion cards", FacebookFeatureState.feedThreads) { FacebookFeatureState.feedThreads = it }
+        addRow(feedCard, "fb_feed_stories", "Hide Stories in feed", "Remove in-feed multi-story blocks", FacebookFeatureState.feedStories) { FacebookFeatureState.feedStories = it }
+        addRow(feedCard, "fb_feed_ai", "Hide AI-generated content", "Filter AI content cards from News Feed", FacebookFeatureState.feedAiContent) { FacebookFeatureState.feedAiContent = it }
+        addRow(feedCard, "fb_feed_suggested_reels", "Hide suggested reels", "Remove suggested Reels blocks in feed and Reels tab", FacebookFeatureState.feedSuggestedReels) { FacebookFeatureState.feedSuggestedReels = it }
+        addRow(feedCard, "fb_hide_affiliate", "Hide affiliate links", "Strip and hide shopping/affiliate link promos", FacebookFeatureState.hideAffiliateLinks) { FacebookFeatureState.hideAffiliateLinks = it }
+        addRow(feedCard, "fb_stories_hide_tray", "Hide Stories tray", "Hide the top Stories bar on News Feed", FacebookFeatureState.storiesHideTray) { FacebookFeatureState.storiesHideTray = it }
+        addRow(feedCard, "fb_stories_hide_suggested", "Hide suggested stories", "Remove suggested stories and PYMK cards from the Stories tray", FacebookFeatureState.storiesHideSuggested) { FacebookFeatureState.storiesHideSuggested = it }
+        addRow(feedCard, "fb_stories_hide_seen", "Hide seen story status", "View stories without marking them as seen", FacebookFeatureState.storiesHideSeen) { FacebookFeatureState.storiesHideSeen = it }
+
+        val dlCard = addSection("DOWNLOADS")
+        addRow(dlCard, "fb_dl_reels", "Download Reels", "Unlock and add Download in Reels menu / sidebar", FacebookFeatureState.dlReels) { FacebookFeatureState.dlReels = it }
+        addRow(dlCard, "fb_dl_stories", "Download Stories", "Unlock Save / Download in any story menu", FacebookFeatureState.dlStories) { FacebookFeatureState.dlStories = it }
+        addRow(dlCard, "fb_dl_feed", "Download Feed videos & photos", "Add Download option to post 3-dot menus", FacebookFeatureState.dlFeedMedia) { FacebookFeatureState.dlFeedMedia = it }
+
+        val navCard = addSection("NAVIGATION & BEHAVIOR")
+        addRow(navCard, "fb_nav_hide_reels", "Hide Reels tab", "Hide Reels icon from navigation bar", FacebookFeatureState.navHideReels) { FacebookFeatureState.navHideReels = it }
+        addRow(navCard, "fb_nav_hide_marketplace", "Hide Marketplace tab", "Hide Marketplace icon from navigation bar", FacebookFeatureState.navHideMarketplace) { FacebookFeatureState.navHideMarketplace = it }
+        addRow(navCard, "fb_nav_hide_games", "Hide Games tab", "Hide Games icon from navigation bar", FacebookFeatureState.navHideGames) { FacebookFeatureState.navHideGames = it }
+        addRow(navCard, "fb_feed_no_auto_refresh", "Disable feed auto-refresh", "Prevent News Feed from auto-reloading on resume", FacebookFeatureState.feedNoAutoRefresh) { FacebookFeatureState.feedNoAutoRefresh = it }
+        addRow(navCard, "fb_disable_autoplay", "Disable video autoplay", "Stop videos from auto-playing in feed", FacebookFeatureState.disableAutoPlay) { FacebookFeatureState.disableAutoPlay = it }
+        addRow(navCard, "fb_back_exits", "Back exits on News Feed", "Pressing Back on feed exits instead of scrolling up", FacebookFeatureState.backExits) { FacebookFeatureState.backExits = it }
+
+        val mediaCard = addSection("LINKS, PRIVACY & APPEARANCE")
+        addRow(mediaCard, "fb_clean_urls", "Clean tracking URLs", "Unwrap l.php redirects and strip fbclid", FacebookFeatureState.cleanUrls) { FacebookFeatureState.cleanUrls = it }
+        addRow(mediaCard, "fb_external_browser", "Open links in external browser", "Bypass Facebook in-app browser for external links", FacebookFeatureState.externalBrowser) { FacebookFeatureState.externalBrowser = it }
+        addRow(mediaCard, "fb_allow_screenshots", "Allow screenshots", "Remove FLAG_SECURE across Facebook screens", FacebookFeatureState.allowScreenshots) { FacebookFeatureState.allowScreenshots = it }
+        addRow(mediaCard, "fb_no_hdr", "Disable HDR playback", "Show HDR videos and photos in SDR", FacebookFeatureState.noHdr) { FacebookFeatureState.noHdr = it }
+        addRow(mediaCard, "fb_amoled_dark", "AMOLED black theme", "Use true black backgrounds in dark mode", FacebookFeatureState.amoledDark) { FacebookFeatureState.amoledDark = it }
+        addRow(mediaCard, "fb_background_playback", "Background video playback", "Keep playing videos when switching apps", FacebookFeatureState.backgroundPlayback) { FacebookFeatureState.backgroundPlayback = it }
+
+        fbSections.sortBy { it.first.text.toString().lowercase() }
+        for ((hdr, card, secRows) in fbSections) {
+            list.removeView(hdr)
+            list.removeView(card)
+            list.addView(hdr)
+            list.addView(card)
+            card.removeAllViews()
+            secRows.sortedBy { it.first }.forEach { (_, row) -> card.addView(row) }
+        }
+
+        searchBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val q = s?.toString()?.trim()?.lowercase().orEmpty()
+                for (entry in allRows) {
+                    entry.row.visibility = if (q.isEmpty() || entry.title.contains(q) || entry.desc.contains(q)) {
+                        View.VISIBLE
+                    } else {
+                        View.GONE
+                    }
+                }
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        val btnScroll = HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+        }
+        val btnBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(10), 0, 0)
+        }
+        lateinit var dialog: AlertDialog
+        val closeBtn = TextView(ctx).apply {
+            text = "Close"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textColor)
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            background = GradientDrawable().apply {
+                setColor(cardColor)
+                cornerRadius = dp(20).toFloat()
+            }
+            setOnClickListener { dialog.dismiss() }
+        }
+        val restartBtn = TextView(ctx).apply {
+            text = "Restart App"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            background = GradientDrawable().apply {
+                setColor(accentColor)
+                cornerRadius = dp(20).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(10) }
+            setOnClickListener {
+                Toast.makeText(ctx, "Restarting…", Toast.LENGTH_SHORT).show()
+                val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    ctx.startActivity(launch)
+                }
+                (ctx as? Activity)?.finishAffinity()
+                exitProcess(0)
+            }
+        }
+        btnBar.addView(closeBtn)
+        btnBar.addView(restartBtn)
+        btnScroll.addView(btnBar)
+        root.addView(btnScroll)
+
+        dialog = AlertDialog.Builder(ctx)
+            .setView(root)
+            .create()
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(bgColor)
+            cornerRadius = dp(18).toFloat()
+        })
+        activeDialogRef = WeakReference(dialog)
+        dialog.show()
+        DialogLayoutHelper.applyResponsiveWindowWidth(dialog.window, ctx)
+    }
+}

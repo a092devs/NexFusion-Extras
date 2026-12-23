@@ -91,6 +91,10 @@ internal object TelegramFeatureState {
     @Volatile var disableNumberRounding = false
     @Volatile var revealSpoilers = false
     @Volatile var showMessageId = false
+    @Volatile var showProfileIdDc = false
+    @Volatile var showRegistrationDate = false
+    @Volatile var forceTranslateButton = true
+    @Volatile var translateAllChats = false
     @Volatile var disableAppLogging = false
     @Volatile var fixTlError = false
     @Volatile var markReadAfterSend = false
@@ -125,6 +129,10 @@ internal object TelegramFeatureState {
         disableNumberRounding = TelegramPrefs.getBool(context, "tg_disable_number_rounding", disableNumberRounding)
         revealSpoilers = TelegramPrefs.getBool(context, "tg_reveal_spoilers", revealSpoilers)
         showMessageId = TelegramPrefs.getBool(context, "tg_show_message_id", showMessageId)
+        showProfileIdDc = TelegramPrefs.getBool(context, "tg_show_profile_id_dc", showProfileIdDc)
+        showRegistrationDate = TelegramPrefs.getBool(context, "tg_show_registration_date", showRegistrationDate)
+        forceTranslateButton = TelegramPrefs.getBool(context, "tg_force_translate_button", forceTranslateButton)
+        translateAllChats = TelegramPrefs.getBool(context, "tg_translate_all_chats", translateAllChats)
         disableAppLogging = TelegramPrefs.getBool(context, "tg_disable_app_logging", disableAppLogging)
         fixTlError = TelegramPrefs.getBool(context, "tg_fix_tl_error", fixTlError)
         markReadAfterSend = TelegramPrefs.getBool(context, "tg_mark_read_after_send", markReadAfterSend)
@@ -1095,8 +1103,20 @@ internal object TelegramSettingsInjector {
         addRow(uiCard, "tg_reveal_spoilers", "Auto-reveal spoilers", "Automatically reveal spoiler-masked text and media", TelegramFeatureState.revealSpoilers) {
             TelegramFeatureState.revealSpoilers = it
         }
-        addRow(uiCard, "tg_show_message_id", "Show message ID", "Display each message's ID badge on the message cell", TelegramFeatureState.showMessageId) {
+        addRow(uiCard, "tg_show_message_id", "Show message ID", "Display each message's #ID inline next to its timestamp", TelegramFeatureState.showMessageId) {
             TelegramFeatureState.showMessageId = it
+        }
+        addRow(uiCard, "tg_show_profile_id_dc", "Show ID and DC in profile", "Display User/Channel/Group ID and Data Center (DC) in profiles", TelegramFeatureState.showProfileIdDc) {
+            TelegramFeatureState.showProfileIdDc = it
+        }
+        addRow(uiCard, "tg_show_registration_date", "Show registration date (estimated)", "Display estimated account creation date in user profiles", TelegramFeatureState.showRegistrationDate) {
+            TelegramFeatureState.showRegistrationDate = it
+        }
+        addRow(uiCard, "tg_force_translate_button", "Always show Translate button", "Force Translate option in message context menus without Premium", TelegramFeatureState.forceTranslateButton) {
+            TelegramFeatureState.forceTranslateButton = it
+        }
+        addRow(uiCard, "tg_translate_all_chats", "Translate all chats", "Enable full chat translation bar in all chats without Premium", TelegramFeatureState.translateAllChats) {
+            TelegramFeatureState.translateAllChats = it
         }
         addRow(uiCard, "tg_disable_app_logging", "Disable app logging", "Stop Telegram from writing debug and network log files", TelegramFeatureState.disableAppLogging) {
             TelegramFeatureState.disableAppLogging = it
@@ -1116,11 +1136,26 @@ internal object TelegramSettingsInjector {
         addRow(uiCard, "tg_disable_profile_swipe_back", "Disable profile swipe back", "Disable swipe-back gesture in profile screens", TelegramFeatureState.disableProfileSwipeBack) {
             TelegramFeatureState.disableProfileSwipeBack = it
         }
-        addRow(uiCard, "tg_unlimited_pins", "Unlimited pinned chats", "Lift local client-side pinned chat limits", TelegramFeatureState.unlimitedPins) {
-            TelegramFeatureState.unlimitedPins = it
-        }
-        addRow(uiCard, "tg_disable_double_tap_reaction", "Disable double-tap reaction", "Prevent accidental reactions when double-tapping messages", TelegramFeatureState.disableDoubleTapReaction) {
-            TelegramFeatureState.disableDoubleTapReaction = it
+
+        sections.sortBy { it.headerView.text.toString().lowercase(Locale.ROOT) }
+        for (sec in sections) {
+            list.removeView(sec.headerView)
+            list.removeView(sec.card)
+            list.addView(sec.headerView)
+            list.addView(sec.card)
+            val sortedRows = sec.rows.sortedBy { it.third }
+            sec.rows.clear()
+            sec.card.removeAllViews()
+            sortedRows.forEachIndexed { idx, (row, _, searchable) ->
+                val div = if (idx > 0) {
+                    View(ctx).apply {
+                        setBackgroundColor(dividerColor)
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1f).coerceAtLeast(1))
+                    }.also { sec.card.addView(it) }
+                } else null
+                sec.card.addView(row)
+                sec.rows.add(Triple(row, div, searchable))
+            }
         }
 
         val btnScroll = HorizontalScrollView(ctx).apply {

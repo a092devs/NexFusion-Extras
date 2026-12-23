@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/v/release/a092devs/NexFusion-Extras?style=flat&color=1f6feb&labelColor=21262d&logo=github&label=Release" alt="Latest Release" /></a>
     <a href="https://github.com/a092devs/NexFusion-Extras/releases"><img src="https://img.shields.io/github/downloads/a092devs/NexFusion-Extras/total?style=flat&color=238636&labelColor=21262d&logo=github&label=Downloads" alt="Total Downloads" /></a>
-    <img src="https://img.shields.io/badge/Targets-22%20App%20Families-238636?style=flat&labelColor=21262d" alt="Targets: 22 App Families" />
+    <img src="https://img.shields.io/badge/Targets-29%20App%20Families-238636?style=flat&labelColor=21262d" alt="Targets: 29 App Families" />
     <a href="https://t.me/NexFusion"><img src="https://img.shields.io/badge/Telegram%20Channel-@NexFusion-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
     <a href="https://t.me/a092devs"><img src="https://img.shields.io/badge/Telegram-@a092devs-2f81f7?style=flat&labelColor=21262d&logo=telegram&logoColor=white" alt="Telegram Support" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-d29922?style=flat&labelColor=21262d" alt="GPL-3.0" /></a>
@@ -16,7 +16,7 @@
 
 ## What is this?
 
-**NexFusion Extras** adds patches for 28 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
+**NexFusion Extras** adds patches for 29 additional app families to **[NexFusion](https://github.com/a092devs/NexFusion)**.
 You don't need to install files manually — **NexFusion** downloads and updates this bundle directly inside the app.
 
 - **Keep official apps:** Your apps stay untouched and can still be updated from the Google Play Store.
@@ -40,12 +40,13 @@ You don't need to install files manually — **NexFusion** downloads and updates
 ## Supported Apps
 
 <details>
-<summary><b>Social & Messaging (10 App Families)</b> — <i>Discord, Instagram, LinkedIn, Pinterest, Telegram, TikTok, TikTok Lite, Truecaller, WhatsApp, WhatsApp Business, X</i></summary>
+<summary><b>Social & Messaging (11 App Families)</b> — <i>Discord, Facebook, Instagram, LinkedIn, Pinterest, Telegram, TikTok, TikTok Lite, Truecaller, WhatsApp, WhatsApp Business, X</i></summary>
 <br>
 
 | App | Package | What's Included |
 |---|---|---|
 | **Discord** | `com.discord` | **Valenced** loader for newer Discord versions, live plugin installation, **Themes**, and plugin repositories |
+| **Facebook** | `com.facebook.katana` | In-app NexFusion settings, hide ads & feed clutter, hide Stories tray/suggested stories, disable auto-refresh, AMOLED dark theme, background playback, download Reels/Stories/videos, clean share links |
 | **Instagram** | `com.instagram.android` | Download posts/Reels/Stories/Highlights, hide ads, anonymous Story/DM/Live viewing, clean share links, Ghost mode |
 | **LinkedIn** | `com.linkedin.android` | Copy text, save documents as PDF, download media, hide ads/suggested posts, anonymous profile viewing |
 | **Pinterest** | `com.pinterest` | Download HD images and videos, hide sponsored pins, clean share links |

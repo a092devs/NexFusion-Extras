@@ -196,7 +196,7 @@ private val AllLinkedInPatches = arrayOf(
 
 val LinkedInNexFusionSettings = patch(
     name = "NexFusion settings",
-    description = "Adds NexFusion settings inside LinkedIn (long-press the Home tab) to toggle all LinkedIn features without leaving the app.",
+    description = "Long-press the Home button inside LinkedIn to open NexFusion settings and toggle all media download, PDF export, feed filter, privacy, navigation, and link features.",
     use = true,
 ) {
     LinkedInFeatureState.syncFromPrefs(appContext)

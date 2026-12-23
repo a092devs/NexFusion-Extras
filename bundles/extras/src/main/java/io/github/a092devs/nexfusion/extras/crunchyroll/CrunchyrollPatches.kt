@@ -725,7 +725,8 @@ private object CrunchyrollRuntime {
 
         val sectionContainers = mutableListOf<Pair<LinearLayout, List<Pair<OptionItem, LinearLayout>>>>()
 
-        for (section in sections) {
+        for (rawSection in sections.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }) {
+            val section = rawSection.copy(items = rawSection.items.sortedBy { it.title.lowercase(java.util.Locale.ROOT) })
             val secWrap = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8f), 0, dp(4f))
@@ -972,7 +973,7 @@ val CrunchyrollBrowseNewlyAdded = crunchyrollFeature(
 
 val CrunchyrollNexFusionSettingsPatch = patch(
     name = "NexFusion settings",
-    description = "Adds NexFusion settings inside Crunchyroll. Long-press the Home button to open NexFusion settings.",
+    description = "Long-press the Home button inside Crunchyroll to open NexFusion settings and toggle all UI, Liquid Glass, player, subtitle, speed, PiP, and feed features.",
     use = true,
 ) {
     CrunchyrollPrefs.init(appContext)

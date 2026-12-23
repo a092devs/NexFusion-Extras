@@ -2900,7 +2900,7 @@ private object WhatsAppBootstrap {
 
 val WaNexFusionSettings = patch(
     name = "NexFusion settings",
-    description = "Adds a NexFusion settings menu inside WhatsApp to toggle all privacy, chat, media, status, call, theme, and automation features.",
+    description = "Open the 3-dots menu inside WhatsApp and tap NexFusion to toggle all privacy, chat, media, status, call, theme, and automation features.",
     use = true,
 ) {
     WhatsAppBootstrap.syncAndEnsureCoreHooks(this, classLoader, appContext)

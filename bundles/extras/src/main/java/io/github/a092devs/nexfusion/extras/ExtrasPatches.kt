@@ -10,6 +10,7 @@ import io.github.a092devs.nexfusion.extras.batteryguru.BatteryGuruPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
+import io.github.a092devs.nexfusion.extras.facebook.FacebookPatches
 import io.github.a092devs.nexfusion.extras.idm.IDMPatches
 import io.github.a092devs.nexfusion.extras.instagram.InstagramPatches
 import io.github.a092devs.nexfusion.extras.jiohotstar.JioHotstarPatches
@@ -147,6 +148,12 @@ class ExtrasPatches : PatchBundle {
                 packageName = "idm.internet.download.manager",
                 patches = IDMPatches,
                 targets = listOf(AppTarget("20.0")),
+            ),
+            AppPatchInfo(
+                appName = "Facebook",
+                packageName = "com.facebook.katana",
+                patches = FacebookPatches,
+                targets = listOf(AppTarget("591.1.0.61.56")),
             ),
             AppPatchInfo(
                 appName = "Telegram",

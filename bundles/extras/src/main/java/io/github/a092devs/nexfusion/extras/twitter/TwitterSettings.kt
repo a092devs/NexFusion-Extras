@@ -590,7 +590,8 @@ internal object TwitterSettingsInjector {
 
         val sectionContainers = mutableListOf<Pair<LinearLayout, List<Pair<OptionItem, LinearLayout>>>>()
 
-        for (section in sections) {
+        for (rawSection in sections.sortedBy { it.title.lowercase(Locale.ROOT) }) {
+            val section = rawSection.copy(items = rawSection.items.sortedBy { it.title.lowercase(Locale.ROOT) })
             val secWrap = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8f), 0, dp(4f))

@@ -20,7 +20,26 @@ private object TelegramBootstrap {
     private val coreHooked = AtomicBoolean(false)
     private const val KEY_DELETED_IDS = "tg_deleted_msg_keys"
     private val deletedKeys: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet())
+    private val restrictedChatIds: MutableSet<Long> = java.util.Collections.synchronizedSet(HashSet())
+    private val clickHookedListeners: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    private val translateTextCache: MutableMap<String, String> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, String>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 2000
+        },
+    )
+    private val translateExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
+    @Volatile private var lastContextMessageObj: Any? = null
+    @Volatile private var lastContextTouchMs: Long = 0L
+    @Volatile private var lastActiveDialogId: Long = 0L
+    private val bypassForwardCopy = ThreadLocal<Boolean>()
     @Volatile private var deletedLoaded = false
+    @Volatile private var smiResolved = false
+    @Volatile private var smiClsCached: Class<*>? = null
+    @Volatile private var smiPathField: String? = null
+    @Volatile private var smiOrigPathField: String? = null
+    @Volatile private var smiCaptionField: String? = null
+    @Volatile private var smiEntitiesField: String? = null
+    @Volatile private var smiIsVideoField: String? = null
 
     private fun ensureDeletedLoaded(context: Context) {
         if (deletedLoaded) return
@@ -89,7 +108,18 @@ private object TelegramBootstrap {
     @Volatile private var userDeleteAllowedUntilMs = 0L
     @Volatile private var markReadAllowedUntilMs = 0L
 
-    private fun markUserDeleteAllowed(durationMs: Long = 3500L) {
+    private val userDeletedMsgIds: MutableSet<Int> = java.util.Collections.synchronizedSet(HashSet())
+
+    private fun recordUserDeletedIds(ids: Collection<*>?) {
+        if (ids == null) return
+        if (userDeletedMsgIds.size > 500) userDeletedMsgIds.clear()
+        for (raw in ids) {
+            val id = (raw as? Number)?.toInt() ?: continue
+            userDeletedMsgIds.add(id)
+        }
+    }
+
+    private fun markUserDeleteAllowed(durationMs: Long = 5000L) {
         userDeleteAllowedUntilMs = System.currentTimeMillis() + durationMs
     }
 
@@ -255,6 +285,711 @@ private object TelegramBootstrap {
         return if (userId != 0L) userId else null
     }
 
+    private fun extractMessageOwner(msgObj: Any): Any? {
+        runCatching { XposedHelpers.getObjectField(msgObj, "messageOwner") }.getOrNull()?.let { return it }
+        var cls: Class<*>? = msgObj.javaClass
+        while (cls != null && cls != Any::class.java) {
+            for (f in cls.declaredFields) {
+                if (f.type.name.contains("Message") && !f.type.isPrimitive) {
+                    f.isAccessible = true
+                    val v = runCatching { f.get(msgObj) }.getOrNull() ?: continue
+                    val hasId = runCatching { XposedHelpers.getIntField(v, "id") }.isSuccess
+                    val hasNf = runCatching { XposedHelpers.getBooleanField(v, "noforwards") }.isSuccess
+                    if (hasId && hasNf) return v
+                }
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    private fun isRestrictedMsg(classLoader: ClassLoader, msgObj: Any): Boolean {
+        val owner = extractMessageOwner(msgObj) ?: return false
+        if (runCatching { XposedHelpers.getBooleanField(owner, "noforwards") }.getOrDefault(false)) return true
+        val dialogId = extractDialogId(owner) ?: 0L
+        if (dialogId != 0L && (dialogId in restrictedChatIds || -dialogId in restrictedChatIds)) return true
+        if (dialogId < 0L) {
+            val mcCls = resolveClass(classLoader, "org.telegram.messenger.MessagesController")
+            val chat = runCatching {
+                val getInst = mcCls?.declaredMethods?.firstOrNull {
+                    java.lang.reflect.Modifier.isStatic(it.modifiers) && it.returnType == mcCls &&
+                        it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType
+                }
+                val mc = getInst?.invoke(null, 0)
+                val getChat = mcCls?.declaredMethods?.firstOrNull {
+                    !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.parameterTypes.size == 1 &&
+                        (it.parameterTypes[0] == java.lang.Long::class.java || it.parameterTypes[0] == Long::class.javaPrimitiveType) &&
+                        it.returnType.name.contains("Chat")
+                }
+                getChat?.invoke(mc, -dialogId)
+            }.getOrNull()
+            if (chat != null && runCatching { XposedHelpers.getBooleanField(chat, "noforwards") }.getOrDefault(false)) {
+                restrictedChatIds.add(-dialogId)
+                restrictedChatIds.add(dialogId)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun hookForwardAsCopy(classLoader: ClassLoader, appContext: Context) {
+        val smhCls = resolveClass(classLoader, "org.telegram.messenger.SendMessagesHelper")
+        if (smhCls == null) {
+            PatcherLog.state { "Telegram: class missing: org.telegram.messenger.SendMessagesHelper (forwardAsCopy)" }
+            return
+        }
+        val msgObjCls = resolveClass(classLoader, "org.telegram.messenger.MessageObject")
+        val fwdMethods = smhCls.declaredMethods.filter { m ->
+            val p = m.parameterTypes
+            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                m.returnType == Int::class.javaPrimitiveType &&
+                p.size >= 6 &&
+                p[0] == ArrayList::class.java &&
+                p[1] == Long::class.javaPrimitiveType &&
+                p[2] == Boolean::class.javaPrimitiveType &&
+                p[3] == Boolean::class.javaPrimitiveType
+        }
+        if (fwdMethods.isEmpty()) {
+            PatcherLog.state { "Telegram: method missing: ${smhCls.name}#sendMessage(forward)" }
+            return
+        }
+        for (m in fwdMethods) {
+            XposedBridge.hookMethod(
+                m,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (bypassForwardCopy.get() == true || !TelegramFeatureState.allowContentSaving) return
+                        @Suppress("UNCHECKED_CAST")
+                        val messages = param.args.getOrNull(0) as? ArrayList<Any> ?: return
+                        if (messages.isEmpty()) return
+                        val peer = param.args.getOrNull(1) as? Long ?: return
+                        val hideCaption = param.args.getOrNull(3) as? Boolean ?: false
+                        val notify = param.args.getOrNull(4) as? Boolean ?: true
+                        val scheduleDate = param.args.getOrNull(5) as? Int ?: 0
+                        val scheduleRepeat = param.args.getOrNull(6) as? Int ?: 0
+                        val replyToTopMsg = if (msgObjCls != null) {
+                            param.args.drop(6).firstOrNull { it != null && msgObjCls.isInstance(it) }
+                        } else null
+
+                        val restricted = ArrayList<Any>()
+                        val normal = ArrayList<Any>()
+                        for (msg in messages) {
+                            if (isRestrictedMsg(classLoader, msg)) restricted.add(msg) else normal.add(msg)
+                        }
+                        if (restricted.isEmpty()) return
+
+                        if (normal.isNotEmpty()) {
+                            val origArgs = param.args.clone()
+                            origArgs[0] = normal
+                            bypassForwardCopy.set(true)
+                            try {
+                                (param.method as Method).invoke(param.thisObject, *origArgs)
+                            } finally {
+                                bypassForwardCopy.set(false)
+                            }
+                        }
+
+                        val account = runCatching { XposedHelpers.getIntField(param.thisObject, "currentAccount") }.getOrDefault(0)
+                        for (msg in restricted) {
+                            sendRestrictedCopy(
+                                classLoader, appContext, param.thisObject, account, msg,
+                                peer, hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg,
+                            )
+                        }
+                        param.result = 0
+                    }
+                },
+            )
+            PatcherLog.state { "Telegram: hooked SendMessagesHelper.forwardAsCopy -> ${smhCls.name}#${m.name}" }
+        }
+        val pPhoto = smhCls.declaredMethods.firstOrNull { m ->
+            val p = m.parameterTypes
+            java.lang.reflect.Modifier.isStatic(m.modifiers) && p.size >= 18 && !p[0].isPrimitive && p[1] == String::class.java && p[3] == android.net.Uri::class.java && p[4] == Long::class.javaPrimitiveType
+        }
+        val pDoc = smhCls.declaredMethods.firstOrNull { m ->
+            val p = m.parameterTypes
+            java.lang.reflect.Modifier.isStatic(m.modifiers) && p.size >= 12 && !p[0].isPrimitive && p[1] == String::class.java && p[2] == String::class.java && p[3] == android.net.Uri::class.java && p[4] == String::class.java && p[5] == String::class.java && p[6] == Long::class.javaPrimitiveType
+        }
+        PatcherLog.state { "Telegram: forwardAsCopy methods prepPhoto=${pPhoto?.name} prepDoc=${pDoc?.name} accHint=${(pPhoto ?: pDoc)?.parameterTypes?.getOrNull(0)?.name}" }
+    }
+
+    private fun getAccountInstance(classLoader: ClassLoader, account: Int, hintCls: Class<*>? = null): Any? {
+        val accCls = hintCls ?: resolveClass(classLoader, "org.telegram.messenger.AccountInstance") ?: return null
+        val getInst = accCls.declaredMethods.firstOrNull {
+            java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                it.returnType == accCls &&
+                it.parameterTypes.size == 1 &&
+                it.parameterTypes[0] == Int::class.javaPrimitiveType
+        } ?: return null
+        return runCatching { getInst.invoke(null, account) }.getOrNull()
+    }
+
+    private fun invokeSendTextCopy(
+        classLoader: ClassLoader,
+        smh: Any,
+        text: String,
+        peer: Long,
+        replyToTopMsg: Any?,
+        webPage: Any?,
+        entities: ArrayList<*>?,
+        notify: Boolean,
+        scheduleDate: Int,
+        scheduleRepeat: Int,
+    ): Boolean {
+        val smhCls = smh.javaClass
+        val paramsCls = smhCls.declaredClasses.firstOrNull { c ->
+            c.declaredMethods.any { m ->
+                val p = m.parameterTypes
+                java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                    p.size in 8..20 &&
+                    p[0] == String::class.java &&
+                    p[1] == Long::class.javaPrimitiveType &&
+                    m.returnType == c
+            }
+        } ?: smhCls.declaredMethods.firstNotNullOfOrNull { m ->
+            if (java.lang.reflect.Modifier.isStatic(m.modifiers) || m.returnType != Void.TYPE || m.parameterTypes.size != 1) {
+                null
+            } else {
+                val cand = m.parameterTypes[0]
+                val hasFactory = cand.declaredMethods.any { fm ->
+                    val fp = fm.parameterTypes
+                    java.lang.reflect.Modifier.isStatic(fm.modifiers) &&
+                        fp.size in 8..20 &&
+                        fp[0] == String::class.java &&
+                        fp[1] == Long::class.javaPrimitiveType &&
+                        cand.isAssignableFrom(fm.returnType)
+                }
+                if (hasFactory) cand else null
+            }
+        } ?: XposedHelpers.findClassIfExists("org.telegram.messenger.SendMessagesHelper\$SendMessageParams", classLoader)
+
+        if (paramsCls == null) {
+            PatcherLog.state { "Telegram: forwardAsCopy text paramsCls=null" }
+            return false
+        }
+
+        val ofMethod = paramsCls.declaredMethods.firstOrNull { m ->
+            val p = m.parameterTypes
+            java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                paramsCls.isAssignableFrom(m.returnType) &&
+                p.size in 8..20 &&
+                p[0] == String::class.java &&
+                p[1] == Long::class.javaPrimitiveType
+        }
+        if (ofMethod == null) {
+            PatcherLog.state { "Telegram: forwardAsCopy text ofMethod=null on ${paramsCls.name}" }
+            return false
+        }
+
+        val pt = ofMethod.parameterTypes
+        val args = arrayOfNulls<Any>(pt.size)
+        args[0] = text
+        args[1] = peer
+        var boolIdx = 0
+        var intIdx = 0
+        var msgObjAssigned = false
+        for (i in 2 until pt.size) {
+            val t = pt[i]
+            when {
+                t == Boolean::class.javaPrimitiveType -> {
+                    args[i] = when (boolIdx++) {
+                        0 -> webPage != null
+                        1 -> notify
+                        else -> false
+                    }
+                }
+                t == Int::class.javaPrimitiveType -> {
+                    args[i] = if (intIdx++ == 0) scheduleDate else scheduleRepeat
+                }
+                t == ArrayList::class.java -> args[i] = entities
+                webPage != null && t.isInstance(webPage) -> args[i] = webPage
+                replyToTopMsg != null && !msgObjAssigned && t.isInstance(replyToTopMsg) -> {
+                    args[i] = replyToTopMsg
+                    msgObjAssigned = true
+                }
+            }
+        }
+        val params = runCatching {
+            ofMethod.isAccessible = true
+            ofMethod.invoke(null, *args)
+        }.getOrNull() ?: return false
+
+        val sendMethod = smhCls.declaredMethods.firstOrNull { m ->
+            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                m.returnType == Void.TYPE &&
+                m.parameterTypes.size == 1 &&
+                m.parameterTypes[0] == paramsCls
+        } ?: return false
+
+        return runCatching {
+            sendMethod.isAccessible = true
+            sendMethod.invoke(smh, params)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun ensureFileExtension(appContext: Context, file: java.io.File, document: Any?): java.io.File {
+        if (document == null) return file
+        val docName = runCatching {
+            XposedHelpers.getObjectField(document, "file_name_fixed") as? String
+        }.getOrNull()?.takeIf { it.contains('.') } ?: runCatching {
+            val attrs = XposedHelpers.getObjectField(document, "attributes") as? List<*>
+            attrs?.firstNotNullOfOrNull { attr ->
+                attr?.let { runCatching { XposedHelpers.getObjectField(it, "file_name") as? String }.getOrNull() }
+            }
+        }.getOrNull()?.takeIf { it.contains('.') }
+        if (docName.isNullOrBlank()) return file
+        val ext = docName.substringAfterLast('.', "").lowercase()
+        if (ext.isEmpty() || file.name.lowercase().endsWith(".$ext")) return file
+        val outDir = java.io.File(appContext.cacheDir, "nf_fwd").apply { mkdirs() }
+        val safeName = docName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val outFile = java.io.File(outDir, safeName)
+        return runCatching {
+            if (!outFile.exists() || outFile.length() != file.length()) {
+                file.copyTo(outFile, overwrite = true)
+            }
+            outFile
+        }.getOrDefault(file)
+    }
+
+    private fun sendMediaFileCopy(
+        classLoader: ClassLoader,
+        appContext: Context,
+        account: Int,
+        file: java.io.File,
+        isPhoto: Boolean,
+        isVideo: Boolean,
+        mime: String?,
+        peer: Long,
+        replyToTopMsg: Any?,
+        caption: String?,
+        entities: ArrayList<*>?,
+        notify: Boolean,
+        scheduleDate: Int,
+        scheduleRepeat: Int,
+    ): Boolean {
+        val smhCls = resolveClass(classLoader, "org.telegram.messenger.SendMessagesHelper") ?: return false
+        val prepPhoto = smhCls.declaredMethods
+            .filter { m ->
+                val p = m.parameterTypes
+                java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                    p.size >= 18 &&
+                    !p[0].isPrimitive &&
+                    p[1] == String::class.java &&
+                    p[3] == android.net.Uri::class.java &&
+                    p[4] == Long::class.javaPrimitiveType
+            }
+            .maxByOrNull { it.parameterTypes.size }
+        val prepDoc = smhCls.declaredMethods.firstOrNull { m ->
+            val p = m.parameterTypes
+            java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                p.size >= 12 &&
+                !p[0].isPrimitive &&
+                p[1] == String::class.java &&
+                p[2] == String::class.java &&
+                p[3] == android.net.Uri::class.java &&
+                p[4] == String::class.java &&
+                p[5] == String::class.java &&
+                p[6] == Long::class.javaPrimitiveType
+        }
+        val prepMedia = smhCls.declaredMethods
+            .filter { m ->
+                val p = m.parameterTypes
+                java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                    p.size >= 18 &&
+                    !p[0].isPrimitive &&
+                    p[1] == ArrayList::class.java &&
+                    p[2] == Long::class.javaPrimitiveType
+            }
+            .maxByOrNull { it.parameterTypes.size }
+        val accHint = prepPhoto?.parameterTypes?.getOrNull(0)
+            ?: prepDoc?.parameterTypes?.getOrNull(0)
+            ?: prepMedia?.parameterTypes?.getOrNull(0)
+        val accInst = getAccountInstance(classLoader, account, accHint)
+        if (accInst == null) {
+            PatcherLog.state { "Telegram: forwardAsCopy accInst=null (hint=${accHint?.name})" }
+            return false
+        }
+        val absPath = file.absolutePath
+
+        if (isPhoto) {
+            if (prepPhoto != null) {
+                val pt = prepPhoto.parameterTypes
+                val args = arrayOfNulls<Any>(pt.size)
+                args[0] = accInst
+                args[1] = absPath
+                if (pt[2] == String::class.java) args[2] = absPath
+                var boolIdx = 0
+                var intIdx = 0
+                var strAfter4 = 0
+                var msgAssigned = false
+                for (i in 4 until pt.size) {
+                    val t = pt[i]
+                    when {
+                        t == Long::class.javaPrimitiveType -> args[i] = if (i == 4) peer else 0L
+                        t == String::class.java -> {
+                            args[i] = if (strAfter4++ == 0) caption else null
+                        }
+                        t == ArrayList::class.java -> args[i] = entities
+                        t == Boolean::class.javaPrimitiveType -> {
+                            args[i] = if (boolIdx++ == 0) notify else false
+                        }
+                        t == Int::class.javaPrimitiveType -> {
+                            args[i] = when (intIdx++) {
+                                0 -> scheduleDate
+                                1 -> scheduleRepeat
+                                else -> 0
+                            }
+                        }
+                        replyToTopMsg != null && !msgAssigned && t.isInstance(replyToTopMsg) -> {
+                            args[i] = replyToTopMsg
+                            msgAssigned = true
+                        }
+                    }
+                }
+                if (runCatching {
+                        prepPhoto.isAccessible = true
+                        prepPhoto.invoke(null, *args)
+                    }.isSuccess
+                ) return true
+            }
+        }
+
+        if (isVideo) {
+            if (!smiResolved) {
+                smiResolved = true
+                val literalSmi = smhCls.declaredClasses.firstOrNull { c ->
+                    runCatching {
+                        c.getDeclaredField("path")
+                        c.getDeclaredField("isVideo")
+                    }.isSuccess
+                } ?: XposedHelpers.findClassIfExists("org.telegram.messenger.SendMessagesHelper\$SendingMediaInfo", classLoader)
+                if (literalSmi != null) {
+                    smiClsCached = literalSmi
+                    smiPathField = "path"
+                    smiOrigPathField = "originalPath"
+                    smiCaptionField = "caption"
+                    smiEntitiesField = "entities"
+                    smiIsVideoField = "isVideo"
+                } else if (prepPhoto != null) {
+                    // Resolve R8 SendingMediaInfo (inner or flattened) & fields via prepPhoto's written fields
+                    runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            val prepMethodInfo = bridge.findMethod {
+                                matcher {
+                                    declaredClass = smhCls.name
+                                    name = prepPhoto.name
+                                    paramCount = prepPhoto.parameterTypes.size
+                                }
+                            }.firstOrNull()
+                            if (prepMethodInfo != null) {
+                                // Group written String fields by declaring class (excluding SendMessagesHelper itself)
+                                val byClass = LinkedHashMap<String, MutableList<String>>()
+                                val listByClass = LinkedHashMap<String, String>()
+                                for (uf in prepMethodInfo.usingFields) {
+                                    val fld = uf.field
+                                    if (fld.declaredClassName == smhCls.name || fld.declaredClassName.startsWith("android.") || fld.declaredClassName.startsWith("java.")) continue
+                                    if (fld.typeName == "java.lang.String") {
+                                        val list = byClass.getOrPut(fld.declaredClassName) { mutableListOf() }
+                                        if (fld.name !in list) list.add(fld.name)
+                                    } else if (fld.typeName == "java.util.ArrayList" && fld.declaredClassName !in listByClass) {
+                                        listByClass[fld.declaredClassName] = fld.name
+                                    }
+                                }
+                                val smiEntry = byClass.entries.maxByOrNull { it.value.size }
+                                val smiClsName = smiEntry?.key
+                                val candidate = smiClsName?.let { XposedHelpers.findClassIfExists(it, classLoader) }
+                                if (candidate != null && smiEntry != null) {
+                                    smiClsCached = candidate
+                                    smiPathField = smiEntry.value.getOrNull(0)
+                                    smiOrigPathField = smiEntry.value.getOrNull(1)
+                                    smiCaptionField = smiEntry.value.getOrNull(2)
+                                    smiEntitiesField = listByClass[candidate.name]
+                                    if (prepMedia != null) {
+                                        val pmInfo = bridge.findMethod {
+                                            matcher {
+                                                declaredClass = smhCls.name
+                                                name = prepMedia.name
+                                                paramCount = prepMedia.parameterTypes.size
+                                            }
+                                        }.firstOrNull()
+                                        val boolFields = pmInfo?.usingFields
+                                            ?.filter { it.field.declaredClassName == candidate.name && it.field.typeName == "boolean" }
+                                            ?.map { it.field.name }
+                                            ?.distinct()
+                                            .orEmpty()
+                                        smiIsVideoField = boolFields.firstOrNull()
+                                            ?: candidate.declaredFields.firstOrNull { !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == Boolean::class.javaPrimitiveType }?.name
+                                    }
+                                    PatcherLog.state {
+                                        "Telegram: resolved SendingMediaInfo=${candidate.name} path=$smiPathField orig=$smiOrigPathField cap=$smiCaptionField ent=$smiEntitiesField vid=$smiIsVideoField"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val smiCls = smiClsCached
+            if (smiCls != null && prepMedia != null && !smiPathField.isNullOrBlank()) {
+                val smi = runCatching {
+                    smiCls.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+                }.getOrElse {
+                    runCatching {
+                        val ctor = smiCls.declaredConstructors.minByOrNull { c -> c.parameterTypes.size }
+                        if (ctor != null) {
+                            ctor.isAccessible = true
+                            val cArgs = Array<Any?>(ctor.parameterTypes.size) { idx ->
+                                when (ctor.parameterTypes[idx]) {
+                                    Boolean::class.javaPrimitiveType -> false
+                                    Int::class.javaPrimitiveType -> 0
+                                    Long::class.javaPrimitiveType -> 0L
+                                    Float::class.javaPrimitiveType -> 0f
+                                    Double::class.javaPrimitiveType -> 0.0
+                                    else -> null
+                                }
+                            }
+                            ctor.newInstance(*cArgs)
+                        } else null
+                    }.getOrNull()
+                }
+                if (smi == null) {
+                    PatcherLog.state { "Telegram: forwardAsCopy smi instantiation failed for ${smiCls.name}" }
+                } else {
+                    runCatching { XposedHelpers.setObjectField(smi, smiPathField!!, absPath) }
+                    smiOrigPathField?.let { f -> runCatching { XposedHelpers.setObjectField(smi, f, absPath) } }
+                    smiIsVideoField?.let { f -> runCatching { XposedHelpers.setBooleanField(smi, f, true) } }
+                    if (!caption.isNullOrEmpty()) smiCaptionField?.let { f -> runCatching { XposedHelpers.setObjectField(smi, f, caption) } }
+                    if (!entities.isNullOrEmpty()) smiEntitiesField?.let { f -> runCatching { XposedHelpers.setObjectField(smi, f, entities) } }
+                    val list = ArrayList<Any>(1).apply { add(smi) }
+                    val pt = prepMedia.parameterTypes
+                    val args = arrayOfNulls<Any>(pt.size)
+                    args[0] = accInst
+                    args[1] = list
+                    args[2] = peer
+                    var boolIdx = 0
+                    var intIdx = 0
+                    var msgAssigned = false
+                    for (i in 3 until pt.size) {
+                        val t = pt[i]
+                        when {
+                            t == Long::class.javaPrimitiveType -> args[i] = 0L
+                            t == Boolean::class.javaPrimitiveType -> {
+                                args[i] = if (boolIdx++ == 2) notify else false
+                            }
+                            t == Int::class.javaPrimitiveType -> {
+                                args[i] = when (intIdx++) {
+                                    0 -> scheduleDate
+                                    1 -> scheduleRepeat
+                                    else -> 0
+                                }
+                            }
+                            replyToTopMsg != null && !msgAssigned && t.isInstance(replyToTopMsg) -> {
+                                args[i] = replyToTopMsg
+                                msgAssigned = true
+                            }
+                        }
+                    }
+                    val receiver = if (java.lang.reflect.Modifier.isStatic(prepMedia.modifiers)) {
+                        null
+                    } else {
+                        runCatching {
+                            smhCls.declaredMethods.firstOrNull {
+                                java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                                    it.returnType == smhCls &&
+                                    it.parameterTypes.size == 1 &&
+                                    it.parameterTypes[0] == Int::class.javaPrimitiveType
+                            }?.invoke(null, 0)
+                        }.getOrNull()
+                    }
+                    val invoked = runCatching {
+                        prepMedia.isAccessible = true
+                        prepMedia.invoke(receiver, *args)
+                    }.onFailure {
+                        PatcherLog.error(it) { "Telegram: forwardAsCopy prepareSendingMedia invoke failed" }
+                    }
+                    if (invoked.isSuccess) {
+                        PatcherLog.state { "Telegram: forwardAsCopy sent via prepareSendingMedia (${prepMedia.name}) file=$absPath" }
+                        return true
+                    }
+                }
+            }
+            PatcherLog.state { "Telegram: forwardAsCopy video fallback to prepDoc smiCls=${smiCls?.name} pathF=$smiPathField prepMedia=${prepMedia?.name}" }
+        }
+
+        if (prepDoc == null) {
+            PatcherLog.state { "Telegram: forwardAsCopy prepDoc=null" }
+            return false
+        }
+        val pt = prepDoc.parameterTypes
+        val args = arrayOfNulls<Any>(pt.size)
+        args[0] = accInst
+        args[1] = absPath
+        args[2] = absPath
+        args[4] = caption
+        args[5] = mime ?: "application/octet-stream"
+        args[6] = peer
+        var boolIdx = 0
+        var msgAssigned = false
+        for (i in 7 until pt.size) {
+            val t = pt[i]
+            when {
+                t == Boolean::class.javaPrimitiveType -> args[i] = if (boolIdx++ == 0) notify else false
+                t == Int::class.javaPrimitiveType -> args[i] = 0
+                replyToTopMsg != null && !msgAssigned && t.isInstance(replyToTopMsg) -> {
+                    args[i] = replyToTopMsg
+                    msgAssigned = true
+                }
+            }
+        }
+        return runCatching {
+            prepDoc.isAccessible = true
+            prepDoc.invoke(null, *args)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun sendRestrictedCopy(
+        classLoader: ClassLoader,
+        appContext: Context,
+        smh: Any,
+        account: Int,
+        msgObj: Any,
+        peer: Long,
+        hideCaption: Boolean,
+        notify: Boolean,
+        scheduleDate: Int,
+        scheduleRepeat: Int,
+        replyToTopMsg: Any?,
+    ) {
+        val owner = extractMessageOwner(msgObj) ?: return
+        val media = runCatching { XposedHelpers.getObjectField(owner, "media") }.getOrNull()
+        val rawText = runCatching { XposedHelpers.getObjectField(owner, "message") as? String }.getOrNull()
+        val rawEntities = runCatching { XposedHelpers.getObjectField(owner, "entities") as? ArrayList<*> }.getOrNull()
+        val photo = media?.let { runCatching { XposedHelpers.getObjectField(it, "photo") }.getOrNull() }
+        val document = media?.let { runCatching { XposedHelpers.getObjectField(it, "document") }.getOrNull() }
+        val webPage = media?.let { runCatching { XposedHelpers.getObjectField(it, "webpage") }.getOrNull() }
+
+        val hasPhoto = photo != null && runCatching { XposedHelpers.getLongField(photo, "id") }.getOrDefault(0L) != 0L
+        val hasDoc = document != null && runCatching { XposedHelpers.getLongField(document, "id") }.getOrDefault(0L) != 0L
+
+        if (!hasPhoto && !hasDoc) {
+            if (!rawText.isNullOrEmpty()) {
+                val sent = invokeSendTextCopy(classLoader, smh, rawText, peer, replyToTopMsg, webPage, rawEntities, notify, scheduleDate, scheduleRepeat)
+                PatcherLog.state { "Telegram: forwardAsCopy text sent=$sent len=${rawText.length}" }
+            }
+            return
+        }
+
+        val caption = if (hideCaption) null else rawText
+        val entities = if (hideCaption) null else rawEntities
+        val flCls = resolveClass(classLoader, "org.telegram.messenger.FileLoader")
+        val flInst = flCls?.declaredMethods?.firstOrNull {
+            java.lang.reflect.Modifier.isStatic(it.modifiers) && it.returnType == flCls &&
+                it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType
+        }?.let { runCatching { it.invoke(null, account) }.getOrNull() }
+
+        val msgCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$Message")
+        val getPathToMsg = flCls?.declaredMethods?.firstOrNull {
+            it.returnType == java.io.File::class.java && it.parameterTypes.size == 1 &&
+                msgCls != null && it.parameterTypes[0] == msgCls
+        }
+        val getPathToAttach = flCls?.declaredMethods?.firstOrNull {
+            it.returnType == java.io.File::class.java && it.parameterTypes.size == 1 &&
+                !it.parameterTypes[0].isPrimitive &&
+                it.parameterTypes[0] != String::class.java &&
+                it.parameterTypes[0] != msgCls
+        }
+        fun resolveTargetFile(): java.io.File? {
+            val f1 = runCatching { getPathToMsg?.invoke(flInst, owner) as? java.io.File }.getOrNull()
+            if (f1 != null && f1.absolutePath != "/" && f1.name.isNotEmpty()) return f1
+            if (hasDoc && document != null) {
+                val f2 = runCatching { getPathToAttach?.invoke(flInst, document) as? java.io.File }.getOrNull()
+                if (f2 != null && f2.absolutePath != "/" && f2.name.isNotEmpty()) return f2
+            }
+            return f1
+        }
+        val existingFile = resolveTargetFile()
+        val expectedSize = if (hasDoc) {
+            runCatching { (XposedHelpers.getObjectField(document, "size") as? Number)?.toLong() ?: 0L }.getOrDefault(0L)
+        } else 0L
+        val mime = if (hasDoc) runCatching { XposedHelpers.getObjectField(document, "mime_type") as? String }.getOrNull() else null
+        val isVideoAttr = hasDoc && runCatching {
+            val attrs = XposedHelpers.getObjectField(document, "attributes") as? List<*>
+            attrs?.any { it?.javaClass?.simpleName?.contains("Video", ignoreCase = true) == true } == true
+        }.getOrDefault(false)
+        val isVideo = hasDoc && (
+            mime?.startsWith("video/") == true ||
+                isVideoAttr ||
+                existingFile?.name?.lowercase()?.let { it.endsWith(".mp4") || it.endsWith(".mov") || it.endsWith(".mkv") || it.endsWith(".webm") } == true
+            )
+
+        val isReady = existingFile != null && existingFile.exists() && existingFile.length() > 0L &&
+            (!hasDoc || expectedSize <= 0L || existingFile.length() >= expectedSize)
+
+        if (isReady && existingFile != null) {
+            val sendFile = ensureFileExtension(appContext, existingFile, document)
+            val sent = sendMediaFileCopy(
+                classLoader, appContext, account, sendFile, hasPhoto, isVideo, mime,
+                peer, replyToTopMsg, caption, entities, notify, scheduleDate, scheduleRepeat,
+            )
+            PatcherLog.state { "Telegram: forwardAsCopy immediate sent=$sent file=${sendFile.name}" }
+            return
+        }
+
+        // Trigger download via FileLoader if not yet on disk, then poll and send
+        if (flInst != null && flCls != null) {
+            if (hasDoc && document != null) {
+                val loadDoc4 = flCls.declaredMethods.firstOrNull { m ->
+                    val p = m.parameterTypes
+                    !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        p.size == 4 &&
+                        p[0].isInstance(document) &&
+                        p[2] == Int::class.javaPrimitiveType &&
+                        p[3] == Int::class.javaPrimitiveType
+                }
+                val loadDoc5 = flCls.declaredMethods.firstOrNull { m ->
+                    val p = m.parameterTypes
+                    !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        p.size == 5 &&
+                        p[0].isInstance(document) &&
+                        p[3] == Int::class.javaPrimitiveType &&
+                        p[4] == Int::class.javaPrimitiveType
+                }
+                if (loadDoc4 != null) {
+                    runCatching { loadDoc4.invoke(flInst, document, msgObj, 1, 0) }
+                } else if (loadDoc5 != null) {
+                    runCatching { loadDoc5.invoke(flInst, document, null, msgObj, 1, 0) }
+                }
+                PatcherLog.state { "Telegram: forwardAsCopy download triggered loadDoc4=${loadDoc4?.name} loadDoc5=${loadDoc5?.name} existing=${existingFile?.absolutePath} len=${existingFile?.length()} expected=$expectedSize" }
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(appContext, "Downloading restricted media to forward...", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            Thread {
+                val deadline = System.currentTimeMillis() + 180_000L
+                while (System.currentTimeMillis() < deadline) {
+                    val f = resolveTargetFile()
+                    val ready = f != null && f.exists() && f.length() > 0L &&
+                        (!hasDoc || expectedSize <= 0L || f.length() >= expectedSize)
+                    if (ready && f != null) {
+                        val sendFile = ensureFileExtension(appContext, f, document)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            val sent = sendMediaFileCopy(
+                                classLoader, appContext, account, sendFile, hasPhoto, isVideo, mime,
+                                peer, replyToTopMsg, caption, entities, notify, scheduleDate, scheduleRepeat,
+                            )
+                            PatcherLog.state { "Telegram: forwardAsCopy polled sent=$sent file=${sendFile.name} len=${sendFile.length()}" }
+                        }
+                        return@Thread
+                    }
+                    try { Thread.sleep(500L) } catch (_: InterruptedException) { return@Thread }
+                }
+                PatcherLog.state { "Telegram: forwardAsCopy poll timeout expected=$expectedSize" }
+            }.apply { isDaemon = true }.start()
+        }
+    }
+
     private fun resolveObfuscatedClasses(classLoader: ClassLoader, appContext: Context) {
         val prefs = TelegramPrefs.init(appContext)
         val verCode = runCatching {
@@ -269,11 +1004,14 @@ private object TelegramBootstrap {
             "org.telegram.messenger.SharedConfig" to listOf("mainconfig", "saveIncomingPhotos"),
             "org.telegram.ui.ChatActivity" to listOf("enc_id", "migrated_from_chat_id"),
             "org.telegram.messenger.FileLog" to listOf("tmessages"),
+            "org.telegram.PhoneFormat.PhoneFormat" to listOf("PhoneFormats.dat"),
+            "org.telegram.messenger.FileLoader" to listOf("create load operation fileName="),
             "org.telegram.messenger.FileLoadOperation" to listOf("upload.getFile"),
             "org.telegram.messenger.FileUploadOperation" to listOf("upload.saveBigFilePart"),
             "org.telegram.messenger.SendMessagesHelper" to listOf("sendMessages", "TL_messages_sendMessage"),
             "org.telegram.messenger.LocaleController" to listOf("formatterDay", "formatterWeek"),
             "org.telegram.messenger.MessageObject" to listOf("TL_messageEmpty"),
+            "org.telegram.messenger.TranslateController" to listOf("translating_dialog_languages2"),
         )
 
         val missing = mutableListOf<Pair<String, List<String>>>()
@@ -385,6 +1123,92 @@ private object TelegramBootstrap {
         }.onFailure {
             PatcherLog.error(it) { "Telegram: DexKit resolution failed" }
         }
+
+        // Fallback: resolve MessageObject & ChatActivity via PhotoViewer's 6-arg openPhoto(MessageObject, ChatActivity, long, long, long, PhotoViewerProvider)
+        val moKey = "org.telegram.messenger.MessageObject"
+        val caKey = "org.telegram.ui.ChatActivity"
+        if (resolvedClasses[moKey].isNullOrBlank() || resolvedClasses[caKey].isNullOrBlank()) {
+            val pvCls = XposedHelpers.findClassIfExists("org.telegram.ui.PhotoViewer", classLoader)
+            val openPhoto = pvCls?.declaredMethods?.firstOrNull { m ->
+                val p = m.parameterTypes
+                !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                    m.returnType == Boolean::class.javaPrimitiveType &&
+                    p.size == 6 &&
+                    p[2] == Long::class.javaPrimitiveType &&
+                    p[3] == Long::class.javaPrimitiveType &&
+                    p[4] == Long::class.javaPrimitiveType
+            }
+            if (openPhoto != null) {
+                val p = openPhoto.parameterTypes
+                if (resolvedClasses[moKey].isNullOrBlank()) {
+                    resolvedClasses[moKey] = p[0].name
+                    prefs.edit().putString(cachePrefix + moKey, p[0].name).apply()
+                    PatcherLog.state { "Telegram: resolved $moKey via PhotoViewer -> ${p[0].name}" }
+                }
+                if (resolvedClasses[caKey].isNullOrBlank()) {
+                    resolvedClasses[caKey] = p[1].name
+                    prefs.edit().putString(cachePrefix + caKey, p[1].name).apply()
+                    PatcherLog.state { "Telegram: resolved $caKey via PhotoViewer -> ${p[1].name}" }
+                }
+            }
+        }
+
+        // Fallback: resolve SendMessagesHelper via unique sendMessage(ArrayList, long, boolean, boolean, ...) signature
+        val smhKey = "org.telegram.messenger.SendMessagesHelper"
+        if (resolvedClasses[smhKey].isNullOrBlank()) {
+            runCatching {
+                DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                    val smhFound = bridge.findClass {
+                        matcher {
+                            methodCount(80..10000)
+                            methods {
+                                add {
+                                    returnType = "int"
+                                    paramCount(6..16)
+                                }
+                            }
+                        }
+                    }.firstOrNull { info ->
+                        val cls = XposedHelpers.findClassIfExists(info.name, classLoader) ?: return@firstOrNull false
+                        cls.declaredMethods.any { m ->
+                            val p = m.parameterTypes
+                            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                                m.returnType == Int::class.javaPrimitiveType &&
+                                p.size >= 6 &&
+                                p[0] == ArrayList::class.java &&
+                                p[1] == Long::class.javaPrimitiveType &&
+                                p[2] == Boolean::class.javaPrimitiveType &&
+                                p[3] == Boolean::class.javaPrimitiveType
+                        }
+                    }?.name
+                    if (!smhFound.isNullOrBlank()) {
+                        resolvedClasses[smhKey] = smhFound
+                        prefs.edit().putString(cachePrefix + smhKey, smhFound).apply()
+                        PatcherLog.state { "Telegram: resolved $smhKey via forward sig -> $smhFound" }
+                    }
+                }
+            }
+        }
+
+        // Fallback: resolve MessageObject from ChatMessageCell's 6-arg setMessageObject(MessageObject, ...)
+        if (resolvedClasses[moKey].isNullOrBlank()) {
+            val cmcCls = resolveClass(classLoader, cmcKey)
+            val moCls = cmcCls?.declaredMethods?.firstOrNull { m ->
+                val p = m.parameterTypes
+                !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                    m.returnType == Void.TYPE &&
+                    p.size == 6 &&
+                    p[2] == Boolean::class.javaPrimitiveType &&
+                    p[3] == Boolean::class.javaPrimitiveType &&
+                    p[4] == Boolean::class.javaPrimitiveType &&
+                    p[5] == Boolean::class.javaPrimitiveType
+            }?.parameterTypes?.getOrNull(0)
+            if (moCls != null) {
+                resolvedClasses[moKey] = moCls.name
+                prefs.edit().putString(cachePrefix + moKey, moCls.name).apply()
+                PatcherLog.state { "Telegram: resolved $moKey via ChatMessageCell -> ${moCls.name}" }
+            }
+        }
     }
 
     private fun resolveClass(classLoader: ClassLoader, className: String): Class<*>? {
@@ -464,7 +1288,10 @@ private object TelegramBootstrap {
                             val ch = XposedHelpers.getObjectField(req, "channel")
                             if (ch != null) XposedHelpers.getLongField(ch, "channel_id") else null
                         }.getOrNull()
-                        if (ids != null) removeDeletedKeys(appContext, chId, ids)
+                        if (ids != null) {
+                            recordUserDeletedIds(ids)
+                            removeDeletedKeys(appContext, chId, ids)
+                        }
                     }
                     if (TelegramFeatureState.disableProxySponsor &&
                         (ctor == CONSTRUCTOR_GET_PROMO_DATA || simpleName == "TL_help_getPromoData")
@@ -739,28 +1566,105 @@ private object TelegramBootstrap {
                     if (TelegramFeatureState.allowContentSaving) param.result = false
                 }
             }
+            val msgCtrlCls = resolveClass(classLoader, "org.telegram.messenger.MessagesController")
+            val chatCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$Chat")
+            val msgCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$Message")
+            val msgObjCls = resolveClass(classLoader, "org.telegram.messenger.MessageObject")
+            val chatActCls = resolveClass(classLoader, "org.telegram.ui.ChatActivity")
+
+            // Clear chat.noforwards directly when MessagesController.getChat(Long) returns a Chat
+            if (msgCtrlCls != null && chatCls != null) {
+                runCatching {
+                    val getChatMethod = XposedHelpers.findMethodExactIfExists(msgCtrlCls, "getChat", java.lang.Long::class.java)
+                        ?: msgCtrlCls.declaredMethods.firstOrNull { m ->
+                            m.returnType == chatCls &&
+                                m.parameterTypes.size == 1 &&
+                                (m.parameterTypes[0] == java.lang.Long::class.java || m.parameterTypes[0] == Long::class.javaPrimitiveType)
+                        }
+                    if (getChatMethod != null) {
+                        XposedBridge.hookMethod(
+                            getChatMethod,
+                            object : XC_MethodHook() {
+                                override fun afterHookedMethod(param: MethodHookParam) {
+                                    val chat = param.result ?: return
+                                    val wasNoFwd = runCatching { XposedHelpers.getBooleanField(chat, "noforwards") }.getOrDefault(false)
+                                    if (wasNoFwd) {
+                                        val cid = runCatching { XposedHelpers.getLongField(chat, "id") }.getOrDefault(0L)
+                                        if (cid != 0L) {
+                                            restrictedChatIds.add(cid)
+                                            restrictedChatIds.add(-cid)
+                                        }
+                                    }
+                                    if (!TelegramFeatureState.allowContentSaving) return
+                                    if (wasNoFwd) {
+                                        runCatching { XposedHelpers.setBooleanField(chat, "noforwards", false) }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
             val noFwdCount = hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "isChatNoForwards", falseIfSaving)
-            if (noFwdCount == 0) {
-                val msgCtrlCls = resolveClass(classLoader, "org.telegram.messenger.MessagesController")
-                val chatCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$Chat")
-                if (msgCtrlCls != null && chatCls != null) {
-                    runCatching {
-                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
-                            val names = bridge.findMethod {
+            if (noFwdCount == 0 && msgCtrlCls != null && chatCls != null) {
+                runCatching {
+                    DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                        val chatNfField = "L${chatCls.name.replace('.', '/')};->noforwards:Z"
+                        val chatNfMethods = bridge.findMethod {
+                            matcher {
+                                declaredClass = msgCtrlCls.name
+                                returnType = "boolean"
+                                addUsingField(chatNfField)
+                            }
+                        }
+                        val names = chatNfMethods.map { it.name }.toMutableSet()
+                        // Also find MessagesController methods (e.g. isChatNoForwards(long)) that invoke those methods
+                        for (mInfo in chatNfMethods) {
+                            bridge.findMethod {
                                 matcher {
                                     declaredClass = msgCtrlCls.name
                                     returnType = "boolean"
-                                    paramCount = 1
-                                    addUsingField("L${chatCls.name.replace('.', '/')};->noforwards:Z")
+                                    invokeMethods {
+                                        add {
+                                            declaredClass = msgCtrlCls.name
+                                            name = mInfo.name
+                                        }
+                                    }
+                                }
+                            }.forEach { names.add(it.name) }
+                        }
+                        if (names.isNotEmpty()) {
+                            hookBySignature(
+                                classLoader,
+                                "org.telegram.messenger.MessagesController",
+                                "MessagesController.isChatNoForwards",
+                                { m -> m.name in names && m.returnType == Boolean::class.javaPrimitiveType && m.parameterTypes.size in 1..2 },
+                                falseIfSaving,
+                            )
+                        }
+                        if (msgObjCls != null && msgCls != null) {
+                            val msgNfField = "L${msgCls.name.replace('.', '/')};->noforwards:Z"
+                            val trueIfSaving = object : XC_MethodHook() {
+                                override fun beforeHookedMethod(param: MethodHookParam) {
+                                    if (TelegramFeatureState.allowContentSaving) param.result = true
+                                }
+                            }
+                            val moNames = bridge.findMethod {
+                                matcher {
+                                    declaredClass = msgObjCls.name
+                                    returnType = "boolean"
+                                    paramCount = 0
+                                    addUsingField(msgNfField)
                                 }
                             }.map { it.name }.toSet()
-                            if (names.isNotEmpty()) {
+                            if (moNames.isNotEmpty()) {
                                 hookBySignature(
                                     classLoader,
-                                    "org.telegram.messenger.MessagesController",
-                                    "MessagesController.isChatNoForwards",
-                                    { m -> m.name in names && m.returnType == Boolean::class.javaPrimitiveType && m.parameterTypes.size == 1 },
-                                    falseIfSaving,
+                                    "org.telegram.messenger.MessageObject",
+                                    "MessageObject.canForwardMessage",
+                                    { m -> m.name in moNames && m.returnType == Boolean::class.javaPrimitiveType && m.parameterTypes.isEmpty() },
+                                    trueIfSaving,
                                 )
                             }
                         }
@@ -769,7 +1673,31 @@ private object TelegramBootstrap {
             }
             hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "isChatNoForwardsWithOverride", falseIfSaving)
             hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "isUserNoForwards", falseIfSaving)
-            hookAllSafe(classLoader, "org.telegram.ui.ChatActivity", "hasSelectedNoforwardsMessage", falseIfSaving)
+            val hasNfCount = hookAllSafe(classLoader, "org.telegram.ui.ChatActivity", "hasSelectedNoforwardsMessage", falseIfSaving)
+            if (hasNfCount == 0 && chatActCls != null && msgCls != null) {
+                runCatching {
+                    DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                        val msgNfField = "L${msgCls.name.replace('.', '/')};->noforwards:Z"
+                        val nfNames = bridge.findMethod {
+                            matcher {
+                                declaredClass = chatActCls.name
+                                returnType = "boolean"
+                                paramCount = 0
+                                addUsingField(msgNfField)
+                            }
+                        }.map { it.name }.toSet()
+                        if (nfNames.isNotEmpty()) {
+                            hookBySignature(
+                                classLoader,
+                                "org.telegram.ui.ChatActivity",
+                                "ChatActivity.hasSelectedNoforwardsMessage",
+                                { m -> m.name in nfNames && m.returnType == Boolean::class.javaPrimitiveType && m.parameterTypes.isEmpty() },
+                                falseIfSaving,
+                            )
+                        }
+                    }
+                }
+            }
             hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.MessageObject",
@@ -780,6 +1708,9 @@ private object TelegramBootstrap {
                     }
                 },
             )
+
+            // Forward-as-Copy for restricted chats/messages
+            hookForwardAsCopy(classLoader, appContext)
         }
 
         // 5. Enable Saving Stories
@@ -894,6 +1825,12 @@ private object TelegramBootstrap {
                             val channelId = if (isDeleteChannelMsgs) {
                                 runCatching { XposedHelpers.getLongField(upd, "channel_id") }.getOrNull()
                             } else null
+                            val isOwnDelete = isUserDeleteAllowed() ||
+                                (!msgs.isNullOrEmpty() && msgs.all { (it as? Number)?.toInt() in userDeletedMsgIds })
+                            if (isOwnDelete) {
+                                if (msgs != null) removeDeletedKeys(appContext, channelId, msgs)
+                                continue
+                            }
                             if (msgs != null) recordDeleted(appContext, channelId, msgs)
                             PatcherLog.state { "Telegram: blocked delete update (ctor=${ctor?.let { "0x" + Integer.toHexString(it) } ?: name})" }
                             it.remove()
@@ -939,6 +1876,15 @@ private object TelegramBootstrap {
                     val dialogId = owner?.let { extractDialogId(it) }
                         ?: runCatching { XposedHelpers.callMethod(msgObj, "getDialogId") as? Long }.getOrNull()
                     cellBindings[cell] = Pair(dialogId, msgId)
+                    if (dialogId != null && dialogId != 0L) {
+                        lastActiveDialogId = dialogId
+                    }
+                    if (dialogId != null && owner != null) {
+                        val txt = runCatching { XposedHelpers.getObjectField(owner, "message") as? String }.getOrNull()
+                        if (!txt.isNullOrBlank()) {
+                            translateTextCache["$dialogId:$msgId"] = txt
+                        }
+                    }
 
                     if (TelegramFeatureState.revealSpoilers && owner != null) {
                         runCatching {
@@ -1033,22 +1979,59 @@ private object TelegramBootstrap {
                     }
                 },
             )
-            hookAllSafe(
+            val deleteMsgsCallback = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val isTtlCaller = Throwable().stackTrace.any {
+                        it.methodName.contains("ttl", ignoreCase = true) ||
+                            it.methodName.contains("Secret", ignoreCase = true) ||
+                            it.methodName.contains("Expir", ignoreCase = true)
+                    }
+                    if (TelegramFeatureState.antiDisappearing && isTtlCaller) {
+                        param.result = null
+                        return
+                    }
+                    if (!isTtlCaller) {
+                        markUserDeleteAllowed(6000L)
+                        val ids = param.args?.firstOrNull() as? Collection<*>
+                        val dialogId = param.args?.getOrNull(3) as? Long
+                        val chId = if (dialogId != null && dialogId < 0L) -dialogId else null
+                        if (ids != null) {
+                            recordUserDeletedIds(ids)
+                            removeDeletedKeys(appContext, chId, ids)
+                        }
+                    }
+                }
+            }
+            val dmCount = hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.MessagesController",
                 "deleteMessages",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (!TelegramFeatureState.antiDisappearing) return
-                        val caller = Throwable().stackTrace.any {
-                            it.methodName.contains("ttl", ignoreCase = true) ||
-                                it.methodName.contains("Secret", ignoreCase = true) ||
-                                it.methodName.contains("Expir", ignoreCase = true)
-                        }
-                        if (caller) param.result = null
-                    }
-                },
+                deleteMsgsCallback,
             )
+            if (dmCount == 0) {
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.messenger.MessagesController",
+                    "MessagesController.deleteMessages",
+                    { m ->
+                        val p = m.parameterTypes
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.returnType == Void.TYPE &&
+                            p.size in 12..15 &&
+                            p[0] == java.util.ArrayList::class.java &&
+                            p[1] == java.util.ArrayList::class.java &&
+                            p[3] == Long::class.javaPrimitiveType &&
+                            p[4] == Boolean::class.javaPrimitiveType &&
+                            p[5] == Int::class.javaPrimitiveType &&
+                            p[6] == Boolean::class.javaPrimitiveType &&
+                            p[7] == Long::class.javaPrimitiveType &&
+                            p[9] == Int::class.javaPrimitiveType &&
+                            p[10] == Boolean::class.javaPrimitiveType &&
+                            p[11] == Int::class.javaPrimitiveType
+                    },
+                    deleteMsgsCallback,
+                )
+            }
         }
 
         // 8. Prevent Secret Media Self-Destruct & Screenshot Notifications
@@ -1082,7 +2065,7 @@ private object TelegramBootstrap {
                     }
                 },
             )
-            hookAllSafe(
+            val closeCount = hookAllSafe(
                 classLoader,
                 "org.telegram.ui.SecretMediaViewer",
                 "closePhoto",
@@ -1098,43 +2081,116 @@ private object TelegramBootstrap {
                     }
                 },
             )
+            if (closeCount == 0) {
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.ui.SecretMediaViewer",
+                    "SecretMediaViewer.closePhoto",
+                    { m ->
+                        m.returnType == Boolean::class.javaPrimitiveType &&
+                            m.parameterTypes.contentEquals(arrayOf(Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType))
+                    },
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            if (TelegramFeatureState.preventSecretMedia || TelegramFeatureState.antiDisappearing) {
+                                runCatching { XposedHelpers.setObjectField(param.thisObject, "onClose", null) }
+                            }
+                        }
+                    },
+                )
+            }
             val blockScreenshotNotify = object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (TelegramFeatureState.noScreenshotNotify) param.result = null
+                    if (TelegramFeatureState.noScreenshotNotify) {
+                        val ret = (param.method as? Method)?.returnType
+                        param.result = if (ret == Boolean::class.javaPrimitiveType) false else null
+                    }
                 }
             }
-            hookAllSafe(classLoader, "org.telegram.messenger.SendMessagesHelper", "sendScreenshotMessage", blockScreenshotNotify)
+            val ssCount = hookAllSafe(classLoader, "org.telegram.messenger.SendMessagesHelper", "sendScreenshotMessage", blockScreenshotNotify)
             hookAllSafe(classLoader, "org.telegram.messenger.MessagesController", "sendScreenshotMessage", blockScreenshotNotify)
+            if (ssCount == 0) {
+                val smhCls = resolveClass(classLoader, "org.telegram.messenger.SendMessagesHelper")
+                if (smhCls != null) {
+                    runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            val names = bridge.findMethod {
+                                matcher {
+                                    declaredClass = smhCls.name
+                                    addInvoke {
+                                        declaredClass = "org.telegram.tgnet.TLRPC\$TL_messages_sendScreenshotNotification"
+                                    }
+                                }
+                            }.map { it.name }.toSet()
+                            if (names.isNotEmpty()) {
+                                hookBySignature(
+                                    classLoader,
+                                    "org.telegram.messenger.SendMessagesHelper",
+                                    "SendMessagesHelper.sendScreenshotMessage",
+                                    { m -> m.name in names },
+                                    blockScreenshotNotify,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 9. Hide Phone Number
         runCatching {
-            val userConfigCls = XposedHelpers.findClassIfExists("org.telegram.messenger.UserConfig", classLoader)
-            hookAllSafe(
+            val userConfigCls = resolveClass(classLoader, "org.telegram.messenger.UserConfig")
+            val hidePhoneHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!TelegramFeatureState.hidePhoneNumber || userConfigCls == null) return
+                    val raw = param.args.getOrNull(0) as? String ?: return
+                    val digits = raw.filter { it.isDigit() }
+                    if (digits.length < 6) return
+                    val activeAccount = runCatching {
+                        XposedHelpers.getStaticIntField(userConfigCls, "selectedAccount")
+                    }.getOrDefault(0)
+                    val uc = runCatching {
+                        XposedHelpers.callStaticMethod(userConfigCls, "getInstance", activeAccount)
+                    }.getOrNull() ?: return
+                    val user = runCatching {
+                        val direct = runCatching { XposedHelpers.callMethod(uc, "getCurrentUser") }.getOrNull()
+                        if (direct != null) direct
+                        else {
+                            val m = userConfigCls.declaredMethods.firstOrNull {
+                                !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                                    it.parameterTypes.isEmpty() &&
+                                    it.returnType.name.contains("TLRPC\$User")
+                            }
+                            m?.apply { isAccessible = true }?.invoke(uc)
+                        }
+                    }.getOrNull() ?: return
+                    val myPhone = runCatching { XposedHelpers.getObjectField(user, "phone") as? String }.getOrNull()
+                        ?.filter { it.isDigit() } ?: return
+                    if (myPhone.isNotEmpty() && digits == myPhone) {
+                        param.result = "+••• ••• ••••"
+                    }
+                }
+            }
+            val pfCount = hookAllSafe(
                 classLoader,
                 "org.telegram.PhoneFormat.PhoneFormat",
                 "format",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (!TelegramFeatureState.hidePhoneNumber || userConfigCls == null) return
-                        val raw = param.args.getOrNull(0) as? String ?: return
-                        val digits = raw.filter { it.isDigit() }
-                        if (digits.length < 6) return
-                        val activeAccount = runCatching {
-                            XposedHelpers.getStaticIntField(userConfigCls, "selectedAccount")
-                        }.getOrDefault(0)
-                        val uc = runCatching {
-                            XposedHelpers.callStaticMethod(userConfigCls, "getInstance", activeAccount)
-                        }.getOrNull() ?: return
-                        val user = runCatching { XposedHelpers.callMethod(uc, "getCurrentUser") }.getOrNull() ?: return
-                        val myPhone = runCatching { XposedHelpers.getObjectField(user, "phone") as? String }.getOrNull()
-                            ?.filter { it.isDigit() } ?: return
-                        if (myPhone.isNotEmpty() && digits == myPhone) {
-                            param.result = "+••• ••• ••••"
-                        }
-                    }
-                },
+                hidePhoneHook,
             )
+            if (pfCount == 0) {
+                hookBySignature(
+                    classLoader,
+                    "org.telegram.PhoneFormat.PhoneFormat",
+                    "PhoneFormat.format",
+                    { m ->
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.returnType == String::class.java &&
+                            (m.parameterTypes.contentEquals(arrayOf(String::class.java)) ||
+                                m.parameterTypes.contentEquals(arrayOf(String::class.java, Boolean::class.javaPrimitiveType)))
+                    },
+                    hidePhoneHook,
+                )
+            }
         }
 
         // 10. Boost Download Speed
@@ -1220,8 +2276,36 @@ private object TelegramBootstrap {
                     param.result = if (m?.returnType == Void.TYPE) null else false
                 }
             }
-            hookAllSafe(classLoader, "org.telegram.messenger.SharedConfig", "isAppUpdateAvailable", updateHook)
+            val updCount = hookAllSafe(classLoader, "org.telegram.messenger.SharedConfig", "isAppUpdateAvailable", updateHook)
             hookAllSafe(classLoader, "org.telegram.messenger.SharedConfig", "setNewAppVersionAvailable", updateHook)
+            if (updCount == 0) {
+                val scCls = resolveClass(classLoader, "org.telegram.messenger.SharedConfig")
+                if (scCls != null) {
+                    runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            val names = bridge.findMethod {
+                                matcher {
+                                    declaredClass = scCls.name
+                                    returnType = "boolean"
+                                    paramCount = 0
+                                    addUsingField {
+                                        type = "org.telegram.tgnet.TLRPC\$TL_help_appUpdate"
+                                    }
+                                }
+                            }.map { it.name }.toSet()
+                            if (names.isNotEmpty()) {
+                                hookBySignature(
+                                    classLoader,
+                                    "org.telegram.messenger.SharedConfig",
+                                    "SharedConfig.isAppUpdateAvailable",
+                                    { m -> m.name in names && m.parameterTypes.isEmpty() && m.returnType == Boolean::class.javaPrimitiveType },
+                                    updateHook,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 14. Enable News Feed
@@ -1265,10 +2349,10 @@ private object TelegramBootstrap {
                                     declaredClass = storiesCls.name
                                     returnType = "boolean"
                                     paramCount = 0
-                                    addInvoke {
-                                        name = "size"
-                                    }
                                 }
+                            }.filter { md ->
+                                md.name in setOf("H", "I", "hasStories", "hasHiddenStories") ||
+                                    md.invokes.any { it.name == "size" || it.name == "isEmpty" }
                             }.map { it.name }.toSet()
                             val allNames = longArgNames + zeroArgNames
                             if (allNames.isNotEmpty()) {
@@ -1370,8 +2454,12 @@ private object TelegramBootstrap {
                     if (TelegramFeatureState.disableAppLogging) param.result = null
                 }
             }
+            var logCount = 0
             for (m in listOf("d", "e", "w", "i")) {
-                hookAllSafe(classLoader, "org.telegram.messenger.FileLog", m, noLog)
+                logCount += hookAllSafe(classLoader, "org.telegram.messenger.FileLog", m, noLog)
+            }
+            if (logCount == 0) {
+                hookAllSafe(classLoader, "org.telegram.messenger.FileLog", "run", noLog)
             }
         }
 
@@ -1392,39 +2480,1508 @@ private object TelegramBootstrap {
             hookAllSafe(classLoader, "org.telegram.ui.ChatActivity", "isSwipeBackEnabled", swipeHook)
         }
 
-        // 17. Show Message ID badge on ChatMessageCell.onDraw
+        // 17. Show Message ID inline before timestamp via ChatMessageCell.measureTime
         runCatching {
-            hookAllSafe(
-                classLoader,
-                "org.telegram.ui.Cells.ChatMessageCell",
-                "onDraw",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        if (!TelegramFeatureState.showMessageId) return
-                        val cell = param.thisObject as? View ?: return
-                        val binding = cellBindings[cell] ?: return
-                        val msgId = binding.second
-                        if (msgId <= 0) return
-                        val canvas = param.args.firstOrNull() as? android.graphics.Canvas ?: return
-                        if (cell.width <= 0 || cell.height <= 0) return
-                        val density = cell.resources.displayMetrics.density
-                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                            color = android.graphics.Color.argb(150, 140, 140, 140)
-                            textSize = 9.5f * density
+            val cmcClass = resolveClass(classLoader, "org.telegram.ui.Cells.ChatMessageCell")
+            val msgObjClass = resolveClass(classLoader, "org.telegram.messenger.MessageObject")
+                ?: cmcClass?.declaredMethods?.firstOrNull { m ->
+                    val p = m.parameterTypes
+                    !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        p.size == 6 &&
+                        p[2] == Boolean::class.javaPrimitiveType &&
+                        p[3] == Boolean::class.javaPrimitiveType &&
+                        p[4] == Boolean::class.javaPrimitiveType &&
+                        p[5] == Boolean::class.javaPrimitiveType
+                }?.parameterTypes?.getOrNull(0)
+            val localeClass = resolveClass(classLoader, "org.telegram.messenger.LocaleController")
+            val prefs = TelegramPrefs.init(appContext)
+            val verCode = runCatching {
+                appContext.packageManager.getPackageInfo(appContext.packageName, 0).longVersionCode
+            }.getOrDefault(0L)
+            val pfx = "dk_id_v1_${verCode}_"
+
+            var measureTimeName = if (cmcClass != null && runCatching { cmcClass.getDeclaredMethod("measureTime", msgObjClass) }.isSuccess) {
+                "measureTime"
+            } else {
+                prefs.getString("${pfx}measureTime", null)
+            }
+            var timeStrName = if (cmcClass != null && runCatching { XposedHelpers.findField(cmcClass, "currentTimeString") }.isSuccess) {
+                "currentTimeString"
+            } else {
+                prefs.getString("${pfx}timeStr", null)
+            }
+            var timeWName = if (cmcClass != null && runCatching { XposedHelpers.findField(cmcClass, "timeWidth") }.isSuccess) {
+                "timeWidth"
+            } else {
+                prefs.getString("${pfx}timeW", null)
+            }
+            var timeTWName = if (cmcClass != null && runCatching { XposedHelpers.findField(cmcClass, "timeTextWidth") }.isSuccess) {
+                "timeTextWidth"
+            } else {
+                prefs.getString("${pfx}timeTW", null)
+            }
+
+            if (cmcClass != null && msgObjClass != null && (measureTimeName.isNullOrBlank() || timeStrName.isNullOrBlank() || timeWName.isNullOrBlank())) {
+                runCatching {
+                    DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                        val candidates = bridge.findMethod {
+                            matcher {
+                                declaredClass = cmcClass.name
+                                returnType = "void"
+                                paramTypes(msgObjClass.name)
+                            }
                         }
-                        canvas.drawText("#$msgId", 10f * density, 14f * density, paint)
+                        PatcherLog.state {
+                            "Telegram: #17 g92 void(MsgObj) candidates=" + candidates.joinToString { cand ->
+                                val csCount = cand.usingFields.count { it.field.declaredClassName == cmcClass.name && (it.field.typeName == "java.lang.CharSequence" || it.field.typeName == "java.lang.String") }
+                                val intCount = cand.usingFields.count { it.field.declaredClassName == cmcClass.name && it.field.typeName == "int" }
+                                "${cand.name}(cs=$csCount,int=$intCount)"
+                            }
+                        }
+                        val m = candidates.firstOrNull { cand ->
+                            cand.usingFields.any { it.field.declaredClassName == cmcClass.name && it.field.typeName == "java.lang.CharSequence" } &&
+                                cand.usingFields.any { it.field.declaredClassName == cmcClass.name && it.field.typeName == "int" } &&
+                                (cand.usingStrings.any { it.contains("•") || it.contains(":") } ||
+                                    (localeClass != null && cand.invokes.any { it.declaredClassName == localeClass.name }))
+                        } ?: candidates.firstOrNull { cand ->
+                            cand.usingFields.any { it.field.declaredClassName == cmcClass.name && it.field.typeName == "java.lang.CharSequence" } &&
+                                cand.usingFields.any { it.field.declaredClassName == cmcClass.name && it.field.typeName == "int" }
+                        }
+                        if (m != null) {
+                            measureTimeName = m.name
+                            val usingFields = m.usingFields
+                            val csField = usingFields.firstOrNull { f ->
+                                f.field.declaredClassName == cmcClass.name &&
+                                    (f.field.typeName == "java.lang.CharSequence" || f.field.typeName == "java.lang.String")
+                            }
+                            if (csField != null) timeStrName = csField.field.name
+                            val intFields = usingFields.filter { f ->
+                                f.field.declaredClassName == cmcClass.name && f.field.typeName == "int"
+                            }.map { it.field.name }.distinct()
+                            if (intFields.isNotEmpty()) {
+                                timeWName = intFields.first()
+                                if (intFields.size > 1) timeTWName = intFields[1]
+                            }
+                            prefs.edit()
+                                .putString("${pfx}measureTime", measureTimeName)
+                                .putString("${pfx}timeStr", timeStrName)
+                                .putString("${pfx}timeW", timeWName)
+                                .putString("${pfx}timeTW", timeTWName)
+                                .apply()
+                        }
                     }
-                },
-            )
-        }
+                }
+            }
+
+            val timeStringField = if (cmcClass != null && !timeStrName.isNullOrBlank()) {
+                runCatching { XposedHelpers.findField(cmcClass, timeStrName) }.getOrNull()
+            } else null
+            val timeWidthField = if (cmcClass != null && !timeWName.isNullOrBlank()) {
+                runCatching { XposedHelpers.findField(cmcClass, timeWName) }.getOrNull()
+            } else null
+            val timeTextWidthField = if (cmcClass != null && !timeTWName.isNullOrBlank()) {
+                runCatching { XposedHelpers.findField(cmcClass, timeTWName) }.getOrNull()
+            } else null
+            val themeClass = resolveClass(classLoader, "org.telegram.ui.ActionBar.Theme")
+            val chatTimePaintField = themeClass?.let { runCatching { XposedHelpers.findField(it, "chat_timePaint") }.getOrNull() }
+
+            val allCsFields = cmcClass?.declaredFields?.filter {
+                !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                    (it.type == CharSequence::class.java || it.type == String::class.java)
+            }?.onEach { it.isAccessible = true } ?: emptyList()
+            val allIntFields = cmcClass?.declaredFields?.filter {
+                !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                    it.type == Int::class.javaPrimitiveType
+            }?.onEach { it.isAccessible = true } ?: emptyList()
+
+            PatcherLog.state {
+                "Telegram: #17 cmc=${cmcClass?.name} measureTime=$measureTimeName timeStr=${timeStringField?.name} timeW=${timeWidthField?.name} timeTW=${timeTextWidthField?.name}"
+            }
+            if (cmcClass != null && !measureTimeName.isNullOrBlank()) {
+                var resolvedTimeStrField = timeStringField
+                var resolvedTimeWField = timeWidthField
+                var resolvedTimeTWField = timeTextWidthField
+                XposedBridge.hookAllMethods(
+                    cmcClass,
+                    measureTimeName,
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            if (!TelegramFeatureState.showMessageId) return
+                            val cell = param.thisObject as? View ?: return
+                            val msgObj = param.args.firstOrNull()
+                            val msgId = (msgObj?.let { runCatching { XposedHelpers.callMethod(it, "getId") as? Int }.getOrNull() })
+                                ?: cellBindings[cell]?.second
+                                ?: return
+                            if (msgId <= 0) return
+
+                            // Verify/resolve the real currentTimeString field (must look like a time string containing ':')
+                            val curFromField = resolvedTimeStrField?.let { runCatching { it.get(cell) as? CharSequence }.getOrNull() }
+                            if (curFromField == null || !curFromField.contains(':')) {
+                                val detected = allCsFields.firstOrNull { f ->
+                                    val v = runCatching { f.get(cell) as? CharSequence }.getOrNull()
+                                    v != null && v.length in 4..24 && v.contains(':')
+                                }
+                                if (detected != null) resolvedTimeStrField = detected
+                            }
+                            val tsField = resolvedTimeStrField ?: return
+                            val currentTime = tsField.get(cell) as? CharSequence ?: return
+                            if (!currentTime.contains(':')) return
+                            val prefix = "#$msgId "
+                            if (currentTime.startsWith(prefix)) return
+
+                            val paint = runCatching { chatTimePaintField?.get(null) as? android.text.TextPaint }.getOrNull()
+                                ?: android.text.TextPaint().apply {
+                                    textSize = 12f * cell.resources.displayMetrics.density
+                                }
+                            val origTextW = kotlin.math.ceil(paint.measureText(currentTime.toString()).toDouble()).toInt()
+                            val extraWidth = kotlin.math.ceil(paint.measureText(prefix).toDouble()).toInt()
+
+                            // Only touch int fields whose value is a plausible pixel width (>= 20, never currentAccount 0..3)
+                            val wVal = resolvedTimeWField?.let { runCatching { it.getInt(cell) }.getOrNull() } ?: -1
+                            if (wVal < 20 || wVal < origTextW - 10 || wVal > origTextW + 240) {
+                                val matching = allIntFields.filter { f ->
+                                    val v = runCatching { f.getInt(cell) }.getOrDefault(-1)
+                                    v >= 20 && v >= origTextW - 5 && v <= origTextW + 220
+                                }
+                                if (matching.isNotEmpty()) {
+                                    resolvedTimeWField = matching[0]
+                                    resolvedTimeTWField = matching.getOrNull(1)
+                                } else {
+                                    resolvedTimeWField = null
+                                    resolvedTimeTWField = null
+                                }
+                            }
+
+                            val twField = resolvedTimeWField ?: return
+                            val ssb = android.text.SpannableStringBuilder(prefix).append(currentTime)
+                            tsField.set(cell, ssb)
+                            val curW = twField.getInt(cell)
+                            if (curW >= 20) twField.setInt(cell, curW + extraWidth)
+                            val ttwField = resolvedTimeTWField
+                            if (ttwField != null && ttwField != twField) {
+                                val curTW = ttwField.getInt(cell)
+                                if (curTW >= 20 && curTW <= origTextW + 240) {
+                                    ttwField.setInt(cell, curTW + extraWidth)
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }.onFailure { PatcherLog.error(it) { "Telegram: #17 failed" } }
+        runCatching {
+            val profileCls = resolveClass(classLoader, "org.telegram.ui.ProfileActivity")
+            val listAdapterField = profileCls?.declaredFields?.firstOrNull { f ->
+                runCatching {
+                    val t = f.type
+                    !t.isPrimitive && !t.name.startsWith("android.") && !t.name.startsWith("java.") &&
+                        t.declaredMethods.any { m ->
+                            m.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType)) &&
+                                m.returnType == Int::class.javaPrimitiveType
+                        } &&
+                        t.declaredMethods.any { m ->
+                            m.parameterTypes.size == 2 &&
+                                m.parameterTypes[1] == Int::class.javaPrimitiveType &&
+                                m.returnType == Void.TYPE
+                        }
+                }.getOrDefault(false)
+            }?.apply { isAccessible = true }
+            val rawAdapterCls = listAdapterField?.type
+            val listAdapterCls = when {
+                rawAdapterCls != null && !java.lang.reflect.Modifier.isAbstract(rawAdapterCls.modifiers) -> rawAdapterCls
+                rawAdapterCls != null && profileCls != null -> profileCls.declaredClasses.firstOrNull { c ->
+                    !java.lang.reflect.Modifier.isAbstract(c.modifiers) && rawAdapterCls.isAssignableFrom(c)
+                } ?: resolveClass(classLoader, "org.telegram.ui.ProfileActivity\$ListAdapter") ?: rawAdapterCls
+                else -> resolveClass(classLoader, "org.telegram.ui.ProfileActivity\$ListAdapter")
+            }
+            val textDetailCls = resolveClass(classLoader, "org.telegram.ui.Cells.TextDetailCell")
+                ?: run {
+                    val prefs = TelegramPrefs.init(appContext)
+                    val verCode = runCatching {
+                        appContext.packageManager.getPackageInfo(appContext.packageName, 0).longVersionCode
+                    }.getOrDefault(0L)
+                    val key = "dk_id_v3_${verCode}_TextDetailCell"
+                    val cached = prefs.getString(key, null)
+                    val resolved = if (!cached.isNullOrBlank()) XposedHelpers.findClassIfExists(cached, classLoader) else null
+                    resolved ?: runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            val found = bridge.findClass {
+                                matcher {
+                                    methods {
+                                        add {
+                                            returnType = "void"
+                                            paramTypes("java.lang.CharSequence", "java.lang.CharSequence", "boolean")
+                                        }
+                                    }
+                                }
+                            }.firstNotNullOfOrNull { info ->
+                                val c = XposedHelpers.findClassIfExists(info.name, classLoader) ?: return@firstNotNullOfOrNull null
+                                if (!android.widget.FrameLayout::class.java.isAssignableFrom(c)) return@firstNotNullOfOrNull null
+                                val hasTextViews = c.declaredFields.count {
+                                    android.widget.TextView::class.java.isAssignableFrom(it.type)
+                                } >= 2
+                                val hasImageView = c.declaredFields.any {
+                                    android.widget.ImageView::class.java.isAssignableFrom(it.type)
+                                }
+                                if (hasTextViews && hasImageView) c else null
+                            }
+                            if (found != null) {
+                                prefs.edit().putString(key, found.name).apply()
+                            }
+                            found
+                        }
+                    }.getOrNull()
+                }
+
+            var rowCountField = profileCls?.let { runCatching { XposedHelpers.findField(it, "rowCount") }.getOrNull() }
+            var updateRowsMethodName = if (profileCls != null && runCatching { profileCls.getDeclaredMethod("updateRowsIds") }.isSuccess) {
+                "updateRowsIds"
+            } else null
+
+            if (profileCls != null && listAdapterCls != null && (rowCountField == null || updateRowsMethodName == null)) {
+                val prefs = TelegramPrefs.init(appContext)
+                val verCode = runCatching {
+                    appContext.packageManager.getPackageInfo(appContext.packageName, 0).longVersionCode
+                }.getOrDefault(0L)
+                val pfx = "dk_id_v4_${verCode}_"
+                val cachedRc = prefs.getString("${pfx}rowCount", null)
+                val cachedUpd = prefs.getString("${pfx}updateRows", null)
+                if (!cachedRc.isNullOrBlank()) {
+                    rowCountField = runCatching { XposedHelpers.findField(profileCls, cachedRc) }.getOrNull()
+                }
+                if (!cachedUpd.isNullOrBlank()) {
+                    updateRowsMethodName = cachedUpd
+                }
+                if (rowCountField == null || updateRowsMethodName == null) {
+                    runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            if (rowCountField == null) {
+                                val getItemCount = bridge.findMethod {
+                                    matcher {
+                                        declaredClass = listAdapterCls.name
+                                        returnType = "int"
+                                        paramCount = 0
+                                    }
+                                }.firstOrNull { m ->
+                                    m.usingFields.any { f ->
+                                        f.field.declaredClassName == profileCls.name && f.field.typeName == "int"
+                                    }
+                                }
+                                val rcName = getItemCount?.usingFields?.firstOrNull { f ->
+                                    f.field.declaredClassName == profileCls.name && f.field.typeName == "int"
+                                }?.field?.name
+                                if (!rcName.isNullOrBlank()) {
+                                    rowCountField = runCatching { XposedHelpers.findField(profileCls, rcName) }.getOrNull()
+                                    prefs.edit().putString("${pfx}rowCount", rcName).apply()
+                                }
+                            }
+                            if (updateRowsMethodName == null || rowCountField == null) {
+                                val upd = bridge.findMethod {
+                                    matcher {
+                                        declaredClass = profileCls.name
+                                        returnType = "void"
+                                        paramCount = 0
+                                    }
+                                }.maxByOrNull { m ->
+                                    m.usingFields
+                                        .filter { f -> f.field.declaredClassName == profileCls.name && f.field.typeName == "int" }
+                                        .map { it.field.name }
+                                        .distinct()
+                                        .size
+                                }
+                                if (upd != null) {
+                                    updateRowsMethodName = upd.name
+                                    prefs.edit().putString("${pfx}updateRows", updateRowsMethodName).apply()
+                                    if (rowCountField == null) {
+                                        val rcName = upd.usingFields
+                                            .filter { f -> f.field.declaredClassName == profileCls.name && f.field.typeName == "int" }
+                                            .groupingBy { it.field.name }
+                                            .eachCount()
+                                            .maxByOrNull { it.value }
+                                            ?.key
+                                        if (!rcName.isNullOrBlank()) {
+                                            rowCountField = runCatching { XposedHelpers.findField(profileCls, rcName) }.getOrNull()
+                                            prefs.edit().putString("${pfx}rowCount", rcName).apply()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val getItemCountMethod = listAdapterCls?.let { cls ->
+                runCatching { cls.getMethod("getItemCount") }.getOrNull()
+                    ?: cls.declaredMethods.firstOrNull {
+                        !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.returnType == Int::class.javaPrimitiveType &&
+                            it.parameterTypes.isEmpty()
+                    }
+                    ?: cls.methods.firstOrNull {
+                        !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.returnType == Int::class.javaPrimitiveType &&
+                            it.parameterTypes.isEmpty() &&
+                            it.declaringClass != Any::class.java
+                    }
+            }?.apply { isAccessible = true }
+
+            PatcherLog.state {
+                "Telegram: #18 profile=${profileCls?.name} super=${profileCls?.superclass?.name} adapter=${listAdapterCls?.name} af=${listAdapterField?.name} detail=${textDetailCls?.name} rc=${rowCountField?.name} upd=$updateRowsMethodName getItemCount=${getItemCountMethod?.name}"
+            }
+            val adapterField = listAdapterField ?: profileCls?.let { runCatching { XposedHelpers.findField(it, "listAdapter") }.getOrNull() }
+            if (profileCls != null && textDetailCls != null && !updateRowsMethodName.isNullOrBlank() && adapterField != null) {
+                val idDcRows = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, Triple<Int, Int, Int>>())
+                val adapterToProfile = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, Any>())
+                val adapterHooked = AtomicBoolean(false)
+                val rcVerified = AtomicBoolean(false)
+                val inScan = ThreadLocal<Boolean>()
+                var resolvedRcField = rowCountField
+                val setTextAndValueMethod = textDetailCls.declaredMethods.firstOrNull { m ->
+                    m.returnType == Void.TYPE &&
+                        m.parameterTypes.contentEquals(arrayOf(CharSequence::class.java, CharSequence::class.java, Boolean::class.javaPrimitiveType))
+                }?.apply { isAccessible = true }
+                val rowFields = profileCls.declaredFields
+                    .filter {
+                        it.type == Int::class.javaPrimitiveType &&
+                            !java.lang.reflect.Modifier.isStatic(it.modifiers)
+                    }
+                    .onEach { it.isAccessible = true }
+
+                fun resolveProfile(adapter: Any?): Any? {
+                    if (adapter == null) return null
+                    adapterToProfile[adapter]?.let { return it }
+                    val f = adapter.javaClass.declaredFields.firstOrNull { it.type == profileCls } ?: return null
+                    f.isAccessible = true
+                    return runCatching { f.get(adapter) }.getOrNull()
+                }
+
+                fun extractItemView(holder: Any?): View? {
+                    if (holder == null) return null
+                    runCatching { XposedHelpers.getObjectField(holder, "itemView") as? View }.getOrNull()?.let { return it }
+                    var c: Class<*>? = holder.javaClass
+                    while (c != null && c != Any::class.java) {
+                        for (f in c.declaredFields) {
+                            if (View::class.java.isAssignableFrom(f.type)) {
+                                f.isAccessible = true
+                                val v = runCatching { f.get(holder) as? View }.getOrNull()
+                                if (v != null) return v
+                            }
+                        }
+                        c = c.superclass
+                    }
+                    return null
+                }
+
+                fun getMcInstance(profileObj: Any): Any? {
+                    runCatching { XposedHelpers.callMethod(profileObj, "getMessagesController") }.getOrNull()?.let { return it }
+                    val mcCls = resolveClass(classLoader, "org.telegram.messenger.MessagesController") ?: return null
+                    val getInst = mcCls.declaredMethods.firstOrNull {
+                        java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.returnType == mcCls &&
+                            it.parameterTypes.size == 1 &&
+                            it.parameterTypes[0] == Int::class.javaPrimitiveType
+                    } ?: return null
+                    val acc = runCatching { XposedHelpers.getIntField(profileObj, "currentAccount") }.getOrDefault(0)
+                    return runCatching { getInst.invoke(null, acc) }.getOrNull()
+                }
+
+                fun findChatById(mc: Any?, chatId: Long): Any? {
+                    if (mc == null || chatId == 0L) return null
+                    val m = mc.javaClass.declaredMethods.firstOrNull {
+                        !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.parameterTypes.size == 1 &&
+                            (it.parameterTypes[0] == java.lang.Long::class.java || it.parameterTypes[0] == Long::class.javaPrimitiveType) &&
+                            it.returnType.name.contains("Chat") &&
+                            !it.returnType.name.contains("Full")
+                    } ?: return null
+                    return runCatching {
+                        val arg: Any = if (m.parameterTypes[0] == java.lang.Long::class.java) java.lang.Long.valueOf(chatId) else chatId
+                        m.invoke(mc, arg)
+                    }.getOrNull()
+                }
+
+                fun findUserById(mc: Any?, userId: Long): Any? {
+                    if (mc == null || userId == 0L) return null
+                    val m = mc.javaClass.declaredMethods.firstOrNull {
+                        !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.parameterTypes.size == 1 &&
+                            (it.parameterTypes[0] == java.lang.Long::class.java || it.parameterTypes[0] == Long::class.javaPrimitiveType) &&
+                            it.returnType.name.contains("User") &&
+                            !it.returnType.name.contains("Full")
+                    } ?: return null
+                    return runCatching {
+                        val arg: Any = if (m.parameterTypes[0] == java.lang.Long::class.java) java.lang.Long.valueOf(userId) else userId
+                        m.invoke(mc, arg)
+                    }.getOrNull()
+                }
+
+                fun resolveProfileIds(profileObj: Any): Pair<Long, Long> {
+                    var userId = runCatching { XposedHelpers.callMethod(profileObj, "getUserId") as? Long }.getOrNull() ?: 0L
+                    var chatId = runCatching { XposedHelpers.callMethod(profileObj, "getChatId") as? Long }.getOrNull() ?: 0L
+                    if (userId != 0L || chatId != 0L) return userId to chatId
+                    val mc = getMcInstance(profileObj)
+                    for (f in profileCls.declaredFields) {
+                        if (f.type != Long::class.javaPrimitiveType || java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                        f.isAccessible = true
+                        val v = runCatching { f.getLong(profileObj) }.getOrDefault(0L)
+                        if (v <= 10000L) continue
+                        if (findChatById(mc, v) != null) {
+                            chatId = v
+                            break
+                        }
+                        if (findUserById(mc, v) != null) {
+                            userId = v
+                            break
+                        }
+                    }
+                    return userId to chatId
+                }
+
+                fun readDcId(profileObj: Any, userId: Long, chatId: Long): Int {
+                    val mc = getMcInstance(profileObj)
+                    if (userId != 0L && mc != null) {
+                        val user = findUserById(mc, userId)
+                        val photo = user?.let { runCatching { XposedHelpers.getObjectField(it, "photo") }.getOrNull() }
+                        val dc = photo?.let { runCatching { XposedHelpers.getIntField(it, "dc_id") }.getOrNull() } ?: 0
+                        if (dc > 0) return dc
+                    } else if (chatId != 0L && mc != null) {
+                        val chat = findChatById(mc, chatId)
+                        val photo = chat?.let { runCatching { XposedHelpers.getObjectField(it, "photo") }.getOrNull() }
+                        val dc = photo?.let { runCatching { XposedHelpers.getIntField(it, "dc_id") }.getOrNull() } ?: 0
+                        if (dc > 0) return dc
+                    }
+                    return 0
+                }
+
+                val runtimeGetVT = java.util.concurrent.atomic.AtomicReference<Method?>(null)
+
+                val vtCandidatesList = java.util.Collections.synchronizedList(mutableListOf<Method>())
+                val vtHooked = AtomicBoolean(false)
+                val textDetailVtRef = java.util.concurrent.atomic.AtomicInteger(2)
+
+                fun hookGetVtIfNeeded(m: Method) {
+                    if (!vtHooked.compareAndSet(false, true)) return
+                    runtimeGetVT.set(m)
+                    XposedBridge.hookMethod(
+                        m,
+                        object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                if (inScan.get() == true) return
+                                val profileObj = resolveProfile(param.thisObject) ?: return
+                                val (idRow, dcRow, regRow) = idDcRows[profileObj] ?: return
+                                val pos = param.args.firstOrNull() as? Int ?: return
+                                if (pos == idRow || pos == dcRow || pos == regRow) {
+                                    param.result = textDetailVtRef.get()
+                                }
+                            }
+                        },
+                    )
+                }
+
+                fun ensureConcreteAdapterHooked(concreteCls: Class<*>, adapterInstance: Any? = null) {
+                    if (!adapterHooked.compareAndSet(false, true)) return
+                    fun isViewHolderType(cls: Class<*>): Boolean {
+                        if (cls.isPrimitive || cls == Any::class.java || View::class.java.isAssignableFrom(cls)) return false
+                        return runCatching { cls.getField("itemView").type == View::class.java }.getOrDefault(false) ||
+                            cls.fields.any { it.type == View::class.java }
+                    }
+                    if (adapterInstance != null) {
+                        val onCreateVh = concreteCls.declaredMethods.firstOrNull { m ->
+                            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                                !java.lang.reflect.Modifier.isAbstract(m.modifiers) &&
+                                m.parameterTypes.size == 2 &&
+                                android.view.ViewGroup::class.java.isAssignableFrom(m.parameterTypes[0]) &&
+                                m.parameterTypes[1] == Int::class.javaPrimitiveType &&
+                                isViewHolderType(m.returnType)
+                        }?.apply { isAccessible = true }
+                        if (onCreateVh != null) {
+                            val dummyParent = android.widget.FrameLayout(appContext)
+                            for (vt in 0..35) {
+                                val vh = runCatching { onCreateVh.invoke(adapterInstance, dummyParent, vt) }.getOrNull() ?: continue
+                                val iv = extractItemView(vh)
+                                if (iv != null && textDetailCls.isInstance(iv)) {
+                                    textDetailVtRef.set(vt)
+                                    PatcherLog.state { "Telegram: #18 probed textDetailVt=$vt (${textDetailCls.name})" }
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    val vtCandidates = concreteCls.declaredMethods.filter { m ->
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            !java.lang.reflect.Modifier.isAbstract(m.modifiers) &&
+                            m.returnType == Int::class.javaPrimitiveType &&
+                            m.parameterTypes.size == 1 &&
+                            m.parameterTypes[0] == Int::class.javaPrimitiveType
+                    }.onEach { it.isAccessible = true }
+                    vtCandidatesList.addAll(vtCandidates)
+                    val namedVt = runCatching {
+                        XposedHelpers.findMethodExact(concreteCls, "getItemViewType", Int::class.javaPrimitiveType)
+                    }.getOrNull()
+                    if (namedVt != null) hookGetVtIfNeeded(namedVt)
+
+                    val bindCands = concreteCls.declaredMethods.filter { m ->
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            !java.lang.reflect.Modifier.isAbstract(m.modifiers) &&
+                            m.returnType == Void.TYPE &&
+                            m.parameterTypes.size == 2 &&
+                            isViewHolderType(m.parameterTypes[0]) &&
+                            m.parameterTypes[1] == Int::class.javaPrimitiveType
+                    }.onEach { it.isAccessible = true }
+                    val onBind = runCatching {
+                        concreteCls.declaredMethods.firstOrNull { m ->
+                            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                                !java.lang.reflect.Modifier.isAbstract(m.modifiers) &&
+                                m.name == "onBindViewHolder" &&
+                                m.parameterTypes.size == 2 &&
+                                m.parameterTypes[1] == Int::class.javaPrimitiveType
+                        }
+                    }.getOrNull() ?: bindCands.firstOrNull { java.lang.reflect.Modifier.isPublic(it.modifiers) } ?: bindCands.firstOrNull()
+                    PatcherLog.state {
+                        "Telegram: #18 superAdapter=${concreteCls.superclass?.name} bindCands=${bindCands.map { "${it.name}:${java.lang.reflect.Modifier.isPublic(it.modifiers)}" }}"
+                    }
+
+                    val isEn = runCatching {
+                        concreteCls.declaredMethods.firstOrNull { m ->
+                            !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                                !java.lang.reflect.Modifier.isAbstract(m.modifiers) &&
+                                m.name == "isEnabled" &&
+                                m.parameterTypes.size == 1
+                        }
+                    }.getOrNull() ?: concreteCls.declaredMethods.filter { m ->
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            !java.lang.reflect.Modifier.isAbstract(m.modifiers) &&
+                            m.returnType == Boolean::class.javaPrimitiveType &&
+                            m.parameterTypes.size == 1 &&
+                            isViewHolderType(m.parameterTypes[0])
+                    }.let { list ->
+                        list.firstOrNull { java.lang.reflect.Modifier.isPublic(it.modifiers) } ?: list.firstOrNull()
+                    }?.apply { isAccessible = true }
+
+                    PatcherLog.state {
+                        "Telegram: #18 runtime adapter=${concreteCls.name} vtCands=${vtCandidates.map { it.name }} bind=${onBind?.name} enabled=${isEn?.name}"
+                    }
+
+                    if (isEn != null) {
+                        XposedBridge.hookMethod(
+                            isEn,
+                            object : XC_MethodHook() {
+                                override fun beforeHookedMethod(param: MethodHookParam) {
+                                    val profileObj = resolveProfile(param.thisObject) ?: return
+                                    val (idRow, _, _) = idDcRows[profileObj] ?: return
+                                    val itemView = extractItemView(param.args.firstOrNull()) ?: return
+                                    val tag = itemView.getTag(0x4E464944) as? Int ?: return
+                                    if (tag == idRow) {
+                                        param.result = true
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    if (onBind != null) {
+                        XposedBridge.hookMethod(
+                            onBind,
+                            object : XC_MethodHook() {
+                                override fun beforeHookedMethod(param: MethodHookParam) {
+                                    val profileObj = resolveProfile(param.thisObject) ?: return
+                                    val itemView = extractItemView(param.args.getOrNull(0)) ?: return
+                                    val pos = param.args.getOrNull(1) as? Int ?: return
+                                    val (idRow, dcRow, regRow) = idDcRows[profileObj] ?: Triple(-1, -1, -1)
+                                    val isIdRow = idRow >= 0 && pos == idRow && TelegramFeatureState.showProfileIdDc
+                                    val isDcRow = dcRow >= 0 && pos == dcRow && TelegramFeatureState.showProfileIdDc
+                                    val isRegRow = regRow >= 0 && pos == regRow && TelegramFeatureState.showRegistrationDate
+                                    if (!isIdRow && !isDcRow && !isRegRow) {
+                                        if (itemView.getTag(0x4E464944) != null) {
+                                            itemView.setTag(0x4E464944, null)
+                                            itemView.setTag(0x4E464945, null)
+                                            itemView.setOnClickListener(null)
+                                        }
+                                        return
+                                    }
+                                    if (!textDetailCls.isInstance(itemView)) return
+                                    val (userId, chatId) = resolveProfileIds(profileObj)
+                                    if (userId == 0L && chatId == 0L) return
+
+                                    val displayValue: String
+                                    val subtitle: String
+                                    val copyLabel: String
+                                    if (isRegRow) {
+                                        displayValue = estimateRegistrationDate(userId)
+                                        subtitle = "Registration date (estimated)"
+                                        copyLabel = "Registration date"
+                                    } else if (isDcRow) {
+                                        val dcId = readDcId(profileObj, userId, chatId)
+                                        displayValue = if (dcId > 0) dcId.toString() else "—"
+                                        subtitle = "DC ID"
+                                        copyLabel = "DC ID"
+                                    } else {
+                                        val mc = getMcInstance(profileObj)
+                                        val chat = if (userId == 0L && chatId != 0L) findChatById(mc, chatId) else null
+                                        val isMegagroup = chat != null && runCatching { XposedHelpers.getBooleanField(chat, "megagroup") }.getOrDefault(false)
+                                        val isBroadcast = chat != null && runCatching { XposedHelpers.getBooleanField(chat, "broadcast") }.getOrDefault(false)
+                                        val isChannelType = chat != null && (chat.javaClass.simpleName.contains("TL_channel") || isMegagroup || isBroadcast)
+
+                                        displayValue = when {
+                                            userId != 0L -> userId.toString()
+                                            isChannelType -> "-100$chatId"
+                                            else -> "-$chatId"
+                                        }
+                                        val kindLabel = when {
+                                            userId != 0L -> "ID"
+                                            isBroadcast -> "Channel ID"
+                                            else -> "Group ID"
+                                        }
+                                        subtitle = kindLabel
+                                        copyLabel = kindLabel
+                                    }
+
+                                    runCatching {
+                                        if (setTextAndValueMethod != null) {
+                                            setTextAndValueMethod.invoke(itemView, displayValue, subtitle, false)
+                                        } else {
+                                            XposedHelpers.callMethod(itemView, "setTextAndValue", displayValue, subtitle, false)
+                                        }
+                                    }
+                                    itemView.setTag(0x4E464944, pos)
+                                    if (isIdRow) {
+                                        itemView.setTag(0x4E464945, copyLabel to displayValue)
+                                        itemView.setOnClickListener { v ->
+                                            val ctx = v.context
+                                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                            cm?.setPrimaryClip(android.content.ClipData.newPlainText(copyLabel, displayValue))
+                                            android.widget.Toast.makeText(ctx, "Copied $copyLabel: $displayValue", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        itemView.setTag(0x4E464945, null)
+                                        itemView.setOnClickListener(null)
+                                    }
+                                    param.result = null
+                                }
+                            },
+                        )
+                    }
+                }
+
+                if (rowFields.isNotEmpty()) {
+                    fun applyRowsInjection(profileObj: Any, adapter: Any?) {
+                        idDcRows.remove(profileObj)
+                        val wantIdDc = TelegramFeatureState.showProfileIdDc
+                        val (userId, chatId) = resolveProfileIds(profileObj)
+                        val wantRegDate = TelegramFeatureState.showRegistrationDate && userId > 0L
+                        if (!wantIdDc && !wantRegDate) return
+                        if (!rcVerified.get() && adapter != null) {
+                            val icMethod = getItemCountMethod ?: adapter.javaClass.methods.firstOrNull {
+                                !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                                    it.returnType == Int::class.javaPrimitiveType &&
+                                    it.parameterTypes.isEmpty() &&
+                                    it.declaringClass != Any::class.java
+                            }
+                            val count = runCatching { icMethod?.invoke(adapter) as? Int }.getOrNull() ?: 0
+                            if (count > 3) {
+                                val matched = rowFields.firstOrNull { it.getInt(profileObj) == count }
+                                if (matched != null) {
+                                    resolvedRcField = matched
+                                    rcVerified.set(true)
+                                    PatcherLog.state { "Telegram: #18 verified rcField=${matched.name} (count=$count)" }
+                                }
+                            }
+                        }
+                        val rcField = resolvedRcField ?: return
+                        val rc = rcField.getInt(profileObj)
+                        if (rc <= 0) {
+                            PatcherLog.state { "Telegram: #18 rc=$rc (rcField=${rcField.name})" }
+                            return
+                        }
+
+                        var insertPos = -1
+                        val usernamePos = runCatching { XposedHelpers.getIntField(profileObj, "usernameRow") }.getOrDefault(-1)
+                        val phonePos = runCatching { XposedHelpers.getIntField(profileObj, "phoneRow") }.getOrDefault(-1)
+                        val infoHeaderPos = runCatching { XposedHelpers.getIntField(profileObj, "infoHeaderRow") }.getOrDefault(-1)
+
+                        if (usernamePos in 0 until rc) {
+                            insertPos = usernamePos + 1
+                        } else if (phonePos in 0 until rc) {
+                            insertPos = phonePos + 1
+                        } else if (infoHeaderPos in 0 until rc) {
+                            insertPos = infoHeaderPos + 1
+                        } else if (adapter != null) {
+                            if (runtimeGetVT.get() == null) {
+                                inScan.set(true)
+                                try {
+                                    for (cand in vtCandidatesList) {
+                                        val vals = (0 until rc).mapNotNull { runCatching { cand.invoke(adapter, it) as? Int }.getOrNull() }
+                                        if (vals.size == rc && vals.all { it in 0..100 }) {
+                                            PatcherLog.state { "Telegram: #18 resolved true getVT=${cand.name} vts=$vals" }
+                                            hookGetVtIfNeeded(cand)
+                                            break
+                                        }
+                                    }
+                                } finally {
+                                    inScan.remove()
+                                }
+                            }
+                            val vtMethod = runtimeGetVT.get()
+                            if (vtMethod != null) {
+                                inScan.set(true)
+                                val seenVts = mutableListOf<Int>()
+                                try {
+                                    for (i in 0 until rc) {
+                                        val vt = runCatching { vtMethod.invoke(adapter, i) as? Int }.getOrNull() ?: continue
+                                        seenVts.add(vt)
+                                        if (vt == 2) { // VIEW_TYPE_TEXT_DETAIL
+                                            insertPos = i + 1
+                                        } else if (insertPos >= 0 && vt == 7) { // VIEW_TYPE_SHADOW after info section
+                                            break
+                                        }
+                                    }
+                                    if (insertPos < 0 && seenVts.isNotEmpty()) {
+                                        val cardIdx = seenVts.indexOfLast { it == 19 || it == 3 }
+                                        insertPos = if (cardIdx >= 0) cardIdx + 1 else 1.coerceAtMost(rc)
+                                    }
+                                } finally {
+                                    inScan.remove()
+                                }
+                                if (insertPos < 0) {
+                                    PatcherLog.state { "Telegram: #18 insertPos=-1 rc=$rc vts=$seenVts" }
+                                }
+                            }
+                        }
+                        if (insertPos < 0) return
+
+                        val hasDc = readDcId(profileObj, userId, chatId) > 0
+                        val idRow = if (wantIdDc) insertPos else -1
+                        val dcRow = if (wantIdDc && hasDc) insertPos + 1 else -1
+                        val regRow = if (wantRegDate) (insertPos + (if (wantIdDc) (if (hasDc) 2 else 1) else 0)) else -1
+                        val added = (if (wantIdDc) (if (hasDc) 2 else 1) else 0) + (if (wantRegDate) 1 else 0)
+
+                        for (f in rowFields) {
+                            if (f == rcField) continue
+                            val v = f.getInt(profileObj)
+                            if (v in insertPos until rc) {
+                                f.setInt(profileObj, v + added)
+                            }
+                        }
+                        rcField.setInt(profileObj, rc + added)
+                        idDcRows[profileObj] = Triple(idRow, dcRow, regRow)
+                        PatcherLog.state { "Telegram: #18 injected idRow=$idRow dcRow=$dcRow regRow=$regRow rc=$rc->${rc + added} userId=$userId" }
+                    }
+
+                    val runtimeAdapterField = java.util.concurrent.atomic.AtomicReference<java.lang.reflect.Field?>(null)
+                    profileCls.declaredMethods.firstOrNull { m ->
+                        !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.returnType == View::class.java &&
+                            m.parameterTypes.contentEquals(arrayOf(Context::class.java))
+                    }?.let { cvMethod ->
+                        XposedBridge.hookMethod(
+                            cvMethod,
+                            object : XC_MethodHook() {
+                                override fun afterHookedMethod(param: MethodHookParam) {
+                                    val p = param.thisObject ?: return
+                                    var af = runtimeAdapterField.get()
+                                    if (af == null) {
+                                        af = profileCls.declaredFields.firstOrNull { f ->
+                                            f.isAccessible = true
+                                            val v = runCatching { f.get(p) }.getOrNull() ?: return@firstOrNull false
+                                            val vc = v.javaClass
+                                            !java.lang.reflect.Modifier.isAbstract(vc.modifiers) &&
+                                                vc.declaredFields.any { it.type == profileCls } &&
+                                                vc.declaredMethods.any { m -> !java.lang.reflect.Modifier.isStatic(m.modifiers) && !java.lang.reflect.Modifier.isAbstract(m.modifiers) && m.returnType == Int::class.javaPrimitiveType && m.parameterTypes.isEmpty() } &&
+                                                vc.declaredMethods.any { m -> !java.lang.reflect.Modifier.isStatic(m.modifiers) && !java.lang.reflect.Modifier.isAbstract(m.modifiers) && m.returnType == Int::class.javaPrimitiveType && m.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType)) } &&
+                                                vc.declaredMethods.any { m -> !java.lang.reflect.Modifier.isStatic(m.modifiers) && !java.lang.reflect.Modifier.isAbstract(m.modifiers) && m.returnType == Void.TYPE && m.parameterTypes.size == 2 && m.parameterTypes[1] == Int::class.javaPrimitiveType }
+                                        }
+                                        if (af != null) {
+                                            runtimeAdapterField.set(af)
+                                            PatcherLog.state { "Telegram: #18 createView resolved adapterField=${af.name} -> ${af.get(p)?.javaClass?.name}" }
+                                        }
+                                    }
+                                    val adapter = runCatching { af?.get(p) }.getOrNull() ?: return
+                                    adapterToProfile[adapter] = p
+                                    ensureConcreteAdapterHooked(adapter.javaClass, adapter)
+                                    // Hook RecyclerListView's OnItemClickListener so tapping ID/DC/RegDate copies to clipboard
+                                    runCatching {
+                                        for (f in profileCls.declaredFields) {
+                                            f.isAccessible = true
+                                            val lv = f.get(p) as? android.view.ViewGroup ?: continue
+                                            val lField = lv.javaClass.fields.firstOrNull { lf ->
+                                                lf.type.isInterface && lf.type.declaredMethods.any {
+                                                    it.parameterTypes.size == 2 && it.parameterTypes[0] == View::class.java && it.parameterTypes[1] == Int::class.javaPrimitiveType
+                                                }
+                                            } ?: lv.javaClass.declaredFields.firstOrNull { lf ->
+                                                lf.type.isInterface && lf.type.declaredMethods.any {
+                                                    it.parameterTypes.size == 2 && it.parameterTypes[0] == View::class.java && it.parameterTypes[1] == Int::class.javaPrimitiveType
+                                                }
+                                            } ?: continue
+                                            lField.isAccessible = true
+                                            val listener = lField.get(lv) ?: continue
+                                            val clickMethod = listener.javaClass.declaredMethods.firstOrNull {
+                                                it.parameterTypes.size == 2 && it.parameterTypes[0] == View::class.java && it.parameterTypes[1] == Int::class.javaPrimitiveType
+                                            }
+                                            if (clickMethod != null && clickHookedListeners.add(listener.javaClass.name)) {
+                                                XposedBridge.hookMethod(
+                                                    clickMethod,
+                                                    object : XC_MethodHook() {
+                                                        override fun beforeHookedMethod(param: MethodHookParam) {
+                                                            val v = param.args.getOrNull(0) as? View ?: return
+                                                            val pair = v.getTag(0x4E464945) as? Pair<*, *> ?: return
+                                                            val label = pair.first as? String ?: return
+                                                            val value = pair.second as? String ?: return
+                                                            val ctx = v.context
+                                                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                                            cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
+                                                            android.widget.Toast.makeText(ctx, "Copied $label: $value", android.widget.Toast.LENGTH_SHORT).show()
+                                                            param.result = null
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (idDcRows[p] == null) {
+                                        applyRowsInjection(p, adapter)
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    XposedBridge.hookAllMethods(
+                        profileCls,
+                        updateRowsMethodName,
+                        object : XC_MethodHook() {
+                            override fun afterHookedMethod(param: MethodHookParam) {
+                                val profileObj = param.thisObject ?: return
+                                val adapter = runCatching { (runtimeAdapterField.get() ?: adapterField).get(profileObj) }.getOrNull()
+                                if (adapter != null) {
+                                    adapterToProfile[adapter] = profileObj
+                                    ensureConcreteAdapterHooked(adapter.javaClass, adapter)
+                                }
+                                applyRowsInjection(profileObj, adapter)
+                            }
+                        },
+                    )
+                }
+            }
+        }.onFailure { PatcherLog.error(it) { "Telegram: #18 failed" } }
+
+        // #19 Always show Translate button in context menu & Translate all chats (no Premium required)
+        runCatching {
+            val tcCls = resolveClass(classLoader, "org.telegram.messenger.TranslateController")
+            val msgObjCls = resolveClass(classLoader, "org.telegram.messenger.MessageObject")
+            if (tcCls != null) {
+                val trueIfTranslate = object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (TelegramFeatureState.forceTranslateButton || TelegramFeatureState.translateAllChats) param.result = true
+                    }
+                }
+                val trueIfAllChats = object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (TelegramFeatureState.translateAllChats) param.result = true
+                    }
+                }
+                val cmcCtxHook = hookAllSafe(classLoader, "org.telegram.messenger.TranslateController", "isContextMenuTranslateEnabled", trueIfTranslate)
+                hookAllSafe(classLoader, "org.telegram.messenger.TranslateController", "isFeatureAvailable", trueIfTranslate)
+                hookAllSafe(classLoader, "org.telegram.messenger.TranslateController", "isChatTranslateEnabled", trueIfAllChats)
+                if (cmcCtxHook == 0) {
+                    runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            val ctxMethods = bridge.findMethod {
+                                matcher {
+                                    declaredClass = tcCls.name
+                                    returnType = "boolean"
+                                    paramCount = 0
+                                    usingStrings(listOf("translate_button"), StringMatchType.Contains)
+                                }
+                            }.map { it.name }.toSet()
+                            if (ctxMethods.isNotEmpty()) {
+                                hookBySignature(
+                                    classLoader,
+                                    "org.telegram.messenger.TranslateController",
+                                    "TranslateController.isContextMenuTranslateEnabled",
+                                    { m -> m.name in ctxMethods && m.returnType == Boolean::class.javaPrimitiveType && m.parameterTypes.isEmpty() },
+                                    trueIfTranslate,
+                                )
+                            }
+                            val chatMethods = bridge.findMethod {
+                                matcher {
+                                    declaredClass = tcCls.name
+                                    returnType = "boolean"
+                                    paramCount = 0
+                                    usingStrings(listOf("translate_chat_button"), StringMatchType.Contains)
+                                }
+                            }.map { it.name }.toSet()
+                            if (chatMethods.isNotEmpty()) {
+                                hookBySignature(
+                                    classLoader,
+                                    "org.telegram.messenger.TranslateController",
+                                    "TranslateController.isChatTranslateEnabled",
+                                    { m -> m.name in chatMethods && m.returnType == Boolean::class.javaPrimitiveType && m.parameterTypes.isEmpty() },
+                                    trueIfAllChats,
+                                )
+                            }
+                            // Hook only isFeatureAvailable() and isFeatureAvailable(long) (unlocks translate without Premium,
+                            // while preserving Telegram's per-chat language detection in isDialogTranslatable).
+                            val ucCls = resolveClass(classLoader, "org.telegram.messenger.UserConfig")
+                            val featMethods = bridge.findMethod {
+                                matcher {
+                                    declaredClass = tcCls.name
+                                    returnType = "boolean"
+                                    paramCount(0..1)
+                                    invokeMethods {
+                                        if (ucCls != null) add { declaredClass = ucCls.name }
+                                        if (chatMethods.isNotEmpty()) {
+                                            add {
+                                                declaredClass = tcCls.name
+                                                name = chatMethods.first()
+                                            }
+                                        }
+                                    }
+                                }
+                            }.map { it.name }.filter { it !in chatMethods }.toSet()
+                            if (featMethods.isNotEmpty()) {
+                                hookBySignature(
+                                    classLoader,
+                                    "org.telegram.messenger.TranslateController",
+                                    "TranslateController.isFeatureAvailable",
+                                    { m ->
+                                        m.name in featMethods && m.returnType == Boolean::class.javaPrimitiveType &&
+                                            (m.parameterTypes.isEmpty() || (m.parameterTypes.size == 1 && m.parameterTypes[0] == Long::class.javaPrimitiveType))
+                                    },
+                                    trueIfTranslate,
+                                )
+                            }
+                        }
+                    }
+                }
+                PatcherLog.state {
+                    "Telegram: #19 TranslateController=${tcCls.name} longMethods=${tcCls.declaredMethods.filter { it.parameterTypes.size == 1 && it.parameterTypes[0] == Long::class.javaPrimitiveType }.joinToString(",") { "${it.name}:${it.returnType.simpleName}" }}"
+                }
+
+                // Add "Translate Entire Chat" / "Show Original" to every chat's 3-dot menu
+                runCatching {
+                    val chatActCls = resolveClass(classLoader, "org.telegram.ui.ChatActivity")
+                    var activeDialogId = 0L
+                    var toggleTransM: Method? = null
+                    var isTransM: Method? = null
+                    DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                        val isTransHit = bridge.findMethod {
+                            matcher {
+                                declaredClass = tcCls.name
+                                returnType = "boolean"
+                                paramTypes("long")
+                                usingFields { add { declaredClass = tcCls.name } }
+                            }
+                        }.firstOrNull { it.name !in setOf("t", "v") }
+                        if (isTransHit != null) {
+                            isTransM = tcCls.declaredMethods.firstOrNull {
+                                it.name == isTransHit.methodName && it.parameterTypes.contentEquals(arrayOf(Long::class.javaPrimitiveType))
+                            }?.apply { isAccessible = true }
+                            val toggleHit = bridge.findMethod {
+                                matcher {
+                                    declaredClass = tcCls.name
+                                    returnType = "void"
+                                    paramTypes("long")
+                                    invokeMethods {
+                                        add {
+                                            declaredClass = tcCls.name
+                                            name = isTransHit.methodName
+                                        }
+                                    }
+                                }
+                            }.firstOrNull()
+                            if (toggleHit != null) {
+                                toggleTransM = tcCls.declaredMethods.firstOrNull {
+                                    it.name == toggleHit.methodName && it.parameterTypes.contentEquals(arrayOf(Long::class.javaPrimitiveType))
+                                }?.apply { isAccessible = true }
+                            }
+                        }
+                    }
+                    PatcherLog.state {
+                        "Telegram: #19 3-dot resolve chat=${chatActCls?.name} toggle=${toggleTransM?.name} isTrans=${isTransM?.name}"
+                    }
+                    val getTcInst3Dot = tcCls.declaredMethods.firstOrNull {
+                        java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.returnType == tcCls &&
+                            it.parameterTypes.size == 1 &&
+                            it.parameterTypes[0] == Int::class.javaPrimitiveType
+                    }
+                    val ucCls3Dot = resolveClass(classLoader, "org.telegram.messenger.UserConfig")
+                    fun activeAcc(): Int = ucCls3Dot?.let {
+                        runCatching { XposedHelpers.getStaticIntField(it, "selectedAccount") }.getOrNull()
+                    } ?: 0
+                    if (chatActCls != null) {
+                        val getDialogIdM = chatActCls.declaredMethods.firstOrNull {
+                            it.name == "getDialogId" ||
+                                (it.returnType == Long::class.javaPrimitiveType && it.parameterTypes.isEmpty() && it.name.length <= 3)
+                        }
+                        chatActCls.declaredMethods.filter { it.name == "onResume" || it.name == "onFragmentCreate" }.forEach { m ->
+                            XposedBridge.hookMethod(
+                                m,
+                                object : XC_MethodHook() {
+                                    override fun afterHookedMethod(param: MethodHookParam) {
+                                        val did = runCatching { getDialogIdM?.invoke(param.thisObject) as? Long }.getOrNull()
+                                        if (did != null && did != 0L) activeDialogId = did
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    if (toggleTransM != null) {
+                        val injectPopupHook = object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                val did = if (activeDialogId != 0L) activeDialogId else lastActiveDialogId
+                                if (!TelegramFeatureState.translateAllChats || did == 0L) return
+                                val pw = param.thisObject as? android.widget.PopupWindow ?: return
+                                val root = pw.contentView as? android.view.ViewGroup ?: return
+                                val texts = ArrayList<android.widget.TextView>()
+                                fun collect(vg: android.view.ViewGroup) {
+                                    for (i in 0 until vg.childCount) {
+                                        val c = vg.getChildAt(i)
+                                        if (c is android.widget.TextView) texts.add(c)
+                                        else if (c is android.view.ViewGroup) collect(c)
+                                    }
+                                }
+                                collect(root)
+                                val allStr = texts.mapNotNull { it.text?.toString() }
+                                val isChatMenu = allStr.any {
+                                    it.equals("Search", ignoreCase = true) ||
+                                        it.equals("Mute", ignoreCase = true) ||
+                                        it.equals("Unmute", ignoreCase = true) ||
+                                        it.equals("Clear History", ignoreCase = true) ||
+                                        it.equals("Leave channel", ignoreCase = true) ||
+                                        it.equals("Leave group", ignoreCase = true) ||
+                                        it.equals("Boost", ignoreCase = true) ||
+                                        it.equals("Report", ignoreCase = true)
+                                }
+                                if (!isChatMenu) return
+                                if (allStr.any { it.contains("Translate", ignoreCase = true) || it.contains("Show Original", ignoreCase = true) }) return
+                                val sampleTv = texts.firstOrNull { !it.text.isNullOrBlank() } ?: return
+                                val sampleRow = sampleTv.parent as? android.view.View ?: return
+                                val listContainer = sampleRow.parent as? android.view.ViewGroup ?: return
+                                val tcInst = runCatching { getTcInst3Dot?.invoke(null, activeAcc()) }.getOrNull() ?: return
+                                val isTranslating = runCatching { isTransM?.invoke(tcInst, did) as? Boolean }.getOrDefault(false) ?: false
+                                val label = if (isTranslating) "Show Original" else "Translate Entire Chat"
+                                val row = android.widget.LinearLayout(root.context).apply {
+                                    orientation = android.widget.LinearLayout.HORIZONTAL
+                                    gravity = android.view.Gravity.CENTER_VERTICAL
+                                    setPadding(sampleRow.paddingLeft, sampleRow.paddingTop, sampleRow.paddingRight, sampleRow.paddingBottom)
+                                    minimumHeight = sampleRow.height.coerceAtLeast((48 * root.resources.displayMetrics.density).toInt())
+                                    isClickable = true
+                                    isFocusable = true
+                                    val tv = android.widget.TextView(root.context).apply {
+                                        text = label
+                                        setTextColor(sampleTv.currentTextColor)
+                                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sampleTv.textSize)
+                                        typeface = sampleTv.typeface
+                                        setPadding(sampleTv.paddingLeft, 0, sampleTv.paddingRight, 0)
+                                    }
+                                    addView(tv)
+                                    setOnClickListener {
+                                        runCatching { toggleTransM?.invoke(tcInst, did) }
+                                        runCatching { pw.dismiss() }
+                                    }
+                                }
+                                listContainer.addView(row)
+                            }
+                        }
+                        XposedBridge.hookAllMethods(android.widget.PopupWindow::class.java, "showAsDropDown", injectPopupHook)
+                        XposedBridge.hookAllMethods(android.widget.PopupWindow::class.java, "showAtLocation", injectPopupHook)
+                        PatcherLog.state { "Telegram: #19 3-dot translate PopupWindow hooked toggle=${toggleTransM?.name} isTrans=${isTransM?.name}" }
+                    }
+                }.onFailure { PatcherLog.error(it) { "Telegram: #19 3-dot translate menu failed" } }
+
+                // Hook TranslateController.isContextMenuTranslateEnabled to also capture the active MessageObject if passed,
+                // and resolve pushToTranslate ("pending translation +") + TranslateAlert2 for inline translation.
+                val msgObjCls = resolveClass(classLoader, "org.telegram.messenger.MessageObject")
+                var pushToTranslateMethod: Method? = null
+                runCatching {
+                    DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                        val pushHit = bridge.findMethod {
+                            matcher {
+                                declaredClass = tcCls.name
+                                returnType = "void"
+                                usingStrings(listOf("pending translation +"), StringMatchType.Contains)
+                            }
+                        }.firstOrNull()
+                        if (pushHit != null) {
+                            pushToTranslateMethod = tcCls.declaredMethods.firstOrNull {
+                                it.name == pushHit.methodName && it.parameterTypes.size == pushHit.paramCount
+                            }?.apply { isAccessible = true }
+                        }
+                    }
+                }
+                if (msgObjCls != null) {
+                    // Capture MessageObject when ChatMessageCell is touched/selected
+                    val cmcCls = resolveClass(classLoader, "org.telegram.ui.Cells.ChatMessageCell")
+                    cmcCls?.declaredMethods?.firstOrNull {
+                        it.name == "onTouchEvent" && it.parameterTypes.contentEquals(arrayOf(android.view.MotionEvent::class.java))
+                    }?.let { touchM ->
+                        XposedBridge.hookMethod(
+                            touchM,
+                            object : XC_MethodHook() {
+                                override fun beforeHookedMethod(param: MethodHookParam) {
+                                    val cell = param.thisObject ?: return
+                                    val mo = cell.javaClass.declaredFields.firstOrNull { it.type == msgObjCls }?.let { f ->
+                                        f.isAccessible = true
+                                        runCatching { f.get(cell) }.getOrNull()
+                                    }
+                                    if (mo != null) {
+                                        lastContextMessageObj = mo
+                                        lastContextTouchMs = System.currentTimeMillis()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+
+                // Hook TranslateAlert2.showAlert to trigger inline pushToTranslate instead of popup
+                val alertCls = XposedHelpers.findClassIfExists("org.telegram.ui.Components.TranslateAlert2", classLoader)
+                    ?: runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            val tlClsName = bridge.findMethod {
+                                matcher {
+                                    name = "<clinit>"
+                                    usingNumbers(0xa5eec345.toInt())
+                                }
+                            }.firstOrNull()?.declaredClassName
+                            val callers = if (tlClsName != null) {
+                                bridge.findMethod {
+                                    matcher {
+                                        invokeMethods {
+                                            add {
+                                                declaredClass = tlClsName
+                                                name = "<init>"
+                                            }
+                                        }
+                                    }
+                                }.map { it.declaredClassName }.distinct()
+                            } else emptyList()
+                            val dialogCls = callers.firstNotNullOfOrNull { name ->
+                                val c = XposedHelpers.findClassIfExists(name, classLoader) ?: return@firstNotNullOfOrNull null
+                                when {
+                                    android.app.Dialog::class.java.isAssignableFrom(c) -> c
+                                    c.enclosingClass != null && android.app.Dialog::class.java.isAssignableFrom(c.enclosingClass!!) -> c.enclosingClass
+                                    else -> null
+                                }
+                            }
+                            PatcherLog.state { "Telegram: #19 tlTrans=$tlClsName callers=$callers dialog=${dialogCls?.name}" }
+                            dialogCls
+                        }
+                    }.onFailure { PatcherLog.error(it) { "Telegram: #19 alertCls lookup failed" } }.getOrNull()
+                PatcherLog.state {
+                    "Telegram: #19 inline translate resolve alert=${alertCls?.name} push=${pushToTranslateMethod?.name}(${pushToTranslateMethod?.parameterTypes?.joinToString(",") { it.simpleName }})"
+                }
+                if (alertCls != null && pushToTranslateMethod != null) {
+                    val ucClsInline = resolveClass(classLoader, "org.telegram.messenger.UserConfig")
+                    val getTcInst = tcCls.declaredMethods.firstOrNull {
+                        java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.returnType == tcCls &&
+                            it.parameterTypes.size == 1 &&
+                            it.parameterTypes[0] == Int::class.javaPrimitiveType
+                    }
+                    fun activeInlineAcc(): Int = ucClsInline?.let {
+                        runCatching { XposedHelpers.getStaticIntField(it, "selectedAccount") }.getOrNull()
+                    } ?: 0
+                    val triggerInline = { toLangArg: String? ->
+                        val mo = lastContextMessageObj
+                        if (mo != null) {
+                            val toLang = toLangArg?.takeIf { it.length in 2..8 }
+                                ?: java.util.Locale.getDefault().language.ifBlank { "en" }
+                            val tcInst = runCatching { getTcInst?.invoke(null, 0) }.getOrNull()
+                            if (tcInst != null) {
+                                val pt = pushToTranslateMethod!!.parameterTypes
+                                val args = arrayOfNulls<Any>(pt.size)
+                                for (i in pt.indices) {
+                                    args[i] = when {
+                                        pt[i].isInstance(mo) -> mo
+                                        pt[i] == String::class.java -> toLang
+                                        pt[i] == Boolean::class.javaPrimitiveType -> true
+                                        pt[i].isInterface -> java.lang.reflect.Proxy.newProxyInstance(
+                                            classLoader,
+                                            arrayOf(pt[i]),
+                                        ) { _, _, _ -> null }
+                                        else -> null
+                                    }
+                                }
+                                val res = runCatching { pushToTranslateMethod!!.invoke(tcInst, *args) }
+                                if (res.isSuccess) {
+                                    PatcherLog.state { "Telegram: #19 inline pushToTranslate triggered lang=$toLang" }
+                                    true
+                                } else {
+                                    res.exceptionOrNull()?.let { PatcherLog.error(it) { "Telegram: #19 pushToTranslate failed" } }
+                                    false
+                                }
+                            } else false
+                        } else false
+                    }
+                    val showMethods = alertCls.declaredMethods.filter { m ->
+                        java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                            m.parameterTypes.any { it == Context::class.java } &&
+                            m.parameterTypes.size >= 6
+                    }
+                    for (sm in showMethods) {
+                        XposedBridge.hookMethod(
+                            sm,
+                            object : XC_MethodHook() {
+                                override fun beforeHookedMethod(param: MethodHookParam) {
+                                    if (!TelegramFeatureState.forceTranslateButton) return
+                                    val toLang = param.args.filterIsInstance<String>().lastOrNull { it.length in 2..8 }
+                                    if (triggerInline(toLang)) param.result = null
+                                }
+                            },
+                        )
+                    }
+                    val dialogShow = runCatching { alertCls.getMethod("show") }.getOrNull()
+                    if (dialogShow != null) {
+                        XposedBridge.hookMethod(
+                            dialogShow,
+                            object : XC_MethodHook() {
+                                override fun beforeHookedMethod(param: MethodHookParam) {
+                                    if (!TelegramFeatureState.forceTranslateButton) return
+                                    if (triggerInline(null)) param.result = null
+                                }
+                            },
+                        )
+                    }
+                    PatcherLog.state { "Telegram: #19 inline translate hooked alert=${alertCls.name} push=${pushToTranslateMethod?.name} show=${showMethods.size} dlg=${dialogShow != null}" }
+                } else if (pushToTranslateMethod != null) {
+                    val ucClsInline = resolveClass(classLoader, "org.telegram.messenger.UserConfig")
+                    val getTcInst = tcCls.declaredMethods.firstOrNull {
+                        java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                            it.returnType == tcCls &&
+                            it.parameterTypes.size == 1 &&
+                            it.parameterTypes[0] == Int::class.javaPrimitiveType
+                    }
+                    fun activeInlineAcc(): Int = ucClsInline?.let {
+                        runCatching { XposedHelpers.getStaticIntField(it, "selectedAccount") }.getOrNull()
+                    } ?: 0
+                    XposedHelpers.findAndHookMethod(
+                        android.app.Dialog::class.java,
+                        "show",
+                        object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                if (!TelegramFeatureState.forceTranslateButton) return
+                                val dlg = param.thisObject ?: return
+                                val cls = dlg.javaClass
+                                if (cls.name.contains("AlertDialog")) return
+                                val mo = lastContextMessageObj ?: return
+                                val dt = System.currentTimeMillis() - lastContextTouchMs
+                                if (dt > 10_000L) return
+                                val fields = cls.declaredFields
+                                val strCount = fields.count { it.type == String::class.java }
+                                val charSeqCount = fields.count { CharSequence::class.java.isAssignableFrom(it.type) }
+                                val listCount = fields.count { List::class.java.isAssignableFrom(it.type) }
+                                PatcherLog.state {
+                                    "Telegram: #19 Dialog#show cls=${cls.name} super=${cls.superclass?.name} dt=$dt str=$strCount cs=$charSeqCount list=$listCount fields=${fields.joinToString(",") { "${it.name}:${it.type.simpleName}" }}"
+                                }
+                                val isTranslateAlert = (strCount >= 2 && charSeqCount >= 1) ||
+                                    (fields.size <= 4 && fields.any { it.type == Runnable::class.java } && dt <= 6_000L)
+                                if (!isTranslateAlert) return
+                                val toLang = fields.filter { it.type == String::class.java }
+                                    .mapNotNull { f ->
+                                        f.isAccessible = true
+                                        (runCatching { f.get(dlg) }.getOrNull() as? String)?.takeIf { it.length in 2..8 && it != "und" }
+                                    }.lastOrNull() ?: java.util.Locale.getDefault().language.ifBlank { "en" }
+                                val tcInst = runCatching { getTcInst?.invoke(null, activeInlineAcc()) }.getOrNull() ?: return
+                                val pt = pushToTranslateMethod!!.parameterTypes
+                                val args = arrayOfNulls<Any>(pt.size)
+                                for (i in pt.indices) {
+                                    args[i] = when {
+                                        pt[i].isInstance(mo) -> mo
+                                        pt[i] == String::class.java -> toLang
+                                        pt[i] == Boolean::class.javaPrimitiveType -> true
+                                        pt[i].isInterface -> java.lang.reflect.Proxy.newProxyInstance(
+                                            classLoader,
+                                            arrayOf(pt[i]),
+                                        ) { _, _, _ -> null }
+                                        else -> null
+                                    }
+                                }
+                                val res = runCatching { pushToTranslateMethod!!.invoke(tcInst, *args) }
+                                if (res.isSuccess) {
+                                    param.result = null
+                                    PatcherLog.state { "Telegram: #19 inline pushToTranslate triggered via Dialog(${cls.name}) lang=$toLang" }
+                                } else {
+                                    res.exceptionOrNull()?.let { PatcherLog.error(it) { "Telegram: #19 pushToTranslate failed" } }
+                                }
+                            }
+                        },
+                    )
+                    PatcherLog.state { "Telegram: #19 inline translate hooked Dialog#show fallback push=${pushToTranslateMethod?.name}" }
+                }
+            }
+            // Intercept TL_messages_translateText in ConnectionsManager#sendRequestInternal for non-Premium translation
+            val cmCls = resolveClass(classLoader, "org.telegram.tgnet.ConnectionsManager")
+            if (cmCls != null) {
+                val sendReqMethods = cmCls.declaredMethods.filter { m ->
+                    val p = m.parameterTypes
+                    !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                        p.size >= 2 &&
+                        p[0].name.contains("TLObject") &&
+                        p[1].name.contains("RequestDelegate")
+                }
+                for (srm in sendReqMethods) {
+                    XposedBridge.hookMethod(
+                        srm,
+                        object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                if (!TelegramFeatureState.forceTranslateButton && !TelegramFeatureState.translateAllChats) return
+                                val req = param.args.getOrNull(0) ?: return
+                                val delegate = param.args.getOrNull(1) ?: return
+                                val isTranslateReq = req.javaClass.name.contains("TL_messages_translateText") ||
+                                    runCatching { XposedHelpers.getStaticIntField(req.javaClass, "constructor") == 0xa5eec345.toInt() }.getOrDefault(false)
+                                if (!isTranslateReq) return
+                                val toLang = runCatching { XposedHelpers.getObjectField(req, "to_lang") as? String }.getOrNull()
+                                    ?.takeIf { it.isNotBlank() } ?: java.util.Locale.getDefault().language.ifBlank { "en" }
+                                val texts = extractTranslateTexts(req) ?: return
+                                if (texts.isEmpty()) return
+                                param.result = if (srm.returnType == Int::class.javaPrimitiveType) 0 else null
+                                translateExecutor.execute {
+                                    val translated = texts.map { googleTranslate(it, toLang) }
+                                    val resp = buildTranslateResult(classLoader, translated)
+                                    val runM = delegate.javaClass.methods.firstOrNull {
+                                        it.name == "run" && it.parameterTypes.size == 2
+                                    }
+                                    PatcherLog.state { "Telegram: #19 translate req texts=${texts.size} to=$toLang resp=${resp != null} runM=${runM != null}" }
+                                    if (resp != null && runM != null) {
+                                        runCatching { runM.invoke(delegate, resp, null) }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                PatcherLog.state { "Telegram: #19 hooked ConnectionsManager translate (${sendReqMethods.size})" }
+            }
+        }.onFailure { PatcherLog.error(it) { "Telegram: #19 failed" } }
 
         PatcherLog.state { "Telegram: NexFusion core hooks registered" }
+    }
+
+    private fun extractTranslateTexts(req: Any): List<String>? {
+        val textField = runCatching { XposedHelpers.getObjectField(req, "text") as? List<*> }.getOrNull()
+        if (!textField.isNullOrEmpty()) {
+            return textField.map { item ->
+                if (item == null) "" else runCatching { XposedHelpers.getObjectField(item, "text") as? String }.getOrNull().orEmpty()
+            }
+        }
+        val peer = runCatching { XposedHelpers.getObjectField(req, "peer") }.getOrNull() ?: return null
+        val ids = runCatching { XposedHelpers.getObjectField(req, "id") as? List<*> }.getOrNull() ?: return null
+        if (ids.isEmpty()) return null
+        val cid = runCatching { XposedHelpers.getLongField(peer, "channel_id") }.getOrDefault(0L)
+        val gid = runCatching { XposedHelpers.getLongField(peer, "chat_id") }.getOrDefault(0L)
+        val uid = runCatching { XposedHelpers.getLongField(peer, "user_id") }.getOrDefault(0L)
+        val dialogId = when {
+            cid != 0L -> -kotlin.math.abs(cid)
+            gid != 0L -> -kotlin.math.abs(gid)
+            uid != 0L -> kotlin.math.abs(uid)
+            else -> return null
+        }
+        val out = ArrayList<String>(ids.size)
+        for (rawId in ids) {
+            val id = (rawId as? Number)?.toInt() ?: continue
+            out.add(translateTextCache["$dialogId:$id"].orEmpty())
+        }
+        return if (out.isEmpty()) null else out
+    }
+
+    private fun googleTranslate(text: String, toLang: String): String {
+        if (text.isBlank()) return text
+        return runCatching {
+            val enc = java.net.URLEncoder.encode(text, "UTF-8")
+            val lang = java.net.URLEncoder.encode(toLang.substringBefore('_').substringBefore('-'), "UTF-8")
+            val url = java.net.URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$lang&dt=t&q=$enc")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = org.json.JSONArray(body).getJSONArray(0)
+            val sb = StringBuilder()
+            for (i in 0 until arr.length()) {
+                sb.append(arr.getJSONArray(i).getString(0))
+            }
+            sb.toString().ifBlank { text }
+        }.getOrDefault(text)
+    }
+
+    private fun buildTranslateResult(classLoader: ClassLoader, texts: List<String>): Any? {
+        return runCatching {
+            val respCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$TL_messages_translateResult") ?: return null
+            val tweCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$TL_textWithEntities") ?: return null
+            val resp = respCls.getDeclaredConstructor().newInstance()
+            val list = ArrayList<Any>(texts.size)
+            for (t in texts) {
+                val twe = tweCls.getDeclaredConstructor().newInstance()
+                runCatching { XposedHelpers.setObjectField(twe, "text", t) }
+                if (runCatching { XposedHelpers.getObjectField(twe, "entities") }.getOrNull() == null) {
+                    runCatching { XposedHelpers.setObjectField(twe, "entities", ArrayList<Any>()) }
+                }
+                list.add(twe)
+            }
+            XposedHelpers.setObjectField(resp, "result", list)
+            resp
+        }.getOrNull()
+    }
+
+    private fun estimateRegistrationDate(userId: Long): String {
+        if (userId <= 1000000L) return "before September 2013"
+        val anchors = arrayOf(
+            217509L to 1382662080L, 2768400L to 1383242400L, 6256671L to 1390013486L, 11538510L to 1391104800L,
+            15835240L to 1392832800L, 23646070L to 1393351200L, 38015510L to 1393632000L, 44634660L to 1396720800L,
+            45641754L to 1398167867L, 46145305L to 1400198000L, 54845230L to 1403287200L, 60457419L to 1408075000L,
+            63263518L to 1414454000L, 72776425L to 1427835600L, 95308423L to 1428238000L, 103204956L to 1433032767L,
+            110306836L to 1434314267L, 115831565L to 1438524943L, 124872440L to 1439838000L, 127929226L to 1442623033L,
+            133909600L to 1444158000L, 139646974L to 1444273680L, 143445120L to 1448910000L, 155983984L to 1449370973L,
+            172144707L to 1454045640L, 188459175L to 1457850160L, 222021230L to 1465326000L, 225034350L to 1466190000L,
+            267103082L to 1472677200L, 279333717L to 1473142920L, 281973858L to 1475301600L, 285253070L to 1476817200L,
+            294851030L to 1479582000L, 297621220L to 1481828400L, 310042805L to 1487106000L, 328122828L to 1487205960L,
+            339965214L to 1489772244L, 369669040L to 1490814000L, 399597034L to 1496257200L, 400169470L to 1501441200L,
+            409518943L to 1506848400L, 484976017L to 1516084200L, 501535268L to 1518638400L, 554990133L to 1521187200L,
+            573604341L to 1523822400L, 601341900L to 1531829829L, 655730151L to 1537472400L, 675879664L to 1539510300L,
+            695531082L to 1541019600L, 707751101L to 1542304800L, 717887953L to 1545429600L, 774723749L to 1550821640L,
+            820050353L to 1557302400L, 871177218L to 1561951200L, 920778234L to 1568803164L, 970269006L to 1574693313L,
+            1020178246L to 1576957200L, 1040151903L to 1577817000L, 1059845356L to 1578848886L, 1081554131L to 1580504400L,
+            1130489378L to 1583002800L, 1145856008L to 1586342040L, 1170070589L to 1588284000L, 1202891775L to 1588310640L,
+            1232810985L to 1590890220L, 1279382482L to 1590934320L, 1334421204L to 1597360114L, 1382531194L to 1600188120L,
+            1383895297L to 1601492400L, 1415571066L to 1604817900L, 1439824385L to 1606762800L, 1471194210L to 1606813200L,
+            1485680298L to 1609437600L, 1514538817L to 1609441200L, 1578805533L to 1612119600L, 1649902679L to 1612670965L,
+            1692464211L to 1615402500L, 1735271901L to 1618786994L, 1788462219L to 1622458800L, 1824157837L to 1622576984L,
+            1881430862L to 1623440640L, 1938921569L to 1626933294L, 1991158335L to 1630556060L, 2030606431L to 1631992680L,
+            2250645697L to 1633515812L, 5017595749L to 1638309600L, 5035057026L to 1640352847L, 5065900297L to 1640977200L,
+            5124099423L to 1643662800L, 5199399786L to 1645002097L, 5249255238L to 1646383782L, 5290311052L to 1647451401L,
+            5297354132L to 1648760400L, 5318972588L to 1651937341L, 5362593868L to 1652024520L, 5396575599L to 1654553525L,
+            5402540458L to 1656615600L, 5502182459L to 1658314837L, 5562600534L to 1659301200L, 5584365163L to 1659366750L,
+            5608562550L to 1664012820L, 5644144970L to 1664703130L, 5731896020L to 1667242122L, 5778063231L to 1667477640L,
+            5821105646L to 1671677863L, 5844821188L to 1672506000L, 5856660622L to 1673991930L, 5903848700L to 1675280531L,
+            5983654523L to 1681223063L, 6025903944L to 1681680600L, 6115110768L to 1683830609L, 6297860552L to 1688115560L,
+            6373693377L to 1692301478L, 6433264186L to 1692763697L, 6507968649L to 1695301080L, 6609923725L to 1696100400L,
+            6639644540L to 1698760800L, 6845043276L to 1704907301L, 7043862629L to 1711876800L, 7129689557L to 1715623200L,
+            7191651807L to 1721136600L, 7255466649L to 1724214000L, 7347120414L to 1724655600L, 7424559477L to 1727733600L,
+            7490725809L to 1729065600L, 7509628470L to 1732991400L, 7519637470L to 1734202800L, 7537361651L to 1735686000L,
+            7552093513L to 1738224000L, 7716779743L to 1739042100L, 7967849270L to 1743318900L, 8096580061L to 1745982867L,
+            8218310808L to 1758394800L, 8379482677L to 1759605750L, 8541347308L to 1763236800L, 8587904527L to 1764543600L,
+        )
+        var ts = anchors.last().second
+        for (i in 1 until anchors.size) {
+            if (userId <= anchors[i].first) {
+                val (id0, t0) = anchors[i - 1]
+                val (id1, t1) = anchors[i]
+                val ratio = (userId - id0).toDouble() / (id1 - id0).toDouble()
+                ts = (t0 + ratio * (t1 - t0)).toLong()
+                break
+            }
+        }
+        val sdf = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.ENGLISH)
+        return "about " + sdf.format(java.util.Date(ts * 1000L))
     }
 }
 
 val TelegramNexFusionSettingsPatch = patch(
     name = "NexFusion settings",
-    description = "Adds a NexFusion settings menu inside the app to toggle features and restart quickly.",
+    description = "Open the 3-dots menu inside Telegram and tap NexFusion to toggle all ghost mode, anti-delete, media, privacy, chat, and UI features.",
     use = true,
 ) {
     TelegramBootstrap.ensureAllHooks(this, classLoader, appContext)

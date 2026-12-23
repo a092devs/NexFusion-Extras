@@ -247,16 +247,42 @@ internal object DialogLayoutHelper {
     }
 
     fun applyResponsiveWindowWidth(window: Window?, context: Context) {
-        window?.setLayout(
+        if (window == null) return
+        window.setLayout(
             responsiveDialogWidth(context),
             WindowManager.LayoutParams.WRAP_CONTENT,
         )
+        val decor = window.decorView ?: return
+        val tagKey = 0x4E465257
+        if (decor.getTag(tagKey) != null) return
+        decor.setTag(tagKey, usableViewportSize(context))
+        decor.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val currentSize = usableViewportSize(context)
+            val prevSize = v.getTag(tagKey) as? Pair<*, *>
+            if (prevSize != currentSize) {
+                v.setTag(tagKey, currentSize)
+                v.post {
+                    runCatching {
+                        window.setLayout(
+                            responsiveDialogWidth(context),
+                            WindowManager.LayoutParams.WRAP_CONTENT,
+                        )
+                        v.requestLayout()
+                    }
+                }
+            }
+        }
     }
 
     fun createMaxHeightLinearLayout(
         context: Context,
         maxHeightRatio: Float = 0.80f,
     ): LinearLayout = object : LinearLayout(context) {
+        override fun onConfigurationChanged(newConfig: Configuration?) {
+            super.onConfigurationChanged(newConfig)
+            requestLayout()
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val maxH = responsiveDialogMaxHeight(context, maxHeightRatio)
             val mode = MeasureSpec.getMode(heightMeasureSpec)
