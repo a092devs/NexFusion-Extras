@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.55
+
+- **Telegram**
+  - Fixed animation lag and row glitching when opening user, group, or channel profiles.
+- **Crunchyroll**
+  - Centered play/pause and forward/backward controls with modern PiP-style icons, updated bottom bar icons, and fixed swapped forward/backward actions.
+
 ## 1.0.54
 
 - **Facebook**

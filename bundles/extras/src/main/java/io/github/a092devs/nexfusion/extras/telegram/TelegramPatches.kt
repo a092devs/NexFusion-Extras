@@ -2150,7 +2150,16 @@ private object TelegramBootstrap {
                         XposedHelpers.getStaticIntField(userConfigCls, "selectedAccount")
                     }.getOrDefault(0)
                     val uc = runCatching {
-                        XposedHelpers.callStaticMethod(userConfigCls, "getInstance", activeAccount)
+                        val direct = runCatching { XposedHelpers.callStaticMethod(userConfigCls, "getInstance", activeAccount) }.getOrNull()
+                        if (direct != null) direct
+                        else {
+                            val instM = userConfigCls.declaredMethods.firstOrNull {
+                                java.lang.reflect.Modifier.isStatic(it.modifiers) &&
+                                    it.returnType == userConfigCls &&
+                                    it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType))
+                            }
+                            instM?.apply { isAccessible = true }?.invoke(null, activeAccount)
+                        }
                     }.getOrNull() ?: return
                     val user = runCatching {
                         val direct = runCatching { XposedHelpers.callMethod(uc, "getCurrentUser") }.getOrNull()
@@ -3112,7 +3121,19 @@ private object TelegramBootstrap {
                                         copyLabel = "Registration date"
                                     } else if (isDcRow) {
                                         val dcId = readDcId(profileObj, userId, chatId)
-                                        displayValue = if (dcId > 0) dcId.toString() else "—"
+                                        val dcLocation = when (dcId) {
+                                            1 -> "Miami, US"
+                                            2 -> "Amsterdam, NL"
+                                            3 -> "Miami, US"
+                                            4 -> "Amsterdam, NL"
+                                            5 -> "Singapore, SG"
+                                            else -> null
+                                        }
+                                        displayValue = if (dcId > 0) {
+                                            if (dcLocation != null) "$dcId ($dcLocation)" else dcId.toString()
+                                        } else {
+                                            "—"
+                                        }
                                         subtitle = "DC ID"
                                         copyLabel = "DC ID"
                                     } else {
@@ -3199,12 +3220,9 @@ private object TelegramBootstrap {
                         val phonePos = runCatching { XposedHelpers.getIntField(profileObj, "phoneRow") }.getOrDefault(-1)
                         val infoHeaderPos = runCatching { XposedHelpers.getIntField(profileObj, "infoHeaderRow") }.getOrDefault(-1)
 
-                        if (usernamePos in 0 until rc) {
-                            insertPos = usernamePos + 1
-                        } else if (phonePos in 0 until rc) {
-                            insertPos = phonePos + 1
-                        } else if (infoHeaderPos in 0 until rc) {
-                            insertPos = infoHeaderPos + 1
+                        val maxKnownInfo = maxOf(usernamePos, phonePos)
+                        if (maxKnownInfo in 0 until rc) {
+                            insertPos = maxKnownInfo + 1
                         } else if (adapter != null) {
                             if (runtimeGetVT.get() == null) {
                                 inScan.set(true)
@@ -3229,11 +3247,15 @@ private object TelegramBootstrap {
                                     for (i in 0 until rc) {
                                         val vt = runCatching { vtMethod.invoke(adapter, i) as? Int }.getOrNull() ?: continue
                                         seenVts.add(vt)
-                                        if (vt == 2) { // VIEW_TYPE_TEXT_DETAIL
+                                        // Place after Phone (2) and Username/Link (3, 19), BEFORE Bio/CardEnd/Tabs (26, 4, 7, 12, 13)
+                                        if (vt == 2 || vt == 3 || vt == 19) {
                                             insertPos = i + 1
-                                        } else if (insertPos >= 0 && vt == 7) { // VIEW_TYPE_SHADOW after info section
+                                        } else if (insertPos >= 0 && (vt == 26 || vt == 4 || vt == 7 || vt == 12 || vt == 13)) {
                                             break
                                         }
+                                    }
+                                    if (insertPos < 0 && infoHeaderPos in 0 until rc) {
+                                        insertPos = infoHeaderPos + 1
                                     }
                                     if (insertPos < 0 && seenVts.isNotEmpty()) {
                                         val cardIdx = seenVts.indexOfLast { it == 19 || it == 3 }
@@ -3303,6 +3325,11 @@ private object TelegramBootstrap {
                                         for (f in profileCls.declaredFields) {
                                             f.isAccessible = true
                                             val lv = f.get(p) as? android.view.ViewGroup ?: continue
+                                            if (lv.javaClass.name.contains("RecyclerListView") ||
+                                                lv.javaClass.superclass?.name?.contains("RecyclerView") == true
+                                            ) {
+                                                runCatching { XposedHelpers.callMethod(lv, "setItemAnimator", null) }
+                                            }
                                             val lField = lv.javaClass.fields.firstOrNull { lf ->
                                                 lf.type.isInterface && lf.type.declaredMethods.any {
                                                     it.parameterTypes.size == 2 && it.parameterTypes[0] == View::class.java && it.parameterTypes[1] == Int::class.javaPrimitiveType
@@ -3339,6 +3366,9 @@ private object TelegramBootstrap {
                                     }
                                     if (idDcRows[p] == null) {
                                         applyRowsInjection(p, adapter)
+                                        if (idDcRows[p] != null) {
+                                            runCatching { XposedHelpers.callMethod(adapter, "notifyDataSetChanged") }
+                                        }
                                     }
                                 }
                             },
