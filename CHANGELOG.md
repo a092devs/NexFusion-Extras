@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.57
+
+- **Telegram**
+  - Removed the extra quick-forward button shown next to messages when **Allow content saving** is enabled.
+  - Fixed deleted messages flickering on and off in chats.
+
 ## 1.0.56
 
 - **WhatsApp**

@@ -209,6 +209,8 @@ private object TelegramBootstrap {
     }
 
     private val resolvedClasses = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile private var resolvedDrawShareMethod: String? = null
+    @Volatile private var resolvedDrawShareField: String? = null
     private val messageOwnerFieldCache = java.util.concurrent.ConcurrentHashMap<Class<*>, java.lang.reflect.Field?>()
     private val deletedCells: MutableMap<View, Boolean> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
     private val cellBindings: MutableMap<View, Pair<Long?, Int>> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
@@ -1209,6 +1211,65 @@ private object TelegramBootstrap {
                 PatcherLog.state { "Telegram: resolved $moKey via ChatMessageCell -> ${moCls.name}" }
             }
         }
+
+        // Resolve ChatMessageCell.drawShareButton method and byte/boolean field (supports R8 obfuscation)
+        val shareMethodKey = cachePrefix + "ChatMessageCell.drawShareButtonMethod"
+        val shareFieldKey = cachePrefix + "ChatMessageCell.drawShareButtonField"
+        resolvedDrawShareMethod = prefs.getString(shareMethodKey, null)
+        resolvedDrawShareField = prefs.getString(shareFieldKey, null)
+        if (resolvedDrawShareMethod.isNullOrBlank() || resolvedDrawShareField.isNullOrBlank()) {
+            val cmcCls = resolveClass(classLoader, cmcKey)
+            if (cmcCls != null) {
+                if (cmcCls.declaredMethods.any { it.name == "drawShareButton" }) {
+                    resolvedDrawShareMethod = "drawShareButton"
+                    resolvedDrawShareField = "drawShareButton"
+                } else {
+                    runCatching {
+                        DexKitBridge.create(appContext.applicationInfo.sourceDir).use { bridge ->
+                            val drawShareMethod = bridge.findMethod {
+                                matcher {
+                                    declaredClass = cmcCls.name
+                                    returnType = "void"
+                                    paramTypes = listOf("android.graphics.Canvas", "boolean")
+                                }
+                            }.firstOrNull { m ->
+                                m.invokes.any { it.methodName == "getCompactRight" }
+                            }
+                            if (drawShareMethod != null) {
+                                resolvedDrawShareMethod = drawShareMethod.methodName
+                                val drawByteFields = drawShareMethod.usingFields
+                                    .filter { it.field.declaredClassName == cmcCls.name && it.field.typeName == "byte" }
+                                    .map { it.field.fieldName }
+                                    .toSet()
+                                val commentCallerFields = bridge.findMethod {
+                                    matcher {
+                                        declaredClass = cmcCls.name
+                                    }
+                                }.filter { m ->
+                                    m.invokes.any { it.methodName == "getCommentButtonHeight" }
+                                }.flatMap { m ->
+                                    m.usingFields
+                                        .filter { it.field.declaredClassName == cmcCls.name && it.field.typeName == "byte" }
+                                        .map { it.field.fieldName }
+                                }.toSet()
+                                resolvedDrawShareField = drawByteFields.intersect(commentCallerFields).firstOrNull()
+                            }
+                        }
+                    }.onFailure {
+                        PatcherLog.error(it) { "Telegram: failed to resolve drawShareButton via DexKit" }
+                    }
+                }
+                if (!resolvedDrawShareMethod.isNullOrBlank() || !resolvedDrawShareField.isNullOrBlank()) {
+                    prefs.edit().apply {
+                        resolvedDrawShareMethod?.let { putString(shareMethodKey, it) }
+                        resolvedDrawShareField?.let { putString(shareFieldKey, it) }
+                    }.apply()
+                    PatcherLog.state {
+                        "Telegram: resolved drawShareButton method=$resolvedDrawShareMethod field=$resolvedDrawShareField"
+                    }
+                }
+            }
+        }
     }
 
     private fun resolveClass(classLoader: ClassLoader, className: String): Class<*>? {
@@ -1908,6 +1969,22 @@ private object TelegramBootstrap {
                     if (TelegramFeatureState.allowContentSaving && owner != null) {
                         runCatching { XposedHelpers.setBooleanField(owner, "noforwards", false) }
                     }
+                    val shareField = resolvedDrawShareField
+                    if (!shareField.isNullOrBlank()) {
+                        runCatching {
+                            val f = cell.javaClass.getDeclaredField(shareField).apply { isAccessible = true }
+                            if (f.type == Byte::class.javaPrimitiveType) {
+                                val b = f.getByte(cell)
+                                if (b == 1.toByte() || b == 2.toByte()) {
+                                    f.setByte(cell, 0.toByte())
+                                }
+                            } else if (f.type == Boolean::class.javaPrimitiveType) {
+                                f.setBoolean(cell, false)
+                            }
+                        }
+                    } else {
+                        runCatching { XposedHelpers.setBooleanField(cell, "drawShareButton", false) }
+                    }
                     if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) {
                         deletedCells.remove(cell)
                         if (cell.alpha != 1f) cell.alpha = 1f
@@ -1943,20 +2020,59 @@ private object TelegramBootstrap {
                     setMsgObjCallback,
                 )
             }
-            // Keep deleted/media cells dimmed across RecyclerView animations and alpha resets
+            hookAllSafe(
+                classLoader,
+                "org.telegram.ui.Cells.ChatMessageCell",
+                "needDrawShareButton",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        param.result = false
+                    }
+                },
+            )
+            val drawShareMethod = resolvedDrawShareMethod ?: "drawShareButton"
+            hookAllSafe(
+                classLoader,
+                "org.telegram.ui.Cells.ChatMessageCell",
+                drawShareMethod,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val fName = resolvedDrawShareField
+                        if (fName.isNullOrBlank()) {
+                            param.result = null
+                            return
+                        }
+                        val b = runCatching {
+                            val f = param.thisObject.javaClass.getDeclaredField(fName).apply { isAccessible = true }
+                            if (f.type == Byte::class.javaPrimitiveType) f.getByte(param.thisObject) else null
+                        }.getOrNull()
+                        if (b == null || b == 1.toByte() || b == 2.toByte()) {
+                            param.result = null
+                        }
+                    }
+                },
+            )
+            // Prevent RecyclerView / item animators from resetting deleted cell alpha back to 1.0f (causes flicker)
+            hookAllSafe(
+                classLoader,
+                "org.telegram.ui.Cells.ChatMessageCell",
+                "setAlpha",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val cell = param.thisObject as? View ?: return
+                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) return
+                        if (deletedCells[cell] == true) {
+                            param.args[0] = 0.50f
+                        }
+                    }
+                },
+            )
+            // Draw deleted badge without mutating cell.alpha inside onDraw (mutating alpha in onDraw triggers invalidate loops)
             hookAllSafe(
                 classLoader,
                 "org.telegram.ui.Cells.ChatMessageCell",
                 "onDraw",
                 object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val cell = param.thisObject as? View ?: return
-                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) return
-                        if (deletedCells[cell] == true && cell.alpha != 0.50f) {
-                            cell.alpha = 0.50f
-                        }
-                    }
-
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val cell = param.thisObject as? View ?: return
                         if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) return
