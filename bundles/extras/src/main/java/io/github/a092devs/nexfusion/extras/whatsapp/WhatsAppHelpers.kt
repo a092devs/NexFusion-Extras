@@ -535,7 +535,9 @@ internal object WhatsAppMediaHelper {
                                 url = v
                             } else if (directPath == null && (v.startsWith("/v/") || v.startsWith("/o1/v/") || v.startsWith("/mms/"))) {
                                 directPath = v
-                            } else if (v.startsWith("image/") || v.startsWith("video/") || v.startsWith("audio/")) {
+                            } else if (v.startsWith("image/") || v.startsWith("video/") || v.startsWith("audio/") ||
+                                v.startsWith("application/") || v.startsWith("text/")
+                            ) {
                                 mime = v
                             }
                         }
@@ -556,6 +558,9 @@ internal object WhatsAppMediaHelper {
         }
 
         scan(fMessage, 3)
+        if (mime == "image/jpeg" && (directPath?.contains("/mms/document") == true || fMessage.javaClass.simpleName.contains("Document", ignoreCase = true))) {
+            mime = "application/pdf"
+        }
         val u = url ?: directPath?.let { "https://mmg.whatsapp.net$it" } ?: return null
         val k = mediaKey ?: return null
         return Triple(u, k, mime)
@@ -565,7 +570,13 @@ internal object WhatsAppMediaHelper {
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val existingFile = findMediaFileInObject(fMessage, 3)
         if (existingFile != null) {
-            showFileDialog(context, existingFile, if (existingFile.extension.lowercase() in listOf("mp4", "3gp", "mkv")) "video/mp4" else "image/jpeg")
+            val extLower = existingFile.extension.lowercase()
+            val detectedMime = when {
+                extLower == "pdf" -> "application/pdf"
+                extLower in listOf("mp4", "3gp", "mkv") -> "video/mp4"
+                else -> "image/jpeg"
+            }
+            showFileDialog(context, existingFile, detectedMime)
             return
         }
         val info = extractMediaInfo(fMessage)
@@ -577,9 +588,12 @@ internal object WhatsAppMediaHelper {
         android.widget.Toast.makeText(context, "Loading preview...", android.widget.Toast.LENGTH_SHORT).show()
         java.util.concurrent.Executors.newSingleThreadExecutor().execute {
             runCatching {
+                val isDoc = mime.startsWith("application/") || mime.startsWith("text/") ||
+                    fMessage.javaClass.simpleName.contains("Document", ignoreCase = true)
                 val keyInfo = when {
                     mime.startsWith("video") -> "WhatsApp Video Keys".toByteArray()
                     mime.startsWith("audio") -> "WhatsApp Audio Keys".toByteArray()
+                    isDoc -> "WhatsApp Document Keys".toByteArray()
                     else -> "WhatsApp Image Keys".toByteArray()
                 }
                 val expanded = hkdfExpand(mediaKey, keyInfo)
@@ -629,14 +643,21 @@ internal object WhatsAppMediaHelper {
                     javax.crypto.spec.IvParameterSpec(iv),
                 )
                 val plain = cipher.doFinal(cipherData)
+                val isPdfBytes = plain.size >= 4 &&
+                    plain[0] == '%'.code.toByte() &&
+                    plain[1] == 'P'.code.toByte() &&
+                    plain[2] == 'D'.code.toByte() &&
+                    plain[3] == 'F'.code.toByte()
+                val effectiveMime = if (isPdfBytes) "application/pdf" else mime
                 val ext = when {
-                    mime.startsWith("video") -> "mp4"
-                    mime.startsWith("audio") -> "ogg"
+                    effectiveMime.contains("pdf", ignoreCase = true) -> "pdf"
+                    effectiveMime.startsWith("video") -> "mp4"
+                    effectiveMime.startsWith("audio") -> "ogg"
                     else -> "jpg"
                 }
                 val tmp = File(context.cacheDir, "nf_preview_${System.currentTimeMillis()}.$ext")
                 tmp.writeBytes(plain)
-                mainHandler.post { showFileDialog(context, tmp, mime) }
+                mainHandler.post { showFileDialog(context, tmp, effectiveMime) }
             }.onFailure { err ->
                 mainHandler.post {
                     android.widget.Toast.makeText(context, "Preview failed: ${err.message}", android.widget.Toast.LENGTH_SHORT).show()
@@ -1192,6 +1213,17 @@ internal object WhatsAppMediaHelper {
         }
 
     private fun showFileDialog(context: android.content.Context, file: File, mime: String) {
+        if ((mime.equals("application/pdf", ignoreCase = true) || file.extension.equals("pdf", ignoreCase = true)) &&
+            context is android.app.Activity
+        ) {
+            val uri = android.net.Uri.fromFile(file)
+            val extIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            WhatsAppSettingsInjector.showPdfPreviewDialog(context, uri, extIntent)
+            return
+        }
         fun dp(v: Float): Int = android.util.TypedValue.applyDimension(
             android.util.TypedValue.COMPLEX_UNIT_DIP, v, context.resources.displayMetrics
         ).toInt()

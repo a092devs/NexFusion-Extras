@@ -2271,6 +2271,7 @@ internal object WhatsAppThemePicker {
             "default" to "Default",
             "custom" to "Custom",
             "ios" to "iOS Liquid",
+            "ios_stock" to "Stock iOS WA",
             "miuix" to "MIUIX",
             "material" to "Material",
             "monet" to "Monet",
@@ -2330,6 +2331,16 @@ internal object WhatsAppThemePicker {
                             .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
                             .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
                             .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 78)
+                        "ios_stock" -> ed
+                            .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
+                            .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)
+                            .putString(WhatsAppThemeState.KEY_FLOATING_SHAPE, "pill")
+                            .putInt(WhatsAppThemeState.KEY_FLOATING_OPACITY, 72)
+                            .putString(WhatsAppThemeState.KEY_FLOATING_BG, "#CC1C1C1E")
+                            .putString(WhatsAppThemeState.KEY_FLOATING_BORDER, "#33FFFFFF")
+                            .putString(WhatsAppThemeState.KEY_NAV_INDICATOR, "#38FFFFFF")
+                            .putString(WhatsAppThemeState.KEY_NAV_SELECTED, "#FFFFFFFF")
+                            .putString(WhatsAppThemeState.KEY_NAV_UNSELECTED, "#B3EBEBF5")
                         "miuix" -> ed
                             .putBoolean(WhatsAppThemeState.KEY_FLOATING_BAR, true)
                             .putBoolean(WhatsAppThemeState.KEY_GLASS_NAV, true)

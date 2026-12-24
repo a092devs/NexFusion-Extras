@@ -47,6 +47,7 @@ private object FacebookBootstrap {
 
     private val hooked = AtomicBoolean(false)
     private val appCreatedDone = AtomicBoolean(false)
+    @Volatile private var currentActivityName: String = ""
     private val discoveryDone = AtomicBoolean(false)
     private val nativeNavDone = AtomicBoolean(false)
 
@@ -107,6 +108,17 @@ private object FacebookBootstrap {
     private fun onAppCreated(context: Context) {
         if (!appCreatedDone.compareAndSet(false, true)) return
         FacebookFeatureState.syncFromPrefs(context)
+        (context.applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(
+            object : android.app.Application.ActivityLifecycleCallbacks {
+                override fun onActivityResumed(activity: Activity) { currentActivityName = activity.javaClass.name }
+                override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
+                override fun onActivityStarted(activity: Activity) {}
+                override fun onActivityPaused(activity: Activity) {}
+                override fun onActivityStopped(activity: Activity) {}
+                override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
+                override fun onActivityDestroyed(activity: Activity) {}
+            },
+        )
 
         installNavigationAndTriggerHooks()
         installLinkHooks()
@@ -547,7 +559,6 @@ private object FacebookBootstrap {
             "Kicking off video ad fetch" to { FacebookFeatureState.adsNewsFeed || FacebookFeatureState.adsReels },
             "Kicking off extended breaks fetch" to { FacebookFeatureState.adsNewsFeed || FacebookFeatureState.adsReels },
             "FBShortsSponsored" to { FacebookFeatureState.adsReels },
-            "FBShortsMidCardFeedUnit" to { FacebookFeatureState.feedSuggestedReels },
             "MarketplaceHomeFeedAds" to { FacebookFeatureState.adsMarketplace },
             "AffiliateLink" to { FacebookFeatureState.hideAffiliateLinks },
         )
@@ -661,6 +672,41 @@ private object FacebookBootstrap {
                 return runCatching { m.invoke(unit) as? String }.getOrNull()
             }
 
+            val aiDetectedInfoHash = "ai_generated_detected_info".hashCode()
+            val aiDetectedFlagHash = "was_detected_as_ai_generated".hashCode()
+            val aiSelfInfoHash = "ai_generated_self_disclosure_info".hashCode()
+            val aiSelfFlagHash = "was_self_disclosed_as_ai_generated".hashCode()
+
+            fun isAiLabeledUnit(unit: Any?): Boolean {
+                if (unit == null) return false
+                return runCatching {
+                    val boolM = unit.javaClass.methods.firstOrNull {
+                        it.name == "getBooleanValue" && it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType))
+                    }
+                    if (boolM?.invoke(unit, aiDetectedFlagHash) == true || boolM?.invoke(unit, aiSelfFlagHash) == true) {
+                        return@runCatching true
+                    }
+                    val treeM = unit.javaClass.methods.firstOrNull {
+                        it.name == "getTree" && it.parameterCount == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType
+                    } ?: return@runCatching false
+                    val detTree = treeM.invoke(unit, aiDetectedInfoHash)
+                    if (detTree != null) {
+                        val subBool = detTree.javaClass.methods.firstOrNull {
+                            it.name == "getBooleanValue" && it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType))
+                        }
+                        if (subBool?.invoke(detTree, aiDetectedFlagHash) == true) return@runCatching true
+                    }
+                    val selfTree = treeM.invoke(unit, aiSelfInfoHash)
+                    if (selfTree != null) {
+                        val subBool = selfTree.javaClass.methods.firstOrNull {
+                            it.name == "getBooleanValue" && it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType))
+                        }
+                        if (subBool?.invoke(selfTree, aiSelfFlagHash) == true) return@runCatching true
+                    }
+                    false
+                }.getOrDefault(false)
+            }
+
             fun shouldDropEdge(edgeObj: Any): Boolean {
                 val catName = catGetter?.let { runCatching { (it.invoke(edgeObj) as? Enum<*>)?.name }.getOrNull() }
                 val typeName = getUnitTypeName(edgeObj)
@@ -676,11 +722,20 @@ private object FacebookBootstrap {
                     }.getOrDefault(false) == true
                     if (isUnconnected) return true
                 }
-                if (FacebookFeatureState.feedReels && (catName == "FB_SHORTS" || typeName?.contains("FBShorts", ignoreCase = true) == true)) return true
+                val inReelsOrVideo = currentActivityName.contains("Reels", ignoreCase = true) ||
+                    currentActivityName.contains("Shorts", ignoreCase = true) ||
+                    currentActivityName.contains("Watch", ignoreCase = true) ||
+                    currentActivityName.contains("Video", ignoreCase = true)
+                if (!inReelsOrVideo && FacebookFeatureState.feedReels && (catName == "FB_SHORTS" || typeName?.contains("FBShorts", ignoreCase = true) == true)) return true
+                if (!inReelsOrVideo && FacebookFeatureState.feedSuggestedReels && typeName == "FBShortsMidCardFeedUnit") return true
                 if (FacebookFeatureState.feedPymk && (catName == "ENGAGEMENT_QP" || typeName in pymkUnitTypes)) return true
                 if (FacebookFeatureState.feedSuggestions && (catName == "ENGAGEMENT" || catName == "INJECTED_STORY" || catName == "TRENDING" || typeName in suggestedUnitTypes)) return true
                 if (FacebookFeatureState.feedThreads && catName == "PROMOTION") return true
-                if (FacebookFeatureState.feedAiContent && typeName in aiUnitTypes) return true
+                if (FacebookFeatureState.feedAiContent) {
+                    if (typeName in aiUnitTypes) return true
+                    val unit = unitGetter?.let { runCatching { it.invoke(edgeObj) }.getOrNull() }
+                    if (isAiLabeledUnit(unit)) return true
+                }
                 return false
             }
 

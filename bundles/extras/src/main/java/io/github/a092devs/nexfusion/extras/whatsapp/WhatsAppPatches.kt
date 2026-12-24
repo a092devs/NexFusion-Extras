@@ -1282,6 +1282,7 @@ private object WhatsAppConversationActions {
             when {
                 entry == "conversation_row_image" -> KIND_IMAGE
                 entry == "conversation_row_video" || (entry.startsWith("conversation_row_") && entry.contains("video")) -> KIND_VIDEO
+                entry == "conversation_row_document" || (entry.startsWith("conversation_row_") && entry.contains("document")) -> 3
                 else -> KIND_NONE
             }
         }
@@ -1313,6 +1314,7 @@ private object WhatsAppConversationActions {
                 return when {
                     mime.startsWith("video") -> KIND_VIDEO
                     mime.startsWith("image") -> KIND_IMAGE
+                    mime.startsWith("application/") || mime.startsWith("text/") -> 3
                     else -> KIND_NONE
                 }
             }
@@ -1331,7 +1333,7 @@ private object WhatsAppConversationActions {
             return
         }
         val unDownloaded = WhatsAppMediaHelper.findMediaFileInObject(item, 1) == null
-        val alwaysVisible = (kind == KIND_VIDEO) || unDownloaded
+        val alwaysVisible = (kind == KIND_VIDEO) || (kind == 3) || unDownloaded
         if (existing != null && existing.parent === row) {
             existing.setTag(TAG_PREVIEW_ITEM, item)
             existing.setTag(TAG_PREVIEW_ALWAYS, alwaysVisible)
@@ -2940,6 +2942,7 @@ val WaNexFusionSettings = patch(
     WhatsAppExtraUiFlags.autoReplyMode = WhatsAppPrefs.getString(appContext, "auto_reply_mode", WhatsAppExtraUiFlags.autoReplyMode)
     WhatsAppExtraUiFlags.autoReplyCooldownSec = WhatsAppPrefs.getString(appContext, "auto_reply_cooldown_sec", "120").toIntOrNull() ?: 120
     WhatsAppExtraUiFlags.messageScheduler = WhatsAppPrefs.getBool(appContext, "message_scheduler", false)
+    WhatsAppExtraUiFlags.inAppPdfPreview = WhatsAppPrefs.getBool(appContext, "in_app_pdf_preview", true)
 
     WhatsAppPrivacyExtraHooks.ensureDnd(this, classLoader, appContext)
     WhatsAppPrivacyExtraHooks.ensureAlwaysOnline(this, classLoader)
@@ -4234,6 +4237,7 @@ internal object WhatsAppExtraUiFlags {
     @Volatile var autoReplyMode = "exact"
     @Volatile var autoReplyCooldownSec = 120
     @Volatile var messageScheduler = false
+    @Volatile var inAppPdfPreview = true
 }
 
 internal data class ScheduledWaMessage(
@@ -4348,84 +4352,246 @@ internal object WhatsAppScheduler {
         // Auto-tap send button when Conversation opens for a due scheduled message
         runCatching {
             val sendId = appContext.resources.getIdentifier("send", "id", appContext.packageName)
+            val entryId = appContext.resources.getIdentifier("entry", "id", appContext.packageName)
+
+            fun findSendButton(root: View): View? {
+                if (sendId > 0) {
+                    val v = root.findViewById<View>(sendId)
+                    if (v != null && v.visibility == View.VISIBLE && v.isEnabled && v.isClickable) return v
+                }
+                val q = ArrayDeque<View>()
+                q.add(root)
+                while (q.isNotEmpty()) {
+                    val cur = q.removeFirst()
+                    if (cur.visibility == View.VISIBLE && cur.isEnabled && cur.isClickable &&
+                        cur.contentDescription?.toString()?.equals("Send", ignoreCase = true) == true
+                    ) {
+                        return cur
+                    }
+                    if (cur is android.view.ViewGroup) {
+                        for (i in 0 until cur.childCount) {
+                            q.add(cur.getChildAt(i))
+                        }
+                    }
+                }
+                return null
+            }
+
+            fun findEntry(root: View): android.widget.EditText? {
+                if (entryId > 0) {
+                    val v = root.findViewById<android.widget.EditText>(entryId)
+                    if (v != null) return v
+                }
+                val q = ArrayDeque<View>()
+                q.add(root)
+                while (q.isNotEmpty()) {
+                    val cur = q.removeFirst()
+                    if (cur is android.widget.EditText && cur.visibility == View.VISIBLE) return cur
+                    if (cur is android.view.ViewGroup) {
+                        for (i in 0 until cur.childCount) {
+                            q.add(cur.getChildAt(i))
+                        }
+                    }
+                }
+                return null
+            }
+
+            fun scheduleAutoSendAttempt(act: Activity, msg: String, attempt: Int = 0) {
+                if (attempt >= 12 || act.isFinishing || act.isDestroyed) {
+                    pendingAutoSendText = null
+                    return
+                }
+                val decor = act.window?.decorView ?: return
+                decor.postDelayed({
+                    runCatching {
+                        val entry = findEntry(decor)
+                        if (entry != null && entry.text?.toString().isNullOrBlank()) {
+                            entry.requestFocus()
+                            entry.setText(msg)
+                            entry.setSelection(msg.length)
+                            // Wait one frame for WhatsApp's TextWatcher to swap mic -> send button
+                            scheduleAutoSendAttempt(act, msg, attempt + 1)
+                            return@runCatching
+                        }
+                        val btn = findSendButton(decor)
+                        if (btn != null) {
+                            val clicked = btn.performClick()
+                            if (!clicked) btn.callOnClick()
+                            decor.postDelayed({
+                                val remaining = findEntry(decor)?.text?.toString()
+                                if (remaining.isNullOrBlank()) {
+                                    pendingAutoSendText = null
+                                } else {
+                                    scheduleAutoSendAttempt(act, msg, attempt + 1)
+                                }
+                            }, 250L)
+                        } else {
+                            scheduleAutoSendAttempt(act, msg, attempt + 1)
+                        }
+                    }.onFailure {
+                        scheduleAutoSendAttempt(act, msg, attempt + 1)
+                    }
+                }, if (attempt == 0) 450L else 300L)
+            }
+
+            val handleConvAutoSend: (Activity) -> Unit = { act ->
+                if (act.javaClass.simpleName.contains("Conversation")) {
+                    val msg = pendingAutoSendText
+                    if (msg != null) {
+                        if (System.currentTimeMillis() > pendingAutoSendDeadlineMs) {
+                            pendingAutoSendText = null
+                        } else {
+                            pendingAutoSendText = null
+                            scheduleAutoSendAttempt(act, msg, 0)
+                        }
+                    }
+                }
+            }
+
             XposedBridge.hookAllMethods(Activity::class.java, "onResume", object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val act = param.thisObject as? Activity ?: return
-                    if (!act.javaClass.simpleName.contains("Conversation")) return
-                    val msg = pendingAutoSendText ?: return
-                    if (System.currentTimeMillis() > pendingAutoSendDeadlineMs) {
-                        pendingAutoSendText = null
-                        return
-                    }
-                    pendingAutoSendText = null
-                    val decor = act.window?.decorView ?: return
-                    decor.postDelayed({
-                        runCatching {
-                            val entryId = appContext.resources.getIdentifier("entry", "id", appContext.packageName)
-                            val entry = if (entryId > 0) decor.findViewById<android.widget.EditText>(entryId) else null
-                            if (entry != null && entry.text?.toString().isNullOrBlank()) {
-                                entry.setText(msg)
-                            }
-                            val btn = if (sendId > 0) decor.findViewById<View>(sendId) else null
-                            btn?.performClick()
-                        }
-                    }, 650L)
+                    handleConvAutoSend(act)
+                }
+            })
+            XposedBridge.hookAllMethods(Activity::class.java, "onNewIntent", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val act = param.thisObject as? Activity ?: return
+                    handleConvAutoSend(act)
                 }
             })
         }
 
         // Add "Schedule message" to Conversation 3-dots menu
         runCatching {
-            XposedBridge.hookAllMethods(MenuInflater::class.java, "inflate", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    if (!WhatsAppExtraUiFlags.messageScheduler) return
-                    val inflater = param.thisObject as? MenuInflater ?: return
-                    val act = inflater.javaClass.let { null } ?: run {
-                        WhatsAppUiExtraHooks.findResumedConversationActivity()
-                    } ?: return
-                    val menu = param.args.getOrNull(1) as? Menu ?: return
-                    if (menu.findItem(0x7F901012) != null) return
+            val addScheduleMenuItem: (Activity, Menu) -> Unit = { act, menu ->
+                if (WhatsAppExtraUiFlags.messageScheduler &&
+                    act.javaClass.name.contains("Conversation", ignoreCase = true) &&
+                    menu.findItem(0x7F901012) == null
+                ) {
                     val item = menu.add(0, 0x7F901012, 9996, "Schedule message")
                     item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
                     item.setOnMenuItemClickListener {
                         val jid = act.intent?.getStringExtra("jid").orEmpty()
-                        val title = act.title?.toString()?.takeIf { it.isNotBlank() } ?: jid.substringBefore('@').ifBlank { "Current chat" }
-                        scheduleFromChatHandler?.invoke(act, jid.ifBlank { title }, title)
+                        val title = act.title?.toString()?.takeIf { it.isNotBlank() }
+                            ?: jid.substringBefore('@').ifBlank { "Current chat" }
+                        val target = jid.ifBlank { title }
+                        act.runOnUiThread {
+                            WhatsAppSettingsInjector.showScheduleComposer(act, target, title)
+                        }
                         true
                     }
+                }
+            }
+            XposedBridge.hookAllMethods(Activity::class.java, "onCreateOptionsMenu", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val act = param.thisObject as? Activity ?: return
+                    val menu = param.args.getOrNull(0) as? Menu ?: return
+                    addScheduleMenuItem(act, menu)
+                }
+            })
+            XposedBridge.hookAllMethods(Activity::class.java, "onPrepareOptionsMenu", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val act = param.thisObject as? Activity ?: return
+                    val menu = param.args.getOrNull(0) as? Menu ?: return
+                    addScheduleMenuItem(act, menu)
+                }
+            })
+            XposedBridge.hookAllMethods(MenuInflater::class.java, "inflate", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val act = WhatsAppUiExtraHooks.findResumedConversationActivity() ?: return
+                    val menu = param.args.getOrNull(1) as? Menu ?: return
+                    addScheduleMenuItem(act, menu)
                 }
             })
         }
     }
 
     private fun dispatchScheduled(context: Context, item: ScheduledWaMessage) {
-        val digits = item.target.substringBefore('@').filter { it.isDigit() }
-        val intent = if (digits.isNotBlank()) {
+        val intent = if (item.target.contains('@')) {
+            android.content.Intent().apply {
+                setClassName(context.packageName, "com.whatsapp.Conversation")
+                putExtra("jid", item.target)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+        } else {
+            val digits = item.target.substringBefore('@').filter { it.isDigit() }
+            if (digits.isBlank()) return
             android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/$digits?text=${android.net.Uri.encode(item.message)}")).apply {
                 setPackage(context.packageName)
                 addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-        } else {
-            return
         }
         pendingAutoSendText = item.message
         pendingAutoSendDeadlineMs = System.currentTimeMillis() + 20_000L
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }.onFailure {
+            val digits = item.target.substringBefore('@').filter { it.isDigit() }
+            if (digits.isNotBlank()) {
+                val fallback = android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://wa.me/$digits?text=${android.net.Uri.encode(item.message)}")
+                ).apply {
+                    setPackage(context.packageName)
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+            }
+        }
     }
 }
 
-private object WhatsAppUiExtraHooks {
+internal object WhatsAppUiExtraHooks {
     private val uiViewsInstalled = AtomicBoolean(false)
     private val homeMenuInstalled = AtomicBoolean(false)
     private val notifInstalled = AtomicBoolean(false)
     private val dpiInstalled = AtomicBoolean(false)
     private val exportExecutor = Executors.newSingleThreadExecutor()
+    internal val bypassPdfPreview = ThreadLocal<Boolean>()
 
     fun ensureUiViewHooks(
         patcher: io.github.a092devs.nexfusion.PatchExecutor? = null,
         classLoader: ClassLoader? = null
     ) {
         if (!uiViewsInstalled.compareAndSet(false, true)) return
+        // Intercept external PDF viewer intents to show native in-app PDF preview
+        runCatching {
+            val handlePdfIntent: (Activity, android.content.Intent) -> Boolean = { act, rawIntent ->
+                if (!WhatsAppExtraUiFlags.inAppPdfPreview || bypassPdfPreview.get() == true || act.isFinishing || act.isDestroyed) {
+                    false
+                } else {
+                    val unwrapped = if (rawIntent.action == android.content.Intent.ACTION_CHOOSER) {
+                        @Suppress("DEPRECATION")
+                        rawIntent.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT) ?: rawIntent
+                    } else {
+                        rawIntent
+                    }
+                    val uri = unwrapped.data
+                    val isPdf = unwrapped.action == android.content.Intent.ACTION_VIEW && uri != null && (
+                        unwrapped.type?.equals("application/pdf", ignoreCase = true) == true ||
+                            uri.toString().substringBefore('?').endsWith(".pdf", ignoreCase = true)
+                        )
+                    if (isPdf && uri != null) {
+                        act.runOnUiThread {
+                            WhatsAppSettingsInjector.showPdfPreviewDialog(act, uri, rawIntent)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            val pdfHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val act = param.thisObject as? Activity ?: return
+                    val intent = param.args.getOrNull(0) as? android.content.Intent ?: return
+                    if (handlePdfIntent(act, intent)) {
+                        param.result = null
+                    }
+                }
+            }
+            XposedBridge.hookAllMethods(Activity::class.java, "startActivity", pdfHook)
+            XposedBridge.hookAllMethods(Activity::class.java, "startActivityForResult", pdfHook)
+        }
         if (patcher != null && classLoader != null) {
             runCatching {
                 val tabListMethod = patcher.dexkit.getMethodDirectOrNull("wa_extra_home_tab_list") {

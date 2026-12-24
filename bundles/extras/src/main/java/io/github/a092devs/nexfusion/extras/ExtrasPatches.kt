@@ -58,7 +58,11 @@ class ExtrasPatches : PatchBundle {
                 appName = "Battery Guru",
                 packageName = "com.paget96.batteryguru",
                 patches = BatteryGuruPatches,
-                targets = listOf(AppTarget("2.5.1.3")),
+                targets = listOf(
+                    AppTarget("2.5.1.5"),
+                    AppTarget("2.5.1.4"),
+                    AppTarget("2.5.1.3"),
+                ),
             ),
             AppPatchInfo(
                 appName = "Heart Rate Monitor",
@@ -80,6 +84,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.nokoprint",
                 patches = NokoPrintPatches,
                 targets = listOf(
+                    AppTarget("5.32.0"),
                     AppTarget("5.30.10"),
                     AppTarget("5.30.8"),
                     AppTarget("5.28.8"),
@@ -99,6 +104,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.amazon.avod.thirdpartyclient",
                 patches = PrimeVideoPatches,
                 targets = listOf(
+                    AppTarget("3.0.485.4147"),
                     AppTarget("3.0.484.2547"),
                     AppTarget("3.0.483.2247"),
                     AppTarget("3.0.482.2147"),
@@ -377,6 +383,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.twitter.android",
                 patches = TwitterPatches,
                 targets = listOf(
+                    AppTarget("12.54.2-prod.01"),
                     AppTarget("12.53.0-prod.01"),
                     AppTarget("12.52.0-prod.01"),
                     AppTarget("12.48.1-prod.01"),

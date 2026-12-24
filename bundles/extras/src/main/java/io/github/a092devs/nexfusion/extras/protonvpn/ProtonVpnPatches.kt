@@ -277,6 +277,7 @@ val ProtonVpnHidePromotions = patch(
         val promoActivities = listOf(
             "com.protonvpn.android.promooffers.ui.PromoOfferActivity",
             "com.protonvpn.android.promooffers.ui.PromoOfferIapActivity",
+            "com.protonvpn.android.ui.planupgrade.comparison_table.UpgradeDialogActivity",
             "com.protonvpn.android.ui.planupgrade.comparison_table.UpgradeDialogActivityV2",
             "com.protonvpn.android.ui.planupgrade.UpgradeOnboardingDialogActivity",
         )

@@ -102,6 +102,635 @@ internal object WhatsAppSettingsInjector {
     private fun dp(ctx: Context, v: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, ctx.resources.displayMetrics).toInt()
 
+    fun showScheduleComposer(
+        hostAct: Activity,
+        prefillTarget: String = "",
+        prefillName: String = "",
+        prefillMessage: String = "",
+        prefillTriggerAtMs: Long? = null,
+        editingId: String? = null,
+        onDone: () -> Unit = {},
+    ) {
+        val hPalette = DialogLayoutHelper.appNativePalette(
+            context = hostAct,
+            bgLight = 0xFFFFFFFF.toInt(),
+            bgDark = 0xFF0B141A.toInt(),
+            cardLight = 0xFFF2F4F7.toInt(),
+            cardDark = 0xFF1F2C34.toInt(),
+            headerLight = 0xFF075E54.toInt(),
+            headerDark = 0xFF1F2C34.toInt(),
+            textPriLight = 0xFF111B21.toInt(),
+            textPriDark = 0xFFE9EDEF.toInt(),
+            textSecLight = 0xFF667781.toInt(),
+            textSecDark = 0xFF8696A0.toInt(),
+            accentLight = 0xFF00A884.toInt(),
+            accentDark = 0xFF00A884.toInt(),
+            dividerLight = 0x1F000000,
+            dividerDark = 0x24FFFFFF,
+        )
+        val dCard = LinearLayout(hostAct).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(hostAct, 20f), dp(hostAct, 18f), dp(hostAct, 20f), dp(hostAct, 16f))
+            background = GradientDrawable().apply {
+                setColor(hPalette.bgColor)
+                cornerRadius = dp(hostAct, 20f).toFloat()
+                setStroke(dp(hostAct, 1f).coerceAtLeast(1), hPalette.dividerColor)
+            }
+        }
+        dCard.addView(TextView(hostAct).apply {
+            text = if (editingId != null) "Edit Scheduled Message" else "Schedule WhatsApp Message"
+            textSize = DialogLayoutHelper.resolveThemeTextSizeSp(hostAct, android.R.attr.textAppearanceMedium, 16f)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.textPrimary)
+        })
+        dCard.addView(TextView(hostAct).apply {
+            text = "Keep WhatsApp in recent apps (battery optimization off) for on-time delivery."
+            textSize = DialogLayoutHelper.resolveThemeTextSizeSp(hostAct, android.R.attr.textAppearanceSmall, 12f)
+            setTextColor(hPalette.textSecondary)
+            setPadding(0, dp(hostAct, 2f), 0, dp(hostAct, 10f))
+        })
+
+        val hasPrefilledChat = prefillTarget.contains("@") || prefillTarget.filter { it.isDigit() }.length >= 6
+        var resolvedTarget = prefillTarget
+        var resolvedName = prefillName.ifBlank { prefillTarget.substringBefore('@') }
+
+        val targetRow = LinearLayout(hostAct).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val phoneInput = android.widget.EditText(hostAct).apply {
+            hint = "Phone number or pick a contact"
+            setText(
+                if (prefillTarget.contains("@")) {
+                    resolvedName.ifBlank { prefillTarget.substringBefore('@') }
+                } else {
+                    prefillTarget.filter { it.isDigit() || it == '+' }
+                }
+            )
+            isEnabled = !prefillTarget.contains("@")
+            setTextColor(hPalette.textPrimary)
+            setHintTextColor(hPalette.textSecondary)
+            textSize = 14f
+            background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
+            setPadding(dp(hostAct, 12f), dp(hostAct, 10f), dp(hostAct, 12f), dp(hostAct, 10f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        targetRow.addView(phoneInput)
+
+        if (!hasPrefilledChat) {
+            targetRow.addView(TextView(hostAct).apply {
+                text = "Contacts"
+                textSize = 12.5f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setTextColor(hPalette.accent)
+                background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
+                setPadding(dp(hostAct, 12f), dp(hostAct, 10f), dp(hostAct, 12f), dp(hostAct, 10f))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(hostAct, 8f)
+                }
+                setOnClickListener {
+                    val contacts = mutableListOf<Pair<String, String>>()
+                    runCatching {
+                        hostAct.contentResolver.query(
+                            android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            arrayOf(
+                                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                            ),
+                            null,
+                            null,
+                            "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+                        )?.use { c ->
+                            val seen = HashSet<String>()
+                            while (c.moveToNext() && contacts.size < 100) {
+                                val cname = c.getString(0)?.trim().orEmpty()
+                                val cnum = c.getString(1)?.filter { it.isDigit() || it == '+' }.orEmpty()
+                                if (cnum.filter { it.isDigit() }.length >= 7 && seen.add(cnum)) {
+                                    contacts.add((cname.ifBlank { cnum }) to cnum)
+                                }
+                            }
+                        }
+                    }
+                    if (contacts.isEmpty()) {
+                        Toast.makeText(hostAct, "No contacts found (grant Contacts permission or type number)", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    val labels = contacts.map { "${it.first} (${it.second})" }.toTypedArray()
+                    android.app.AlertDialog.Builder(hostAct)
+                        .setTitle("Select contact")
+                        .setItems(labels) { _, which ->
+                            val picked = contacts[which]
+                            resolvedName = picked.first
+                            resolvedTarget = picked.second
+                            phoneInput.setText(picked.second)
+                        }
+                        .show()
+                }
+            })
+        }
+        dCard.addView(targetRow)
+
+        val msgInput = android.widget.EditText(hostAct).apply {
+            hint = "Message to send"
+            if (prefillMessage.isNotBlank()) setText(prefillMessage)
+            setTextColor(hPalette.textPrimary)
+            setHintTextColor(hPalette.textSecondary)
+            textSize = 14f
+            minLines = 2
+            background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
+            setPadding(dp(hostAct, 12f), dp(hostAct, 10f), dp(hostAct, 12f), dp(hostAct, 10f))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(hostAct, 8f)
+            }
+        }
+        dCard.addView(msgInput)
+
+        val cal = java.util.Calendar.getInstance().apply {
+            if (prefillTriggerAtMs != null && prefillTriggerAtMs > System.currentTimeMillis() + 5_000L) {
+                timeInMillis = prefillTriggerAtMs
+            } else {
+                add(java.util.Calendar.MINUTE, 15)
+            }
+        }
+        val previewTxt = TextView(hostAct).apply {
+            textSize = 13f
+            setTextColor(hPalette.textPrimary)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(hostAct, 8f) }
+        }
+        fun updatePreview() {
+            val tz = java.util.TimeZone.getDefault().getDisplayName(false, java.util.TimeZone.SHORT)
+            val fmt = java.text.SimpleDateFormat("EEE, MMM d • h:mm a", java.util.Locale.getDefault())
+            previewTxt.text = "Sends: ${fmt.format(cal.time)} ($tz)"
+        }
+        updatePreview()
+
+        val dateTimeRow = LinearLayout(hostAct).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(hostAct, 10f), 0, dp(hostAct, 4f))
+        }
+        val pickDateBtn = TextView(hostAct).apply {
+            text = "Pick Date & Time"
+            textSize = 13f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.accent)
+            setPadding(dp(hostAct, 14f), dp(hostAct, 9f), dp(hostAct, 14f), dp(hostAct, 9f))
+            background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
+            setOnClickListener {
+                val nowCal = java.util.Calendar.getInstance()
+                android.app.DatePickerDialog(
+                    hostAct,
+                    { _, year, month, dayOfMonth ->
+                        cal.set(java.util.Calendar.YEAR, year)
+                        cal.set(java.util.Calendar.MONTH, month)
+                        cal.set(java.util.Calendar.DAY_OF_MONTH, dayOfMonth)
+                        android.app.TimePickerDialog(
+                            hostAct,
+                            { _, hourOfDay, minute ->
+                                cal.set(java.util.Calendar.HOUR_OF_DAY, hourOfDay)
+                                cal.set(java.util.Calendar.MINUTE, minute)
+                                cal.set(java.util.Calendar.SECOND, 0)
+                                updatePreview()
+                            },
+                            cal.get(java.util.Calendar.HOUR_OF_DAY),
+                            cal.get(java.util.Calendar.MINUTE),
+                            android.text.format.DateFormat.is24HourFormat(hostAct)
+                        ).show()
+                    },
+                    cal.get(java.util.Calendar.YEAR),
+                    cal.get(java.util.Calendar.MONTH),
+                    cal.get(java.util.Calendar.DAY_OF_MONTH)
+                ).apply {
+                    datePicker.minDate = nowCal.timeInMillis
+                }.show()
+            }
+        }
+        dateTimeRow.addView(previewTxt)
+        dateTimeRow.addView(pickDateBtn)
+        dCard.addView(dateTimeRow)
+
+        var dlg: android.app.AlertDialog? = null
+        val btnRow = LinearLayout(hostAct).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(hostAct, 12f), 0, 0)
+        }
+        if (editingId == null) {
+            val pendingCount = WhatsAppScheduler.listScheduled(hostAct).size
+            btnRow.addView(TextView(hostAct).apply {
+                text = if (pendingCount > 0) "Scheduled ($pendingCount)" else "Scheduled"
+                textSize = 13f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setTextColor(hPalette.accent)
+                setPadding(dp(hostAct, 10f), dp(hostAct, 8f), dp(hostAct, 10f), dp(hostAct, 8f))
+                background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
+                setOnClickListener {
+                    dlg?.dismiss()
+                    showSchedulerManager(hostAct, onDone)
+                }
+            })
+        }
+        btnRow.addView(View(hostAct).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        btnRow.addView(TextView(hostAct).apply {
+            text = "Cancel"
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.textSecondary)
+            setPadding(dp(hostAct, 12f), dp(hostAct, 8f), dp(hostAct, 12f), dp(hostAct, 8f))
+            setOnClickListener { dlg?.dismiss() }
+        })
+        btnRow.addView(TextView(hostAct).apply {
+            text = if (editingId != null) "Save" else "Schedule"
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(if (hPalette.isDark) Color.BLACK else Color.WHITE)
+            setPadding(dp(hostAct, 16f), dp(hostAct, 8f), dp(hostAct, 16f), dp(hostAct, 8f))
+            background = GradientDrawable().apply { setColor(hPalette.accent); cornerRadius = dp(hostAct, 10f).toFloat() }
+            setOnClickListener {
+                val target = if (prefillTarget.contains("@")) {
+                    prefillTarget
+                } else {
+                    phoneInput.text?.toString()?.trim().orEmpty().ifBlank { resolvedTarget }
+                }
+                val msg = msgInput.text?.toString()?.trim().orEmpty()
+                val triggerAt = cal.timeInMillis
+                val validTarget = target.contains("@") || target.filter { it.isDigit() }.length >= 6
+                if (!validTarget || msg.isBlank() || triggerAt <= System.currentTimeMillis() + 5_000L) {
+                    Toast.makeText(hostAct, "Enter valid recipient, message, and future time", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val labelName = if (prefillTarget.contains("@")) resolvedName else resolvedName.ifBlank { target }
+                if (editingId != null) {
+                    WhatsAppScheduler.cancelScheduled(hostAct, editingId)
+                }
+                WhatsAppScheduler.scheduleMessage(hostAct, target, labelName, msg, triggerAt)
+                Toast.makeText(hostAct, previewTxt.text, Toast.LENGTH_SHORT).show()
+                onDone()
+                dlg?.dismiss()
+            }
+        })
+        dCard.addView(btnRow)
+        dlg = android.app.AlertDialog.Builder(hostAct).setView(dCard).create().apply {
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            show()
+            DialogLayoutHelper.applyResponsiveWindowWidth(window, hostAct)
+        }
+    }
+
+    fun showSchedulerManager(hostAct: Activity, onChanged: () -> Unit = {}) {
+        val hPalette = DialogLayoutHelper.appNativePalette(
+            context = hostAct,
+            bgLight = 0xFFFFFFFF.toInt(),
+            bgDark = 0xFF0B141A.toInt(),
+            cardLight = 0xFFF2F4F7.toInt(),
+            cardDark = 0xFF1F2C34.toInt(),
+            headerLight = 0xFF075E54.toInt(),
+            headerDark = 0xFF1F2C34.toInt(),
+            textPriLight = 0xFF111B21.toInt(),
+            textPriDark = 0xFFE9EDEF.toInt(),
+            textSecLight = 0xFF667781.toInt(),
+            textSecDark = 0xFF8696A0.toInt(),
+            accentLight = 0xFF00A884.toInt(),
+            accentDark = 0xFF00A884.toInt(),
+            dividerLight = 0x1F000000,
+            dividerDark = 0x24FFFFFF,
+        )
+        val dRoot = DialogLayoutHelper.createMaxHeightLinearLayout(hostAct, 0.78f).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(hPalette.bgColor)
+                cornerRadius = dp(hostAct, 20f).toFloat()
+                setStroke(dp(hostAct, 1f).coerceAtLeast(1), hPalette.dividerColor)
+            }
+            setPadding(dp(hostAct, 20f), dp(hostAct, 18f), dp(hostAct, 20f), dp(hostAct, 16f))
+        }
+        dRoot.addView(TextView(hostAct).apply {
+            text = "Scheduled Messages"
+            textSize = DialogLayoutHelper.resolveThemeTextSizeSp(hostAct, android.R.attr.textAppearanceMedium, 16f)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.textPrimary)
+        })
+        dRoot.addView(TextView(hostAct).apply {
+            text = "View, edit, or delete pending scheduled messages (up to ${WhatsAppScheduler.MAX_SCHEDULE_DAYS} days ahead)."
+            textSize = DialogLayoutHelper.resolveThemeTextSizeSp(hostAct, android.R.attr.textAppearanceSmall, 12f)
+            setTextColor(hPalette.textSecondary)
+            setPadding(0, dp(hostAct, 2f), 0, dp(hostAct, 10f))
+        })
+        val listScroll = ScrollView(hostAct)
+        val listBox = LinearLayout(hostAct).apply { orientation = LinearLayout.VERTICAL }
+        listScroll.addView(listBox)
+        dRoot.addView(listScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val fmt = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault())
+        lateinit var renderList: () -> Unit
+        renderList = {
+            listBox.removeAllViews()
+            val items = WhatsAppScheduler.listScheduled(hostAct)
+            if (items.isEmpty()) {
+                listBox.addView(TextView(hostAct).apply {
+                    text = "No scheduled messages yet."
+                    textSize = 13f
+                    setTextColor(hPalette.textSecondary)
+                    setPadding(0, dp(hostAct, 12f), 0, dp(hostAct, 12f))
+                })
+            } else {
+                for (item in items) {
+                    val row = LinearLayout(hostAct).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 12f).toFloat() }
+                        setPadding(dp(hostAct, 12f), dp(hostAct, 10f), dp(hostAct, 12f), dp(hostAct, 10f))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            topMargin = dp(hostAct, 6f)
+                        }
+                    }
+                    val col = LinearLayout(hostAct).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    col.addView(TextView(hostAct).apply {
+                        text = "${item.displayName} • ${fmt.format(java.util.Date(item.triggerAtMs))}"
+                        textSize = 13f
+                        setTypeface(Typeface.DEFAULT_BOLD)
+                        setTextColor(hPalette.textPrimary)
+                    })
+                    col.addView(TextView(hostAct).apply {
+                        text = item.message
+                        textSize = 12f
+                        setTextColor(hPalette.textSecondary)
+                        maxLines = 2
+                    })
+                    val editBtn = TextView(hostAct).apply {
+                        text = "Edit"
+                        textSize = 12f
+                        setTypeface(Typeface.DEFAULT_BOLD)
+                        setTextColor(hPalette.accent)
+                        setPadding(dp(hostAct, 8f), dp(hostAct, 6f), dp(hostAct, 6f), dp(hostAct, 6f))
+                        setOnClickListener {
+                            showScheduleComposer(
+                                hostAct = hostAct,
+                                prefillTarget = item.target,
+                                prefillName = item.displayName,
+                                prefillMessage = item.message,
+                                prefillTriggerAtMs = item.triggerAtMs,
+                                editingId = item.id,
+                            ) {
+                                renderList()
+                                onChanged()
+                            }
+                        }
+                    }
+                    val deleteBtn = TextView(hostAct).apply {
+                        text = "Delete"
+                        textSize = 12f
+                        setTypeface(Typeface.DEFAULT_BOLD)
+                        setTextColor(0xFFEF4444.toInt())
+                        setPadding(dp(hostAct, 6f), dp(hostAct, 6f), dp(hostAct, 4f), dp(hostAct, 6f))
+                        setOnClickListener {
+                            WhatsAppScheduler.cancelScheduled(hostAct, item.id)
+                            renderList()
+                            onChanged()
+                        }
+                    }
+                    row.addView(col)
+                    row.addView(editBtn)
+                    row.addView(deleteBtn)
+                    listBox.addView(row)
+                }
+            }
+        }
+        renderList()
+
+        var dlg: android.app.AlertDialog? = null
+        val footer = LinearLayout(hostAct).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(hostAct, 12f), 0, 0)
+        }
+        footer.addView(TextView(hostAct).apply {
+            text = "Close"
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.textSecondary)
+            setPadding(dp(hostAct, 12f), dp(hostAct, 8f), dp(hostAct, 12f), dp(hostAct, 8f))
+            setOnClickListener { dlg?.dismiss() }
+        })
+        footer.addView(TextView(hostAct).apply {
+            text = "+ Schedule"
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(if (hPalette.isDark) Color.BLACK else Color.WHITE)
+            setPadding(dp(hostAct, 14f), dp(hostAct, 8f), dp(hostAct, 14f), dp(hostAct, 8f))
+            background = GradientDrawable().apply { setColor(hPalette.accent); cornerRadius = dp(hostAct, 10f).toFloat() }
+            setOnClickListener {
+                showScheduleComposer(hostAct = hostAct) {
+                    renderList()
+                    onChanged()
+                }
+            }
+        })
+        dRoot.addView(footer)
+        dlg = android.app.AlertDialog.Builder(hostAct).setView(dRoot).create().apply {
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            show()
+            DialogLayoutHelper.applyResponsiveWindowWidth(window, hostAct)
+        }
+    }
+
+    fun showPdfPreviewDialog(
+        hostAct: Activity,
+        pdfUri: android.net.Uri,
+        externalIntent: android.content.Intent,
+    ) {
+        val hPalette = DialogLayoutHelper.appNativePalette(
+            context = hostAct,
+            bgLight = 0xFFFFFFFF.toInt(),
+            bgDark = 0xFF0B141A.toInt(),
+            cardLight = 0xFFF2F4F7.toInt(),
+            cardDark = 0xFF1F2C34.toInt(),
+            headerLight = 0xFF075E54.toInt(),
+            headerDark = 0xFF1F2C34.toInt(),
+            textPriLight = 0xFF111B21.toInt(),
+            textPriDark = 0xFFE9EDEF.toInt(),
+            textSecLight = 0xFF667781.toInt(),
+            textSecDark = 0xFF8696A0.toInt(),
+            accentLight = 0xFF00A884.toInt(),
+            accentDark = 0xFF00A884.toInt(),
+            dividerLight = 0x1F000000,
+            dividerDark = 0x24FFFFFF,
+        )
+
+        var pfd: android.os.ParcelFileDescriptor? = null
+        var renderer: android.graphics.pdf.PdfRenderer? = null
+        val opened = runCatching {
+            val fd = if (pdfUri.scheme == "file" && !pdfUri.path.isNullOrBlank()) {
+                android.os.ParcelFileDescriptor.open(java.io.File(pdfUri.path!!), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+            } else {
+                hostAct.contentResolver.openFileDescriptor(pdfUri, "r")
+            } ?: return@runCatching false
+            pfd = fd
+            renderer = android.graphics.pdf.PdfRenderer(fd)
+            true
+        }.getOrDefault(false)
+
+        if (!opened || renderer == null) {
+            runCatching { renderer?.close() }
+            runCatching { pfd?.close() }
+            WhatsAppUiExtraHooks.bypassPdfPreview.set(true)
+            try {
+                hostAct.startActivity(externalIntent)
+            } finally {
+                WhatsAppUiExtraHooks.bypassPdfPreview.set(false)
+            }
+            return
+        }
+
+        val activeRenderer = renderer!!
+        val totalPages = activeRenderer.pageCount
+        var fileTitle = "PDF Preview"
+        runCatching {
+            hostAct.contentResolver.query(pdfUri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val name = c.getString(0)?.trim()
+                    if (!name.isNullOrBlank()) fileTitle = name
+                }
+            }
+        }
+
+        val dRoot = DialogLayoutHelper.createMaxHeightLinearLayout(hostAct, 0.88f).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(hPalette.bgColor)
+                cornerRadius = dp(hostAct, 20f).toFloat()
+                setStroke(dp(hostAct, 1f).coerceAtLeast(1), hPalette.dividerColor)
+            }
+            setPadding(dp(hostAct, 16f), dp(hostAct, 16f), dp(hostAct, 16f), dp(hostAct, 14f))
+        }
+        dRoot.addView(TextView(hostAct).apply {
+            text = fileTitle
+            textSize = DialogLayoutHelper.resolveThemeTextSizeSp(hostAct, android.R.attr.textAppearanceMedium, 15.5f)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.textPrimary)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        dRoot.addView(TextView(hostAct).apply {
+            text = "$totalPages ${if (totalPages == 1) "page" else "pages"}"
+            textSize = 12f
+            setTextColor(hPalette.textSecondary)
+            setPadding(0, dp(hostAct, 2f), 0, dp(hostAct, 10f))
+        })
+
+        val pagesScroll = ScrollView(hostAct)
+        val pagesBox = LinearLayout(hostAct).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        pagesScroll.addView(pagesBox)
+        dRoot.addView(pagesScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val targetWidthPx = (hostAct.resources.displayMetrics.widthPixels * 0.82f).toInt().coerceIn(480, 1400)
+        var renderedUpTo = 0
+        var loadMoreBtn: TextView? = null
+
+        fun renderBatch(count: Int) {
+            val end = (renderedUpTo + count).coerceAtMost(totalPages)
+            for (idx in renderedUpTo until end) {
+                runCatching {
+                    activeRenderer.openPage(idx).use { page ->
+                        val ratio = targetWidthPx.toFloat() / page.width.coerceAtLeast(1).toFloat()
+                        val bmpW = targetWidthPx
+                        val bmpH = (page.height * ratio).toInt().coerceAtLeast(1)
+                        val bmp = android.graphics.Bitmap.createBitmap(bmpW, bmpH, android.graphics.Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                        pagesBox.addView(TextView(hostAct).apply {
+                            text = "Page ${idx + 1} / $totalPages"
+                            textSize = 11.5f
+                            setTextColor(hPalette.textSecondary)
+                            setPadding(0, if (idx == 0) 0 else dp(hostAct, 10f), 0, dp(hostAct, 4f))
+                        })
+                        pagesBox.addView(android.widget.ImageView(hostAct).apply {
+                            setImageBitmap(bmp)
+                            adjustViewBounds = true
+                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        })
+                    }
+                }
+            }
+            renderedUpTo = end
+            loadMoreBtn?.visibility = if (renderedUpTo < totalPages) View.VISIBLE else View.GONE
+            loadMoreBtn?.text = "Load more (${totalPages - renderedUpTo} remaining)"
+        }
+
+        if (totalPages > 15) {
+            loadMoreBtn = TextView(hostAct).apply {
+                textSize = 13f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setTextColor(hPalette.accent)
+                gravity = Gravity.CENTER
+                setPadding(dp(hostAct, 12f), dp(hostAct, 10f), dp(hostAct, 12f), dp(hostAct, 10f))
+                background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(hostAct, 10f)
+                }
+                setOnClickListener {
+                    pagesBox.removeView(this)
+                    renderBatch(15)
+                    if (renderedUpTo < totalPages) pagesBox.addView(this)
+                }
+            }
+        }
+        renderBatch(15)
+        if (loadMoreBtn != null) {
+            pagesBox.addView(loadMoreBtn)
+        }
+
+        var dlg: android.app.AlertDialog? = null
+        val footer = LinearLayout(hostAct).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(hostAct, 12f), 0, 0)
+        }
+        footer.addView(TextView(hostAct).apply {
+            text = "Open externally"
+            textSize = 13.5f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.accent)
+            setPadding(dp(hostAct, 12f), dp(hostAct, 8f), dp(hostAct, 12f), dp(hostAct, 8f))
+            setOnClickListener {
+                dlg?.dismiss()
+                WhatsAppUiExtraHooks.bypassPdfPreview.set(true)
+                try {
+                    hostAct.startActivity(externalIntent)
+                } finally {
+                    WhatsAppUiExtraHooks.bypassPdfPreview.set(false)
+                }
+            }
+        })
+        footer.addView(TextView(hostAct).apply {
+            text = "Close"
+            textSize = 13.5f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(hPalette.textSecondary)
+            setPadding(dp(hostAct, 12f), dp(hostAct, 8f), dp(hostAct, 12f), dp(hostAct, 8f))
+            setOnClickListener { dlg?.dismiss() }
+        })
+        dRoot.addView(footer)
+
+        dlg = android.app.AlertDialog.Builder(hostAct).setView(dRoot).create().apply {
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setOnDismissListener {
+                runCatching { activeRenderer.close() }
+                runCatching { pfd?.close() }
+            }
+            show()
+            DialogLayoutHelper.applyResponsiveWindowWidth(window, hostAct)
+        }
+    }
+
     fun showSettingsDialog(activity: Activity) {
         val ctx = activity
         val sp = WhatsAppPrefs.init(ctx)
@@ -932,276 +1561,11 @@ internal object WhatsAppSettingsInjector {
         }
 
         fun showScheduleComposerDialog(hostAct: Activity, prefillTarget: String = "", prefillName: String = "", onDone: () -> Unit = {}) {
-            val hPalette = DialogLayoutHelper.appNativePalette(
-                context = hostAct,
-                bgLight = 0xFFFFFFFF.toInt(),
-                bgDark = 0xFF0B141A.toInt(),
-                cardLight = 0xFFF2F4F7.toInt(),
-                cardDark = 0xFF1F2C34.toInt(),
-                headerLight = 0xFF075E54.toInt(),
-                headerDark = 0xFF1F2C34.toInt(),
-                textPriLight = 0xFF111B21.toInt(),
-                textPriDark = 0xFFE9EDEF.toInt(),
-                textSecLight = 0xFF667781.toInt(),
-                textSecDark = 0xFF8696A0.toInt(),
-                accentLight = 0xFF00A884.toInt(),
-                accentDark = 0xFF00A884.toInt(),
-                dividerLight = 0x1F000000,
-                dividerDark = 0x24FFFFFF,
-            )
-            val dCard = LinearLayout(hostAct).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(hostAct, 20f), dp(hostAct, 18f), dp(hostAct, 20f), dp(hostAct, 16f))
-                background = GradientDrawable().apply {
-                    setColor(hPalette.bgColor)
-                    cornerRadius = dp(hostAct, 20f).toFloat()
-                    setStroke(dp(hostAct, 1f).coerceAtLeast(1), hPalette.dividerColor)
-                }
-            }
-            dCard.addView(TextView(hostAct).apply {
-                text = "Schedule WhatsApp Message"
-                textSize = DialogLayoutHelper.resolveThemeTextSizeSp(hostAct, android.R.attr.textAppearanceMedium, 16f)
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(hPalette.textPrimary)
-            })
-            dCard.addView(TextView(hostAct).apply {
-                text = "Schedule up to ${WhatsAppScheduler.MAX_SCHEDULE_DAYS} days ahead. Keep WhatsApp in recent apps (battery optimization off) for on-time delivery."
-                textSize = DialogLayoutHelper.resolveThemeTextSizeSp(hostAct, android.R.attr.textAppearanceSmall, 12f)
-                setTextColor(hPalette.textSecondary)
-                setPadding(0, dp(hostAct, 2f), 0, dp(hostAct, 10f))
-            })
-            val phoneInput = android.widget.EditText(hostAct).apply {
-                hint = "Phone with country code (e.g. +919876543210)"
-                setText(prefillTarget.substringBefore('@').filter { it.isDigit() || it == '+' })
-                setTextColor(hPalette.textPrimary)
-                setHintTextColor(hPalette.textSecondary)
-                textSize = 14f
-                background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
-                setPadding(dp(hostAct, 12f), dp(hostAct, 10f), dp(hostAct, 12f), dp(hostAct, 10f))
-            }
-            dCard.addView(phoneInput)
-            val msgInput = android.widget.EditText(hostAct).apply {
-                hint = "Message to send"
-                setTextColor(hPalette.textPrimary)
-                setHintTextColor(hPalette.textSecondary)
-                textSize = 14f
-                minLines = 2
-                background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
-                setPadding(dp(hostAct, 12f), dp(hostAct, 10f), dp(hostAct, 12f), dp(hostAct, 10f))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(hostAct, 8f)
-                }
-            }
-            dCard.addView(msgInput)
-            val delayRow = LinearLayout(hostAct).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(hostAct, 10f), 0, dp(hostAct, 4f))
-            }
-            val delayAmount = android.widget.EditText(hostAct).apply {
-                setText("15")
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                setTextColor(hPalette.textPrimary)
-                textSize = 14f
-                background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
-                setPadding(dp(hostAct, 12f), dp(hostAct, 9f), dp(hostAct, 12f), dp(hostAct, 9f))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(hostAct, 8f) }
-            }
-            var unit = "min"
-            val unitBtn = TextView(hostAct).apply {
-                text = "Minutes \u25BE"
-                textSize = 13f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(hPalette.accent)
-                setPadding(dp(hostAct, 12f), dp(hostAct, 9f), dp(hostAct, 12f), dp(hostAct, 9f))
-                background = GradientDrawable().apply { setColor(hPalette.cardColor); cornerRadius = dp(hostAct, 10f).toFloat() }
-                setOnClickListener {
-                    unit = when (unit) {
-                        "min" -> "hr"
-                        "hr" -> "day"
-                        else -> "min"
-                    }
-                    text = when (unit) {
-                        "hr" -> "Hours \u25BE"
-                        "day" -> "Days (max 30) \u25BE"
-                        else -> "Minutes \u25BE"
-                    }
-                }
-            }
-            delayRow.addView(delayAmount)
-            delayRow.addView(unitBtn)
-            dCard.addView(delayRow)
-
-            var dlg: android.app.AlertDialog? = null
-            val btnRow = LinearLayout(hostAct).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                setPadding(0, dp(hostAct, 12f), 0, 0)
-            }
-            btnRow.addView(TextView(hostAct).apply {
-                text = "Cancel"
-                textSize = 14f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(hPalette.textSecondary)
-                setPadding(dp(hostAct, 12f), dp(hostAct, 8f), dp(hostAct, 12f), dp(hostAct, 8f))
-                setOnClickListener { dlg?.dismiss() }
-            })
-            btnRow.addView(TextView(hostAct).apply {
-                text = "Schedule"
-                textSize = 14f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(if (hPalette.isDark) Color.BLACK else Color.WHITE)
-                setPadding(dp(hostAct, 16f), dp(hostAct, 8f), dp(hostAct, 16f), dp(hostAct, 8f))
-                background = GradientDrawable().apply { setColor(hPalette.accent); cornerRadius = dp(hostAct, 10f).toFloat() }
-                setOnClickListener {
-                    val target = phoneInput.text?.toString()?.trim().orEmpty()
-                    val msg = msgInput.text?.toString()?.trim().orEmpty()
-                    val n = delayAmount.text?.toString()?.trim()?.toLongOrNull() ?: 0L
-                    if (target.filter { it.isDigit() }.length < 6 || msg.isBlank() || n <= 0L) {
-                        Toast.makeText(hostAct, "Enter valid phone number, message, and delay", Toast.LENGTH_SHORT).show()
-                        return@setOnClickListener
-                    }
-                    val mult = when (unit) {
-                        "hr" -> 60L * 60L * 1000L
-                        "day" -> 24L * 60L * 60L * 1000L
-                        else -> 60L * 1000L
-                    }
-                    val triggerAt = System.currentTimeMillis() + n * mult
-                    WhatsAppScheduler.scheduleMessage(hostAct, target, prefillName.ifBlank { target }, msg, triggerAt)
-                    Toast.makeText(hostAct, "Scheduled for $n $unit from now", Toast.LENGTH_SHORT).show()
-                    onDone()
-                    dlg?.dismiss()
-                }
-            })
-            dCard.addView(btnRow)
-            dlg = android.app.AlertDialog.Builder(hostAct).setView(dCard).create().apply {
-                window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                show()
-                DialogLayoutHelper.applyResponsiveWindowWidth(window, hostAct)
-            }
-        }
-        WhatsAppScheduler.scheduleFromChatHandler = { chatAct, jid, title ->
-            showScheduleComposerDialog(chatAct, jid, title)
+            showScheduleComposer(hostAct, prefillTarget, prefillName, onDone = onDone)
         }
 
         fun showSchedulerManagerDialog(onChanged: () -> Unit) {
-            val dRoot = DialogLayoutHelper.createMaxHeightLinearLayout(ctx, 0.78f).apply {
-                orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    setColor(bgColor)
-                    cornerRadius = dp(ctx, 20f).toFloat()
-                    setStroke(dp(ctx, 1f).coerceAtLeast(1), dividerColor)
-                }
-                setPadding(dp(ctx, 20f), dp(ctx, 18f), dp(ctx, 20f), dp(ctx, 16f))
-            }
-            dRoot.addView(TextView(ctx).apply {
-                text = "Message Scheduler"
-                textSize = DialogLayoutHelper.resolveThemeTextSizeSp(ctx, android.R.attr.textAppearanceMedium, 16f)
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(textPrimary)
-            })
-            dRoot.addView(TextView(ctx).apply {
-                text = "Schedule messages up to ${WhatsAppScheduler.MAX_SCHEDULE_DAYS} days ahead. Also available via ⋮ → Schedule message inside any chat."
-                textSize = DialogLayoutHelper.resolveThemeTextSizeSp(ctx, android.R.attr.textAppearanceSmall, 12f)
-                setTextColor(textSecondary)
-                setPadding(0, dp(ctx, 2f), 0, dp(ctx, 10f))
-            })
-            val listScroll = ScrollView(ctx)
-            val listBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            listScroll.addView(listBox)
-            dRoot.addView(listScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val fmt = java.text.SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
-            fun renderList() {
-                listBox.removeAllViews()
-                val items = WhatsAppScheduler.listScheduled(ctx)
-                if (items.isEmpty()) {
-                    listBox.addView(TextView(ctx).apply {
-                        text = "No scheduled messages yet."
-                        textSize = 13f
-                        setTextColor(textSecondary)
-                        setPadding(0, dp(ctx, 12f), 0, dp(ctx, 12f))
-                    })
-                } else {
-                    for (item in items) {
-                        val row = LinearLayout(ctx).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            background = GradientDrawable().apply { setColor(cardColor); cornerRadius = dp(ctx, 12f).toFloat() }
-                            setPadding(dp(ctx, 12f), dp(ctx, 10f), dp(ctx, 12f), dp(ctx, 10f))
-                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                                topMargin = dp(ctx, 6f)
-                            }
-                        }
-                        val col = LinearLayout(ctx).apply {
-                            orientation = LinearLayout.VERTICAL
-                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        }
-                        col.addView(TextView(ctx).apply {
-                            text = "${item.displayName} • ${fmt.format(java.util.Date(item.triggerAtMs))}"
-                            textSize = 13f
-                            setTypeface(Typeface.DEFAULT_BOLD)
-                            setTextColor(textPrimary)
-                        })
-                        col.addView(TextView(ctx).apply {
-                            text = item.message
-                            textSize = 12f
-                            setTextColor(textSecondary)
-                            maxLines = 2
-                        })
-                        val cancelBtn = TextView(ctx).apply {
-                            text = "Cancel"
-                            textSize = 12f
-                            setTypeface(Typeface.DEFAULT_BOLD)
-                            setTextColor(0xFFEF4444.toInt())
-                            setPadding(dp(ctx, 8f), dp(ctx, 6f), dp(ctx, 4f), dp(ctx, 6f))
-                            setOnClickListener {
-                                WhatsAppScheduler.cancelScheduled(ctx, item.id)
-                                renderList()
-                                onChanged()
-                            }
-                        }
-                        row.addView(col)
-                        row.addView(cancelBtn)
-                        listBox.addView(row)
-                    }
-                }
-            }
-            renderList()
-
-            var dlg: android.app.AlertDialog? = null
-            val footer = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                setPadding(0, dp(ctx, 12f), 0, 0)
-            }
-            footer.addView(TextView(ctx).apply {
-                text = "Close"
-                textSize = 14f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(textSecondary)
-                setPadding(dp(ctx, 12f), dp(ctx, 8f), dp(ctx, 12f), dp(ctx, 8f))
-                setOnClickListener { dlg?.dismiss() }
-            })
-            footer.addView(TextView(ctx).apply {
-                text = "+ Schedule"
-                textSize = 14f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(if (isDark) Color.BLACK else Color.WHITE)
-                setPadding(dp(ctx, 14f), dp(ctx, 8f), dp(ctx, 14f), dp(ctx, 8f))
-                background = GradientDrawable().apply { setColor(accent); cornerRadius = dp(ctx, 10f).toFloat() }
-                setOnClickListener {
-                    showScheduleComposerDialog(activity) {
-                        renderList()
-                        onChanged()
-                    }
-                }
-            })
-            dRoot.addView(footer)
-            dlg = android.app.AlertDialog.Builder(activity).setView(dRoot).create().apply {
-                window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                show()
-                DialogLayoutHelper.applyResponsiveWindowWidth(window, ctx)
-            }
+            showSchedulerManager(activity, onChanged)
         }
 
         val automationCard = addSection("Automation & Tools")
@@ -1252,6 +1616,16 @@ internal object WhatsAppSettingsInjector {
             },
         ) {
             WhatsAppExtraUiFlags.messageScheduler = it
+        }
+        addRow(
+            automationCard,
+            "in_app_pdf_preview",
+            "In-app PDF preview",
+            "Preview PDF documents inside WhatsApp instead of an external app",
+            WhatsAppExtraUiFlags.inAppPdfPreview,
+            details = "Opens PDF documents in a built-in scrollable viewer inside WhatsApp, with an option to open externally if needed.",
+        ) {
+            WhatsAppExtraUiFlags.inAppPdfPreview = it
         }
         var refreshAutoReplyChip: (() -> Unit)? = null
         refreshAutoReplyChip = addRow(

@@ -4,6 +4,16 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.56
+
+- **WhatsApp**
+  - Added **In-app PDF preview** so you can view PDF documents directly inside WhatsApp, with an option to open them in an external app.
+  - Improved **Message Scheduler** with a **Schedule message** option in the chat menu, contact picker, automatic sending, and the ability to view, edit, and delete scheduled messages.
+- **Facebook**
+  - Improved AI content filtering to also hide creator-labeled AI posts and reels.
+- **Proton VPN**
+  - Improved blocking of upgrade promotion pop-ups.
+
 ## 1.0.55
 
 - **Telegram**
