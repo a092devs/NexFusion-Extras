@@ -50,11 +50,14 @@ private object TelegramBootstrap {
         }
     }
 
-    private fun recordDeleted(context: Context?, channelId: Long?, ids: Collection<*>) {
+    private fun recordDeleted(context: Context?, channelId: Long?, ids: Collection<*>, isChannel: Boolean = false) {
         if (ids.isEmpty()) return
+        if (isChannel && (channelId == null || channelId == 0L)) return
         val added = mutableListOf<String>()
         for (raw in ids) {
             val id = (raw as? Number)?.toInt() ?: continue
+            // Never record temporary/negative local message IDs as deleted.
+            if (id <= 0) continue
             val key = if (channelId != null && channelId != 0L) "c:$channelId:$id" else "m:$id"
             if (deletedKeys.add(key)) added += key
         }
@@ -1814,7 +1817,8 @@ private object TelegramBootstrap {
                             markUserDeleteAllowed(1500L)
                             return
                         }
-                        if (ids != null) recordDeleted(appContext, channelId, ids)
+                        // Only processUpdateArray records remote server deletions as deleted; storage-level
+                        // markMessagesAsDeleted is also called internally for temp/pending IDs and cache resets.
                         val ret = (param.method as? Method)?.returnType
                         param.result = if (ret == java.util.ArrayList::class.java) java.util.ArrayList<Any>() else null
                     }
@@ -1885,6 +1889,12 @@ private object TelegramBootstrap {
                             }
                             val channelId = if (isDeleteChannelMsgs) {
                                 runCatching { XposedHelpers.getLongField(upd, "channel_id") }.getOrNull()
+                                    ?: upd.javaClass.declaredFields.firstNotNullOfOrNull { f ->
+                                        if (!java.lang.reflect.Modifier.isStatic(f.modifiers) && f.type == Long::class.javaPrimitiveType) {
+                                            f.isAccessible = true
+                                            (f.get(upd) as? Long)?.takeIf { it > 0L }
+                                        } else null
+                                    }
                             } else null
                             val isOwnDelete = isUserDeleteAllowed() ||
                                 (!msgs.isNullOrEmpty() && msgs.all { (it as? Number)?.toInt() in userDeletedMsgIds })
@@ -1892,7 +1902,7 @@ private object TelegramBootstrap {
                                 if (msgs != null) removeDeletedKeys(appContext, channelId, msgs)
                                 continue
                             }
-                            if (msgs != null) recordDeleted(appContext, channelId, msgs)
+                            if (msgs != null) recordDeleted(appContext, channelId, msgs, isChannel = isDeleteChannelMsgs)
                             PatcherLog.state { "Telegram: blocked delete update (ctor=${ctor?.let { "0x" + Integer.toHexString(it) } ?: name})" }
                             it.remove()
                         }
@@ -3220,6 +3230,7 @@ private object TelegramBootstrap {
                                         if (itemView.getTag(0x4E464944) != null) {
                                             itemView.setTag(0x4E464944, null)
                                             itemView.setTag(0x4E464945, null)
+                                            itemView.setTag(0x4E464946, null)
                                             itemView.setOnClickListener(null)
                                         }
                                         return
@@ -3273,12 +3284,21 @@ private object TelegramBootstrap {
                                         copyLabel = kindLabel
                                     }
 
-                                    runCatching {
-                                        if (setTextAndValueMethod != null) {
-                                            setTextAndValueMethod.invoke(itemView, displayValue, subtitle, false)
-                                        } else {
-                                            XposedHelpers.callMethod(itemView, "setTextAndValue", displayValue, subtitle, false)
+                                    // Cancel item animations and skip redundant setTextAndValue to stop ID/DC blinking.
+                                    itemView.clearAnimation()
+                                    itemView.animate().cancel()
+                                    if (itemView.alpha != 1f) itemView.alpha = 1f
+                                    if (itemView.translationY != 0f) itemView.translationY = 0f
+                                    val contentKey = subtitle to displayValue
+                                    if (itemView.getTag(0x4E464946) != contentKey) {
+                                        runCatching {
+                                            if (setTextAndValueMethod != null) {
+                                                setTextAndValueMethod.invoke(itemView, displayValue, subtitle, false)
+                                            } else {
+                                                XposedHelpers.callMethod(itemView, "setTextAndValue", displayValue, subtitle, false)
+                                            }
                                         }
+                                        itemView.setTag(0x4E464946, contentKey)
                                     }
                                     itemView.setTag(0x4E464944, pos)
                                     if (isIdRow) {
@@ -3301,12 +3321,17 @@ private object TelegramBootstrap {
                 }
 
                 if (rowFields.isNotEmpty()) {
+                    val lastInjectedRc = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, Int>())
                     fun applyRowsInjection(profileObj: Any, adapter: Any?) {
-                        idDcRows.remove(profileObj)
                         val wantIdDc = TelegramFeatureState.showProfileIdDc
                         val (userId, chatId) = resolveProfileIds(profileObj)
                         val wantRegDate = TelegramFeatureState.showRegistrationDate && userId > 0L
-                        if (!wantIdDc && !wantRegDate) return
+                        if (!wantIdDc && !wantRegDate) {
+                            idDcRows.remove(profileObj)
+                            lastInjectedRc.remove(profileObj)
+                            return
+                        }
+                        if (userId == 0L && chatId == 0L) return
                         if (!rcVerified.get() && adapter != null) {
                             val icMethod = getItemCountMethod ?: adapter.javaClass.methods.firstOrNull {
                                 !java.lang.reflect.Modifier.isStatic(it.modifiers) &&
@@ -3330,6 +3355,9 @@ private object TelegramBootstrap {
                             PatcherLog.state { "Telegram: #18 rc=$rc (rcField=${rcField.name})" }
                             return
                         }
+                        // Prevent double-injection (which caused rc=4->6->8 and blinking rows).
+                        if (lastInjectedRc[profileObj] == rc && idDcRows.containsKey(profileObj)) return
+                        idDcRows.remove(profileObj)
 
                         var insertPos = -1
                         val usernamePos = runCatching { XposedHelpers.getIntField(profileObj, "usernameRow") }.getOrDefault(-1)
@@ -3401,6 +3429,7 @@ private object TelegramBootstrap {
                             }
                         }
                         rcField.setInt(profileObj, rc + added)
+                        lastInjectedRc[profileObj] = rc + added
                         idDcRows[profileObj] = Triple(idRow, dcRow, regRow)
                         PatcherLog.state { "Telegram: #18 injected idRow=$idRow dcRow=$dcRow regRow=$regRow rc=$rc->${rc + added} userId=$userId" }
                     }
@@ -3441,10 +3470,12 @@ private object TelegramBootstrap {
                                         for (f in profileCls.declaredFields) {
                                             f.isAccessible = true
                                             val lv = f.get(p) as? android.view.ViewGroup ?: continue
-                                            if (lv.javaClass.name.contains("RecyclerListView") ||
-                                                lv.javaClass.superclass?.name?.contains("RecyclerView") == true
-                                            ) {
-                                                runCatching { XposedHelpers.callMethod(lv, "setItemAnimator", null) }
+                                            // RecyclerListView/RecyclerView are R8-obfuscated; detect by method instead of class name.
+                                            val setAnim = lv.javaClass.methods.firstOrNull {
+                                                it.name == "setItemAnimator" && it.parameterTypes.size == 1
+                                            }
+                                            if (setAnim != null) {
+                                                runCatching { setAnim.invoke(lv, null) }
                                             }
                                             val lField = lv.javaClass.fields.firstOrNull { lf ->
                                                 lf.type.isInterface && lf.type.declaredMethods.any {

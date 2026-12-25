@@ -45,10 +45,11 @@ val SkipAdsPatch = patch(
             XposedHelpers.callMethod(player, "seekToManifestPosition", endMs, seekCause)
         }
 
-        // Log/inspect pre-roll check so pre-roll breaks at position 0 are never missed.
+        // Inspect and skip pre-roll breaks at position 0 inside CheckPrerollState so intro ads never slip through.
         serverInsertedAdCheckPrerollState_enterMethod.hookMethod {
             after { param ->
                 val state = param.thisObject ?: return@after
+                val loader = state.javaClass.classLoader ?: return@after
                 runCatching {
                     val ctx = XposedHelpers.callMethod(state, "getContext") ?: return@after
                     val plan = XposedHelpers.callMethod(ctx, "getPlan")
@@ -57,6 +58,69 @@ val SkipAdsPatch = patch(
                     val startMs = (startSpan?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: -1L
                     val breaks = plan?.let { XposedHelpers.callMethod(it, "getBreaks") as? List<*> }
                     PatcherLog.info { "Prime Video: CheckPreroll startMs=$startMs breaks=${breaks?.size ?: 0} plan=${plan?.javaClass?.simpleName}" }
+                    if (breaks.isNullOrEmpty()) return@after
+                    val prerollBreak = breaks.firstOrNull { brk ->
+                        brk ?: return@firstOrNull false
+                        val absStart = runCatching {
+                            XposedHelpers.callMethod(brk, "getAbsoluteStartTime")
+                                ?: XposedHelpers.callMethod(brk, "getStartTime")
+                        }.getOrNull()
+                        val bStart = (absStart?.let { runCatching { XposedHelpers.callMethod(it, "getTotalMilliseconds") }.getOrNull() } as? Long) ?: -1L
+                        bStart in 0L..5000L
+                    } ?: return@after
+                    val absStart = XposedHelpers.callMethod(prerollBreak, "getAbsoluteStartTime")
+                        ?: XposedHelpers.callMethod(prerollBreak, "getStartTime")
+                    val duration = XposedHelpers.callMethod(prerollBreak, "getDuration")
+                    val bStartMs = (absStart?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: 0L
+                    val clips = XposedHelpers.callMethod(prerollBreak, "getClips") as? List<*>
+                    var durMs = (duration?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long) ?: 0L
+                    if (durMs <= 0L && clips != null) {
+                        durMs = clips.sumOf { clip ->
+                            val d = clip?.let { runCatching { XposedHelpers.callMethod(it, "getDuration") }.getOrNull() }
+                            (d?.let { runCatching { XposedHelpers.callMethod(it, "getTotalMilliseconds") }.getOrNull() } as? Long) ?: 0L
+                        }
+                    }
+                    val endMs = bStartMs + durMs + 500L
+                    runCatching { XposedHelpers.callMethod(prerollBreak, "setAdBreakInProgress", false) }
+                    clips?.forEach { clip ->
+                        if (clip != null) runCatching { XposedHelpers.callMethod(clip, "setPlayed", true) }
+                    }
+                    val player = runCatching { XposedHelpers.callMethod(ctx, "getPrimaryPlayer") }.getOrNull()
+                    if (player != null && endMs > 0L) {
+                        PatcherLog.info { "Prime Video: Skipping pre-roll ad break startMs=$bStartMs durMs=$durMs -> endMs=$endMs" }
+                        seekPastAdBreak(player, endMs, loader)
+                        val handler = Handler(Looper.getMainLooper())
+                        for (delayMs in longArrayOf(500L, 1200L)) {
+                            handler.postDelayed({
+                                runCatching {
+                                    val posSpan = XposedHelpers.callMethod(player, "getCurrentPosition")
+                                    val posMs = (posSpan?.let { XposedHelpers.callMethod(it, "getTotalMilliseconds") } as? Long)
+                                        ?: (posSpan as? Long)
+                                        ?: -1L
+                                    if (posMs in 0L until (endMs - 500L)) {
+                                        seekPastAdBreak(player, endMs, loader)
+                                    }
+                                }
+                            }, delayMs)
+                        }
+                    }
+                    val triggerTypeClass = XposedHelpers.findClass(
+                        "com.amazon.avod.media.ads.internal.state.AdEnabledPlayerTriggerType",
+                        loader,
+                    )
+                    val skipTriggerType = XposedHelpers.getStaticObjectField(
+                        triggerTypeClass,
+                        "NO_MORE_ADS_SKIP_TRANSITION",
+                    )
+                    val simpleTriggerClass = XposedHelpers.findClass("com.amazon.avod.fsm.SimpleTrigger", loader)
+                    val trigger = param.args.firstOrNull()
+                    val source = trigger?.let { runCatching { XposedHelpers.callMethod(it, "getSource") }.getOrNull() }
+                    val skipTrigger = if (source != null) {
+                        XposedHelpers.newInstance(simpleTriggerClass, skipTriggerType, source)
+                    } else {
+                        XposedHelpers.newInstance(simpleTriggerClass, skipTriggerType)
+                    }
+                    XposedHelpers.callMethod(state, "doTrigger", skipTrigger)
                 }
             }
         }

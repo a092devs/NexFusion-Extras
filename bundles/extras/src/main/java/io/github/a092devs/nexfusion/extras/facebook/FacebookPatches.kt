@@ -142,7 +142,42 @@ private object FacebookBootstrap {
 
     private fun isHomeOrLogoDescription(desc: CharSequence?): Boolean {
         val s = desc?.toString()?.trim()?.lowercase() ?: return false
-        return s.contains("facebook logo")
+        if (s.isEmpty()) return false
+        // Match Facebook logo across English and localized layouts.
+        if (s == "facebook" || s.contains("facebook logo") || s.contains("facebook-logo")) return true
+        if (s.contains("facebook") && (
+                s.contains("logo") ||
+                    s.contains("logotip") ||
+                    s.contains("wordmark") ||
+                    s.contains("home") ||
+                    s.contains("徽标") ||
+                    s.contains("標誌") ||
+                    s.contains("شعار") ||
+                    s.contains("लोगो") ||
+                    s.contains("лого") ||
+                    s.contains("로고")
+                )
+        ) return true
+        // Fallback: Home tab exists on every Facebook account layout (including alternate A/B headers).
+        if (s == "home" || s.startsWith("home,") || s.startsWith("home ") ||
+            s == "inicio" || s.startsWith("inicio,") ||
+            s == "accueil" || s.startsWith("accueil,") ||
+            s == "startseite" || s.startsWith("startseite,") ||
+            s == "главная" || s.startsWith("главная,") ||
+            s == "होम" || s.startsWith("होम,") ||
+            s == "الرئيسية" || s.startsWith("الرئيسية,") ||
+            s == "首页" || s == "首頁" || s == "홈"
+        ) return true
+        return false
+    }
+
+    @Volatile private var lastDialogOpenMs: Long = 0L
+
+    private fun openSettingsDebounced(context: Context) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastDialogOpenMs < 600L) return
+        lastDialogOpenMs = now
+        FacebookSettingsDialog.show(context)
     }
 
     private fun armLongPressTrigger(view: View) {
@@ -152,9 +187,10 @@ private object FacebookBootstrap {
         try {
             view.isLongClickable = true
             view.setOnLongClickListener { v ->
-                FacebookSettingsDialog.show(v.context)
+                openSettingsDebounced(v.context)
                 true
             }
+            PatcherLog.state { "Facebook: armed logo long-press on ${view.javaClass.simpleName} desc='${view.contentDescription}'" }
         } finally {
             armingLongPress.remove()
         }
@@ -216,6 +252,25 @@ private object FacebookBootstrap {
                     }
                 },
             )
+            val performLongClickHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val v = param.thisObject as? View ?: return
+                    if (longPressArmedViews[v] == true || isHomeOrLogoDescription(v.contentDescription)) {
+                        openSettingsDebounced(v.context)
+                        param.result = true
+                    }
+                }
+            }
+            XposedHelpers.findAndHookMethod(View::class.java, "performLongClick", performLongClickHook)
+            runCatching {
+                XposedHelpers.findAndHookMethod(
+                    View::class.java,
+                    "performLongClick",
+                    Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType,
+                    performLongClickHook,
+                )
+            }
             XposedHelpers.findAndHookMethod(
                 LinearLayout::class.java,
                 "onMeasure",
@@ -234,6 +289,49 @@ private object FacebookBootstrap {
                                 if (child.visibility != View.GONE) child.visibility = View.GONE
                             }
                         }
+                    }
+                },
+            )
+            // Fallback for XML-inflated / Litho / non-LinearLayout logo views on other devices & locales.
+            XposedHelpers.findAndHookMethod(
+                android.app.Activity::class.java,
+                "onResume",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? android.app.Activity ?: return
+                        val decor = activity.window?.decorView ?: return
+                        val scan = Runnable {
+                            runCatching {
+                                val maxTop = (decor.resources.displayMetrics.heightPixels * 0.20f).toInt()
+                                val queue = java.util.ArrayDeque<View>()
+                                queue.add(decor)
+                                while (queue.isNotEmpty()) {
+                                    val v = queue.removeFirst()
+                                    if (v.visibility == View.VISIBLE) {
+                                        val desc = v.contentDescription
+                                        if (isHomeOrLogoDescription(desc)) {
+                                            armLongPressTrigger(v)
+                                        } else if (v.id != View.NO_ID && v.height > 0) {
+                                            val loc = IntArray(2)
+                                            v.getLocationOnScreen(loc)
+                                            if (loc[1] in 0..maxTop) {
+                                                val resName = runCatching { v.resources.getResourceEntryName(v.id) }.getOrNull()?.lowercase()
+                                                if (resName != null && (resName.contains("fb_logo") || resName.contains("facebook_logo") || resName.contains("wordmark"))) {
+                                                    armLongPressTrigger(v)
+                                                }
+                                            }
+                                        }
+                                        if (v is android.view.ViewGroup) {
+                                            for (i in 0 until v.childCount) {
+                                                v.getChildAt(i)?.let(queue::add)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        decor.postDelayed(scan, 800L)
+                        decor.postDelayed(scan, 2500L)
                     }
                 },
             )

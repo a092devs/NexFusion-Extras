@@ -4,6 +4,16 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.58
+
+- **Facebook**
+  - Fixed Reel downloads saving without original audio.
+- **Telegram**
+  - Fixed messages occasionally being falsely marked as deleted.
+  - Fixed flickering and blinking of chat, group, and channel ID details on profile info pages.
+- **Prime Video**
+  - Added support for the latest Prime Video version and improved skipping of pre-roll intro ads.
+
 ## 1.0.57
 
 - **Telegram**

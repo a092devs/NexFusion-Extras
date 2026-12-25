@@ -105,6 +105,7 @@ class ExtrasPatches : PatchBundle {
                 patches = PrimeVideoPatches,
                 targets = listOf(
                     AppTarget("3.0.485.4147"),
+                    AppTarget("3.0.485.3047"),
                     AppTarget("3.0.484.2547"),
                     AppTarget("3.0.483.2247"),
                     AppTarget("3.0.482.2147"),
