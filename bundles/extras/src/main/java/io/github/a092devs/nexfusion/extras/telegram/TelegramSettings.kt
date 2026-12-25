@@ -77,6 +77,7 @@ internal object TelegramFeatureState {
     @Volatile var hidePhoneNumber = false
     @Volatile var antiDelete = false
     @Volatile var antiDisappearing = false
+    @Volatile var editHistory = false
     @Volatile var preventSecretMedia = false
     @Volatile var noScreenshotNotify = false
     @Volatile var boostDownload = false
@@ -115,6 +116,7 @@ internal object TelegramFeatureState {
         hidePhoneNumber = TelegramPrefs.getBool(context, "tg_hide_phone_number", hidePhoneNumber)
         antiDelete = TelegramPrefs.getBool(context, "tg_anti_delete", antiDelete)
         antiDisappearing = TelegramPrefs.getBool(context, "tg_anti_disappearing", antiDisappearing)
+        editHistory = TelegramPrefs.getBool(context, "tg_edit_history", editHistory)
         preventSecretMedia = TelegramPrefs.getBool(context, "tg_prevent_secret_media", preventSecretMedia)
         noScreenshotNotify = TelegramPrefs.getBool(context, "tg_no_screenshot_notify", noScreenshotNotify)
         boostDownload = TelegramPrefs.getBool(context, "tg_boost_download", boostDownload)
@@ -1050,6 +1052,9 @@ internal object TelegramSettingsInjector {
         }
         addRow(recoveryCard, "tg_anti_disappearing", "Anti-disappearing messages & media", "Keep expiring TTL messages and view-once media locally", TelegramFeatureState.antiDisappearing) {
             TelegramFeatureState.antiDisappearing = it
+        }
+        addRow(recoveryCard, "tg_edit_history", "Edit history", "View previous message edits and diffs from the message menu", TelegramFeatureState.editHistory) {
+            TelegramFeatureState.editHistory = it
         }
         addRow(recoveryCard, "tg_prevent_secret_media", "Prevent secret media self-destruct", "Keep disappearing photos and videos openable", TelegramFeatureState.preventSecretMedia) {
             TelegramFeatureState.preventSecretMedia = it

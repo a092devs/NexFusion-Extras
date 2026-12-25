@@ -71,6 +71,8 @@ internal object WhatsAppFeatureFlags {
     @Volatile var antiRevokeStyle = "text"
     @Volatile var antiDisappearing = false
     @Volatile var showEditHistory = false
+    @Volatile var stripCopyTimestamps = false
+    @Volatile var stripCopySenderName = false
     @Volatile var translateMessages = false
     @Volatile var antiBanSpoofer = false
     @Volatile var deleteAnytime = false
@@ -1556,6 +1558,9 @@ private object WhatsAppBootstrap {
         WhatsAppFeatureFlags.antiRevokeStyle = WhatsAppPrefs.getString(appContext, "anti_revoke_style", WhatsAppFeatureFlags.antiRevokeStyle)
         WhatsAppFeatureFlags.antiDisappearing = WhatsAppPrefs.getBool(appContext, "anti_disappearing", WhatsAppFeatureFlags.antiDisappearing)
         WhatsAppFeatureFlags.showEditHistory = WhatsAppPrefs.getBool(appContext, "show_edit_history", WhatsAppFeatureFlags.showEditHistory)
+        WhatsAppFeatureFlags.stripCopyTimestamps = WhatsAppPrefs.getBool(appContext, "strip_copy_timestamps", WhatsAppFeatureFlags.stripCopyTimestamps)
+        WhatsAppFeatureFlags.stripCopySenderName = WhatsAppPrefs.getString(appContext, "strip_copy_sender_name", "keep") == "remove"
+        installStripCopyTimestampsHook()
         WhatsAppFeatureFlags.translateMessages = WhatsAppPrefs.getBool(appContext, "translate_messages", WhatsAppFeatureFlags.translateMessages)
         WhatsAppFeatureFlags.antiBanSpoofer = WhatsAppPrefs.getBool(appContext, "anti_ban_spoofer", WhatsAppFeatureFlags.antiBanSpoofer)
         WhatsAppFeatureFlags.deleteAnytime = WhatsAppPrefs.getBool(appContext, "delete_anytime", WhatsAppFeatureFlags.deleteAnytime)
@@ -5037,6 +5042,46 @@ val WaQuickAutoReply = patch(
     WhatsAppExtraUiFlags.quickAutoReply = WhatsAppPrefs.getBool(appContext, "quick_auto_reply", false)
     WhatsAppSettingsInjector.ensureHooked(classLoader)
     WhatsAppUiExtraHooks.ensureNotificationHooks(appContext)
+}
+
+private val stripCopyHooked = java.util.concurrent.atomic.AtomicBoolean(false)
+private val WA_MULTI_COPY_TS_REGEX = Regex(
+    """^[\u200E\u200F\u202A-\u202E]*\[\d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?,\s*\d{1,2}:\d{2}(?:\s*[APap][Mm])?\]\s*""",
+    RegexOption.MULTILINE,
+)
+private val WA_MULTI_COPY_TS_AND_NAME_REGEX = Regex(
+    """^[\u200E\u200F\u202A-\u202E]*\[\d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?,\s*\d{1,2}:\d{2}(?:\s*[APap][Mm])?\]\s*[^:\r\n]{1,60}:\s?""",
+    RegexOption.MULTILINE,
+)
+
+private fun installStripCopyTimestampsHook() {
+    if (!stripCopyHooked.compareAndSet(false, true)) return
+    runCatching {
+        XposedHelpers.findAndHookMethod(
+            android.content.ClipboardManager::class.java,
+            "setPrimaryClip",
+            ClipData::class.java,
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!WhatsAppFeatureFlags.stripCopyTimestamps) return
+                    val clip = param.args.firstOrNull() as? ClipData ?: return
+                    if (clip.itemCount <= 0) return
+                    val text = clip.getItemAt(0)?.text?.toString() ?: return
+                    val matchCount = WA_MULTI_COPY_TS_REGEX.findAll(text).count()
+                    if (matchCount < 2) return
+                    val regex = if (WhatsAppFeatureFlags.stripCopySenderName) {
+                        WA_MULTI_COPY_TS_AND_NAME_REGEX
+                    } else {
+                        WA_MULTI_COPY_TS_REGEX
+                    }
+                    val cleaned = regex.replace(text, "")
+                    if (cleaned != text) {
+                        param.args[0] = ClipData.newPlainText(clip.description?.label, cleaned)
+                    }
+                }
+            },
+        )
+    }.onFailure { PatcherLog.error(it) { "WhatsApp: strip copy timestamps hook failed" } }
 }
 
 val WhatsAppPatches = arrayOf(

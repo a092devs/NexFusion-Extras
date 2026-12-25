@@ -1350,6 +1350,37 @@ internal object WhatsAppSettingsInjector {
         addRow(generalCard, "show_edit_history", str(R.string.wa_title_show_edit_history, "Edit history"), str(R.string.wa_desc_show_edit_history, "View previous versions of edited messages"), WhatsAppFeatureFlags.showEditHistory, details = "Records previous text whenever someone edits a message so you can inspect the edit history.") {
             WhatsAppFeatureFlags.showEditHistory = it
         }
+        var refreshCopyChip: (() -> Unit)? = null
+        fun copySenderChipText(): String =
+            if (WhatsAppFeatureFlags.stripCopySenderName) "Sender name: Remove \u25BE" else "Sender name: Keep \u25BE"
+        fun showCopySenderMenu() {
+            showOptionSubmenu(
+                menuTitle = "Copy sender name",
+                menuSubtitle = "Choose whether to keep or remove sender names when copying multiple messages",
+                options = listOf(
+                    Triple("keep", "Keep", "Keep Contact Name: before each message"),
+                    Triple("remove", "Remove", "Strip Contact Name: and copy only message text"),
+                ),
+                selectedValue = if (WhatsAppFeatureFlags.stripCopySenderName) "remove" else "keep",
+            ) { value ->
+                val remove = (value == "remove")
+                WhatsAppFeatureFlags.stripCopySenderName = remove
+                WhatsAppPrefs.putString(ctx, "strip_copy_sender_name", value)
+                refreshCopyChip?.invoke()
+            }
+        }
+        refreshCopyChip = addRow(
+            generalCard,
+            "strip_copy_timestamps",
+            "Copy without date & time",
+            "Remove date and time prefixes when copying multiple messages",
+            WhatsAppFeatureFlags.stripCopyTimestamps,
+            details = "Strips WhatsApp's [date, time] prefixes when you select multiple messages and tap Copy. Use the submenu pill to also remove sender names.",
+            subLabel = { copySenderChipText() },
+            onSubClick = { showCopySenderMenu() },
+        ) {
+            WhatsAppFeatureFlags.stripCopyTimestamps = it
+        }
         addRow(generalCard, "no_show_more", str(R.string.wa_title_no_show_more, "Expand long messages"), str(R.string.wa_desc_no_show_more, "Automatically expand truncated Read more messages"), WhatsAppFeatureFlags.noShowMore, details = "Shows the full text of long messages immediately without requiring you to tap 'Read more'.") {
             WhatsAppFeatureFlags.noShowMore = it
         }

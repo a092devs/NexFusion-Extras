@@ -33,6 +33,18 @@ internal object FacebookMediaCapture {
     @Volatile var lastSdUrl: String? = null
     @Volatile var lastAudioUrl: String? = null
     @Volatile var lastIsDashVideo: Boolean = false
+    private val activeDownloads = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    @Volatile private var lastDownloadKey: String? = null
+    @Volatile private var lastDownloadAtMs: Long = 0L
+
+    private fun isLikelyVideoUrl(u: String): Boolean {
+        val low = u.lowercase()
+        if (low.contains(".jpg") || low.contains(".jpeg") || low.contains(".png") || low.contains(".webp") ||
+            low.contains("dst-jpg") || low.contains("dst-png") || low.contains("sprite") ||
+            low.contains("thumb") || low.contains("scontent.")
+        ) return false
+        return low.contains(".mp4") || (low.contains("video.") && low.contains("fbcdn.net"))
+    }
     private val URL_REGEX = Regex("""https?://[^\s"'<>\\]+""")
     private val REP_REGEX = Regex("""<Representation\b([^>]*)>([\s\S]*?)</Representation>""", RegexOption.IGNORE_CASE)
     private val BASE_URL_REGEX = Regex("""<BaseURL>([^<]+)</BaseURL>""", RegexOption.IGNORE_CASE)
@@ -110,7 +122,7 @@ internal object FacebookMediaCapture {
 
         val rawUrls = URL_REGEX.findAll(dump)
             .map { it.value.replace("\\u0026", "&").replace("\\/", "/").replace("&amp;", "&").trimEnd(',', ')', ']', '}') }
-            .filter { it.contains(".mp4", ignoreCase = true) || it.contains("fbcdn.net", ignoreCase = true) }
+            .filter { isLikelyVideoUrl(it) }
             .distinct()
             .toList()
         val baseSet = allBaseUrls.toSet()
@@ -189,14 +201,21 @@ internal object FacebookMediaCapture {
             val info = android.media.MediaCodec.BufferInfo()
 
             fun copyTrack(ex: android.media.MediaExtractor, trackIdx: Int) {
+                var lastPts = 0L
                 while (true) {
                     buf.clear()
                     val size = ex.readSampleData(buf, 0)
                     if (size < 0) break
+                    val sampleTime = ex.sampleTime
+                    if (sampleTime < 0) {
+                        ex.advance()
+                        continue
+                    }
                     info.offset = 0
                     info.size = size
-                    info.presentationTimeUs = ex.sampleTime
-                    info.flags = ex.sampleFlags
+                    info.presentationTimeUs = if (sampleTime >= lastPts) sampleTime else lastPts
+                    lastPts = info.presentationTimeUs
+                    info.flags = ex.sampleFlags and android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME
                     muxer.writeSampleData(trackIdx, buf, info)
                     ex.advance()
                 }
@@ -221,6 +240,11 @@ internal object FacebookMediaCapture {
             return
         }
         val fileName = "fb_${lastVideoId ?: System.currentTimeMillis()}.mp4"
+        val now = android.os.SystemClock.uptimeMillis()
+        if (fileName == lastDownloadKey && now - lastDownloadAtMs < 4000L) return
+        if (!activeDownloads.add(fileName)) return
+        lastDownloadKey = fileName
+        lastDownloadAtMs = now
         if (shouldMux) {
             val appCtx = context.applicationContext
             Toast.makeText(context, "Downloading & merging audio for $fileName...", Toast.LENGTH_SHORT).show()
@@ -249,11 +273,19 @@ internal object FacebookMediaCapture {
                 }.also {
                     vFile.delete()
                     aFile.delete()
+                    activeDownloads.remove(fileName)
                 }
             }.start()
             return
         }
         enqueueSingle(context, url, fileName)
+        mainHandlerClear(fileName)
+    }
+
+    private fun mainHandlerClear(fileName: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            activeDownloads.remove(fileName)
+        }, 4000L)
     }
 
     private fun enqueueSingle(context: Context, url: String, fileName: String) {

@@ -4,6 +4,16 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.59
+
+- **Telegram**
+  - Added an **Edit history** toggle in NexFusion settings.
+  - Moved the deleted message indicator inline next to the timestamp using a subtle, theme-matched trash icon instead of the red side badge.
+- **WhatsApp**
+  - Added **Copy without date & time** to strip date and time prefixes when copying multiple messages, with a **Sender name** submenu (`Keep` / `Remove`) to optionally strip sender names too.
+- **Facebook**
+  - Fixed duplicate and broken Reel downloads, and improved video/audio merging so saved Reels play properly with sound.
+
 ## 1.0.58
 
 - **Facebook**

@@ -217,19 +217,402 @@ private object TelegramBootstrap {
     private val messageOwnerFieldCache = java.util.concurrent.ConcurrentHashMap<Class<*>, java.lang.reflect.Field?>()
     private val deletedCells: MutableMap<View, Boolean> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
     private val cellBindings: MutableMap<View, Pair<Long?, Int>> = java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+    private val cellSetMsgCalls: MutableMap<View, Pair<java.lang.reflect.Method, Array<Any?>>> =
+        java.util.Collections.synchronizedMap(java.util.WeakHashMap())
+    private val rebindingCell = ThreadLocal<Boolean>()
+    @Volatile private var lastTouchedMsgKey: String? = null
     private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
-    private val badgeBgPaint by lazy {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(175, 220, 53, 69)
-            style = android.graphics.Paint.Style.FILL
+    private const val KEY_EDIT_HISTORY = "tg_edit_history_v1"
+    private val editHistoryMap: MutableMap<String, MutableList<Pair<Long, String>>> =
+        java.util.Collections.synchronizedMap(LinkedHashMap())
+    private val editHistorySavePending = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var editHistoryLoaded = false
+    @Volatile private var cachedDeleteDrawableResId: Int? = null
+
+    private fun loadTelegramDeleteIconDrawable(cell: View, iconSize: Int, iconColor: Int): android.graphics.drawable.Drawable? {
+        val res = cell.resources
+        val resId = cachedDeleteDrawableResId ?: runCatching {
+            val id = res.getIdentifier("msg_delete", "drawable", cell.context.packageName)
+            if (id != 0) id else res.getIdentifier("msg_delete_filled", "drawable", cell.context.packageName)
+        }.getOrDefault(0).also { cachedDeleteDrawableResId = it }
+        if (resId == 0) return null
+        return runCatching {
+            res.getDrawable(resId, cell.context.theme)?.mutate()?.apply {
+                setTint(iconColor)
+                setBounds(0, 0, iconSize, iconSize)
+            }
+        }.getOrNull()
+    }
+
+    private fun ensureEditHistoryLoaded(context: Context) {
+        if (editHistoryLoaded) return
+        editHistoryLoaded = true
+        runCatching {
+            val raw = TelegramPrefs.init(context).getString(KEY_EDIT_HISTORY, null) ?: return
+            val obj = org.json.JSONObject(raw)
+            val keys = obj.keys()
+            synchronized(editHistoryMap) {
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val arr = obj.optJSONArray(key) ?: continue
+                    val list = mutableListOf<Pair<Long, String>>()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        list.add(item.optLong("t", 0L) to item.optString("m", ""))
+                    }
+                    if (list.isNotEmpty()) editHistoryMap[key] = list
+                }
+            }
         }
     }
-    private val badgeIconPaint by lazy {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            style = android.graphics.Paint.Style.STROKE
-            strokeCap = android.graphics.Paint.Cap.ROUND
-            strokeJoin = android.graphics.Paint.Join.ROUND
+
+    private fun recordEditVersion(context: Context, key: String, text: String, editDateSec: Int) {
+        if (text.isBlank()) return
+        ensureEditHistoryLoaded(context)
+        val tsMs = if (editDateSec > 0) editDateSec.toLong() * 1000L else System.currentTimeMillis()
+        var changed = false
+        synchronized(editHistoryMap) {
+            val list = editHistoryMap.getOrPut(key) { mutableListOf() }
+            val last = list.lastOrNull()
+            if (last == null || last.second != text) {
+                list.add(tsMs to text)
+                while (list.size > 15) list.removeAt(0)
+                // Smart pruning: keep edited messages (size >= 2) longer (up to 300),
+                // and cap single-version snapshots (unedited) at 150 so storage stays small & fast.
+                var editedCount = 0
+                var singleCount = 0
+                for (entry in editHistoryMap.values) {
+                    if (entry.size >= 2) editedCount++ else singleCount++
+                }
+                if (singleCount > 150 || editedCount > 300) {
+                    val iter = editHistoryMap.entries.iterator()
+                    while (iter.hasNext() && (singleCount > 150 || editedCount > 300)) {
+                        val entry = iter.next()
+                        if (entry.value.size < 2 && singleCount > 150) {
+                            iter.remove()
+                            singleCount--
+                        } else if (entry.value.size >= 2 && editedCount > 300) {
+                            iter.remove()
+                            editedCount--
+                        }
+                    }
+                }
+                changed = true
+            }
+        }
+        if (changed && editHistorySavePending.compareAndSet(false, true)) {
+            val appCtx = context.applicationContext ?: context
+            mainHandler.postDelayed({
+                translateExecutor.execute {
+                    editHistorySavePending.set(false)
+                    runCatching {
+                        val json = org.json.JSONObject()
+                        synchronized(editHistoryMap) {
+                            for ((k, list) in editHistoryMap) {
+                                val arr = org.json.JSONArray()
+                                for ((t, m) in list) {
+                                    arr.put(org.json.JSONObject().put("t", t).put("m", m))
+                                }
+                                json.put(k, arr)
+                            }
+                        }
+                        TelegramPrefs.init(appCtx).edit().putString(KEY_EDIT_HISTORY, json.toString()).apply()
+                    }
+                }
+            }, 1500L)
+        }
+    }
+
+    private fun getEditHistory(context: Context, key: String): List<Pair<Long, String>> {
+        ensureEditHistoryLoaded(context)
+        return synchronized(editHistoryMap) { editHistoryMap[key]?.toList().orEmpty() }
+    }
+
+    private fun getTelegramThemeColor(classLoader: ClassLoader, keyName: String, fallback: Int): Int {
+        return runCatching {
+            val themeCls = resolveClass(classLoader, "org.telegram.ui.ActionBar.Theme") ?: return fallback
+            val keyField = themeCls.declaredFields.firstOrNull { it.name == keyName }
+                ?: themeCls.fields.firstOrNull { it.name == keyName }
+                ?: return fallback
+            keyField.isAccessible = true
+            val keyVal = keyField.get(null) ?: return fallback
+            val getColor = themeCls.methods.firstOrNull {
+                it.name == "getColor" && it.parameterTypes.size == 1 && it.parameterTypes[0] == Int::class.javaPrimitiveType
+            } ?: return fallback
+            getColor.invoke(null, keyVal) as? Int ?: fallback
+        }.getOrDefault(fallback)
+    }
+
+    private fun isColorDark(color: Int): Boolean {
+        val r = android.graphics.Color.red(color)
+        val g = android.graphics.Color.green(color)
+        val b = android.graphics.Color.blue(color)
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 128
+    }
+
+    /** Builds a WhatsApp/git-style word-level diff comparing [oldText] -> [newText]. */
+    private fun buildWordDiffSpan(
+        oldText: String,
+        newText: String,
+        baseTextColor: Int,
+        darkBg: Boolean,
+    ): CharSequence {
+        val a = Regex("""\S+|\s+""").findAll(oldText).map { it.value }.toList()
+        val b = Regex("""\S+|\s+""").findAll(newText).map { it.value }.toList()
+        val n = a.size
+        val m = b.size
+        // Guard against huge messages slowing down UI thread.
+        if (n * m > 25_000) return newText
+        val dp = Array(n + 1) { IntArray(m + 1) }
+        for (i in n - 1 downTo 0) {
+            for (j in m - 1 downTo 0) {
+                dp[i][j] = if (a[i] == b[j]) dp[i + 1][j + 1] + 1
+                else maxOf(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+        val addedBg = if (darkBg) android.graphics.Color.argb(65, 46, 204, 113) else android.graphics.Color.argb(55, 39, 174, 96)
+        val addedFg = if (darkBg) android.graphics.Color.rgb(125, 232, 165) else android.graphics.Color.rgb(20, 120, 62)
+        val removedBg = if (darkBg) android.graphics.Color.argb(65, 231, 76, 60) else android.graphics.Color.argb(45, 214, 48, 49)
+        val removedFg = if (darkBg) android.graphics.Color.rgb(255, 138, 128) else android.graphics.Color.rgb(183, 28, 28)
+
+        val ssb = android.text.SpannableStringBuilder()
+        var i = 0
+        var j = 0
+        while (i < n || j < m) {
+            when {
+                i < n && j < m && a[i] == b[j] -> {
+                    val start = ssb.length
+                    ssb.append(a[i])
+                    ssb.setSpan(android.text.style.ForegroundColorSpan(baseTextColor), start, ssb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    i++
+                    j++
+                }
+                j < m && (i == n || dp[i][j + 1] >= dp[i + 1][j]) -> {
+                    val tok = b[j]
+                    val start = ssb.length
+                    ssb.append(tok)
+                    if (tok.isNotBlank()) {
+                        ssb.setSpan(android.text.style.BackgroundColorSpan(addedBg), start, ssb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        ssb.setSpan(android.text.style.ForegroundColorSpan(addedFg), start, ssb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    j++
+                }
+                else -> {
+                    val tok = a[i]
+                    val start = ssb.length
+                    ssb.append(tok)
+                    if (tok.isNotBlank()) {
+                        ssb.setSpan(android.text.style.BackgroundColorSpan(removedBg), start, ssb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        ssb.setSpan(android.text.style.ForegroundColorSpan(removedFg), start, ssb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        ssb.setSpan(android.text.style.StrikethroughSpan(), start, ssb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    i++
+                }
+            }
+        }
+        return ssb
+    }
+
+    private fun showEditHistoryDialog(
+        context: Context,
+        classLoader: ClassLoader,
+        history: List<Pair<Long, String>>,
+        sampleTextColor: Int? = null,
+        sampleBgColor: Int? = null,
+    ) {
+        if (history.size < 2) return
+        val df = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault())
+        mainHandler.post {
+            runCatching {
+                val isNight = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+                val fallbackBg = sampleBgColor ?: if (isNight) android.graphics.Color.rgb(30, 36, 44) else android.graphics.Color.WHITE
+                val bgColor = getTelegramThemeColor(classLoader, "key_dialogBackground", fallbackBg)
+                val darkBg = isColorDark(bgColor)
+                val fallbackText = sampleTextColor ?: if (darkBg) android.graphics.Color.WHITE else android.graphics.Color.rgb(34, 34, 34)
+                val textColor = getTelegramThemeColor(classLoader, "key_dialogTextBlack", fallbackText)
+                val subTextColor = getTelegramThemeColor(
+                    classLoader,
+                    "key_dialogTextGray2",
+                    if (darkBg) android.graphics.Color.argb(170, 255, 255, 255) else android.graphics.Color.argb(150, 0, 0, 0),
+                )
+                val accentColor = getTelegramThemeColor(
+                    classLoader,
+                    "key_dialogButton",
+                    if (darkBg) android.graphics.Color.rgb(100, 181, 246) else android.graphics.Color.rgb(33, 150, 243),
+                )
+                val cardColor = if (darkBg) {
+                    android.graphics.Color.argb(28, 255, 255, 255)
+                } else {
+                    android.graphics.Color.argb(12, 0, 0, 0)
+                }
+
+                val density = context.resources.displayMetrics.density
+                fun dp(v: Float) = (v * density).toInt()
+
+                val root = android.widget.LinearLayout(context).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding(dp(20f), dp(18f), dp(20f), dp(10f))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(bgColor)
+                        cornerRadius = dp(18f).toFloat()
+                    }
+                }
+
+                val titleTv = android.widget.TextView(context).apply {
+                    text = "Edit history"
+                    setTextColor(textColor)
+                    textSize = 18f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }
+                root.addView(titleTv)
+
+                val subtitleTv = android.widget.TextView(context).apply {
+                    text = "${history.size} versions"
+                    setTextColor(subTextColor)
+                    textSize = 12.5f
+                    setPadding(0, dp(2f), 0, dp(12f))
+                }
+                root.addView(subtitleTv)
+
+                val scroll = android.widget.ScrollView(context).apply {
+                    isVerticalScrollBarEnabled = false
+                }
+                val listCol = android.widget.LinearLayout(context).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                }
+
+                val reversed = history.asReversed()
+                reversed.forEachIndexed { idx, (ts, msgText) ->
+                    val label = when (idx) {
+                        0 -> "Current"
+                        reversed.lastIndex -> "Original"
+                        else -> "Edit ${reversed.size - 1 - idx}"
+                    }
+                    val card = android.widget.LinearLayout(context).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL
+                        setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(cardColor)
+                            cornerRadius = dp(12f).toFloat()
+                        }
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        ).apply {
+                            bottomMargin = if (idx != reversed.lastIndex) dp(8f) else 0
+                        }
+                    }
+
+                    val header = android.widget.LinearLayout(context).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    }
+                    val badge = android.widget.TextView(context).apply {
+                        this.text = label
+                        setTextColor(if (idx == 0) accentColor else subTextColor)
+                        textSize = 12f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    }
+                    header.addView(
+                        badge,
+                        android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                    if (ts > 0L) {
+                        val timeTv = android.widget.TextView(context).apply {
+                            this.text = df.format(java.util.Date(ts))
+                            setTextColor(subTextColor)
+                            textSize = 11.5f
+                        }
+                        header.addView(timeTv)
+                    }
+                    card.addView(header)
+
+                    val msgTv = android.widget.TextView(context).apply {
+                        val prev = reversed.getOrNull(idx + 1)?.second
+                        this.text = if (prev != null) {
+                            buildWordDiffSpan(prev, msgText, textColor, darkBg)
+                        } else {
+                            msgText
+                        }
+                        setTextColor(textColor)
+                        textSize = 14.5f
+                        setPadding(0, dp(4f), 0, 0)
+                        setTextIsSelectable(true)
+                    }
+                    card.addView(msgTv)
+                    listCol.addView(card)
+                }
+
+                scroll.addView(listCol)
+                val maxH = (context.resources.displayMetrics.heightPixels * 0.55f).toInt()
+                root.addView(
+                    scroll,
+                    android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        if (reversed.size > 4) height = maxH
+                    },
+                )
+
+                val closeBtn = android.widget.TextView(context).apply {
+                    text = "Close"
+                    setTextColor(accentColor)
+                    textSize = 14f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    gravity = android.view.Gravity.END
+                    setPadding(dp(16f), dp(14f), dp(4f), dp(8f))
+                }
+                root.addView(
+                    closeBtn,
+                    android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+
+                val dialog = android.app.Dialog(context).apply {
+                    requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+                    setContentView(root)
+                    window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                    window?.setLayout(
+                        (context.resources.displayMetrics.widthPixels * 0.88f).toInt(),
+                        android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                    )
+                }
+                closeBtn.setOnClickListener { dialog.dismiss() }
+                dialog.show()
+            }
+        }
+    }
+
+    private fun stripSpoilersFromMessage(msgObj: Any?, owner: Any?, classLoader: ClassLoader) {
+        if (owner != null) {
+            runCatching {
+                val media = XposedHelpers.getObjectField(owner, "media")
+                if (media != null) {
+                    runCatching { XposedHelpers.setBooleanField(media, "spoiler", false) }
+                }
+                val entities = XposedHelpers.getObjectField(owner, "entities") as? java.util.List<*>
+                if (entities != null) {
+                    val spoilerCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$TL_messageEntitySpoiler")
+                    val iter = entities.iterator()
+                    while (iter.hasNext()) {
+                        val ent = iter.next() ?: continue
+                        if ((spoilerCls != null && spoilerCls.isInstance(ent)) ||
+                            ent.javaClass.simpleName.contains("Spoiler", ignoreCase = true)
+                        ) {
+                            iter.remove()
+                        }
+                    }
+                }
+            }
+        }
+        if (msgObj != null) {
+            runCatching { XposedHelpers.setBooleanField(msgObj, "isMediaSpoilersRevealed", true) }
+            runCatching { XposedHelpers.setBooleanField(msgObj, "isMediaSpoilersRevealedInSharedMedia", true) }
+            runCatching { XposedHelpers.setBooleanField(msgObj, "hasMediaSpoilers", false) }
         }
     }
 
@@ -237,30 +620,28 @@ private object TelegramBootstrap {
         mainHandler.post {
             val snapshot = synchronized(cellBindings) { cellBindings.entries.map { it.key to it.value } }
             for ((cell, binding) in snapshot) {
+                val wasDeleted = deletedCells[cell] == true
                 val deleted = (TelegramFeatureState.antiDelete || TelegramFeatureState.antiDisappearing) &&
                     isDeletedMessage(binding.first, binding.second)
                 deletedCells[cell] = deleted
                 val targetAlpha = if (deleted) 0.50f else 1f
                 if (cell.alpha != targetAlpha) cell.alpha = targetAlpha
+                if (deleted && !wasDeleted) {
+                    val saved = cellSetMsgCalls[cell]
+                    if (saved != null) {
+                        rebindingCell.set(true)
+                        try {
+                            runCatching { saved.first.invoke(cell, *saved.second) }
+                        } finally {
+                            rebindingCell.remove()
+                        }
+                    }
+                    cell.requestLayout()
+                    (cell.parent as? View)?.invalidate()
+                }
                 cell.invalidate()
             }
         }
-    }
-
-    private fun drawDeleteBadge(canvas: android.graphics.Canvas, cell: View) {
-        if (cell.width <= 0 || cell.height <= 0) return
-        val density = cell.resources.displayMetrics.density
-        val radius = 9f * density
-        val cx = cell.width - 14f * density
-        val cy = 14f * density
-        canvas.drawCircle(cx, cy, radius, badgeBgPaint)
-        badgeIconPaint.strokeWidth = 1.35f * density
-        val s = 4.2f * density
-        // Lid
-        canvas.drawLine(cx - s, cy - s * 0.55f, cx + s, cy - s * 0.55f, badgeIconPaint)
-        canvas.drawLine(cx - s * 0.4f, cy - s * 0.95f, cx + s * 0.4f, cy - s * 0.95f, badgeIconPaint)
-        // Body
-        canvas.drawRect(cx - s * 0.72f, cy - s * 0.55f, cx + s * 0.72f, cy + s * 0.95f, badgeIconPaint)
     }
 
     private fun findMessageOwner(msgObj: Any): Any? {
@@ -1937,6 +2318,13 @@ private object TelegramBootstrap {
                 )
             }
             val setMsgObjCallback = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!TelegramFeatureState.revealSpoilers) return
+                    val msgObj = param.args.firstOrNull() ?: return
+                    val owner = findMessageOwner(msgObj)
+                    stripSpoilersFromMessage(msgObj, owner, classLoader)
+                }
+
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val cell = param.thisObject as? View ?: return
                     val msgObj = param.args.firstOrNull() ?: return
@@ -1947,33 +2335,29 @@ private object TelegramBootstrap {
                     val dialogId = owner?.let { extractDialogId(it) }
                         ?: runCatching { XposedHelpers.callMethod(msgObj, "getDialogId") as? Long }.getOrNull()
                     cellBindings[cell] = Pair(dialogId, msgId)
+                    if (rebindingCell.get() != true) {
+                        (param.method as? java.lang.reflect.Method)?.let { m ->
+                            m.isAccessible = true
+                            cellSetMsgCalls[cell] = Pair(m, param.args.clone())
+                        }
+                    }
                     if (dialogId != null && dialogId != 0L) {
                         lastActiveDialogId = dialogId
                     }
                     if (dialogId != null && owner != null) {
                         val txt = runCatching { XposedHelpers.getObjectField(owner, "message") as? String }.getOrNull()
                         if (!txt.isNullOrBlank()) {
-                            translateTextCache["$dialogId:$msgId"] = txt
+                            val key = "$dialogId:$msgId"
+                            translateTextCache[key] = txt
+                            if (TelegramFeatureState.editHistory && msgId > 0) {
+                                val editDate = runCatching { XposedHelpers.getIntField(owner, "edit_date") }.getOrDefault(0)
+                                recordEditVersion(appContext, key, txt, editDate)
+                            }
                         }
                     }
 
-                    if (TelegramFeatureState.revealSpoilers && owner != null) {
-                        runCatching {
-                            val media = XposedHelpers.getObjectField(owner, "media")
-                            if (media != null) {
-                                runCatching { XposedHelpers.setBooleanField(media, "spoiler", false) }
-                            }
-                            val entities = XposedHelpers.getObjectField(owner, "entities") as? java.util.List<*>
-                            if (entities != null) {
-                                val spoilerCls = resolveClass(classLoader, "org.telegram.tgnet.TLRPC\$TL_messageEntitySpoiler")
-                                if (spoilerCls != null) {
-                                    val iter = entities.iterator()
-                                    while (iter.hasNext()) {
-                                        if (spoilerCls.isInstance(iter.next())) iter.remove()
-                                    }
-                                }
-                            }
-                        }
+                    if (TelegramFeatureState.revealSpoilers) {
+                        stripSpoilersFromMessage(msgObj, owner, classLoader)
                     }
 
                     if (TelegramFeatureState.allowContentSaving && owner != null) {
@@ -2077,22 +2461,155 @@ private object TelegramBootstrap {
                     }
                 },
             )
-            // Draw deleted badge without mutating cell.alpha inside onDraw (mutating alpha in onDraw triggers invalidate loops)
-            hookAllSafe(
-                classLoader,
-                "org.telegram.ui.Cells.ChatMessageCell",
-                "onDraw",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        val cell = param.thisObject as? View ?: return
-                        if (!TelegramFeatureState.antiDelete && !TelegramFeatureState.antiDisappearing) return
-                        if (deletedCells[cell] == true) {
-                            val canvas = param.args.firstOrNull() as? android.graphics.Canvas ?: return
-                            drawDeleteBadge(canvas, cell)
+            // Record last touched message key on ACTION_DOWN (never consumes touch).
+            // Hook ViewGroup.dispatchTouchEvent filtered to ChatMessageCell so it always fires even if overridden/inherited.
+            val cmcClsForTouch = resolveClass(classLoader, "org.telegram.ui.Cells.ChatMessageCell")
+            if (cmcClsForTouch != null) {
+                XposedBridge.hookAllMethods(
+                    android.view.ViewGroup::class.java,
+                    "dispatchTouchEvent",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val cell = param.thisObject as? View ?: return
+                            if (!cmcClsForTouch.isInstance(cell)) return
+                            val ev = param.args.firstOrNull() as? android.view.MotionEvent ?: return
+                            if (ev.actionMasked != android.view.MotionEvent.ACTION_DOWN) return
+                            val binding = cellBindings[cell] ?: return
+                            val dialogId = binding.first ?: return
+                            val msgId = binding.second
+                            if (msgId > 0) {
+                                lastTouchedMsgKey = "$dialogId:$msgId"
+                            }
+                        }
+                    },
+                )
+            }
+            // Add "Edit history" inside Telegram's message context menu with native icon and exact row alignment.
+            val editHistoryPopupHook = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (!TelegramFeatureState.editHistory) return
+                    val pw = param.thisObject as? android.widget.PopupWindow ?: return
+                    val root = pw.contentView as? android.view.ViewGroup ?: return
+                    val texts = ArrayList<android.widget.TextView>()
+                    fun collect(vg: android.view.ViewGroup) {
+                        for (i in 0 until vg.childCount) {
+                            val c = vg.getChildAt(i)
+                            if (c is android.widget.TextView) texts.add(c)
+                            else if (c is android.view.ViewGroup) collect(c)
                         }
                     }
-                },
-            )
+                    collect(root)
+                    val allStr = texts.mapNotNull { it.text?.toString() }
+                    val isMsgMenu = allStr.any {
+                        it.equals("Reply", ignoreCase = true) ||
+                            it.equals("Copy", ignoreCase = true) ||
+                            it.equals("Forward", ignoreCase = true) ||
+                            it.equals("Edit", ignoreCase = true) ||
+                            it.equals("Delete", ignoreCase = true) ||
+                            it.equals("Pin", ignoreCase = true)
+                    }
+                    if (!isMsgMenu) return
+                    if (allStr.any { it.equals("Edit history", ignoreCase = true) }) return
+
+                    val key = lastTouchedMsgKey ?: return
+                    val history = getEditHistory(appContext, key)
+                    PatcherLog.state { "Telegram: EditHistory menu key=$key size=${history.size}" }
+                    if (history.size < 2) return
+
+                    // Pick a real menu row (Copy / Reply / Forward / Edit / Pin) so we mirror its exact icon & text alignment.
+                    val sampleTv = texts.firstOrNull { tv ->
+                        val t = tv.text?.toString().orEmpty()
+                        t.equals("Copy", ignoreCase = true) ||
+                            t.equals("Reply", ignoreCase = true) ||
+                            t.equals("Forward", ignoreCase = true) ||
+                            t.equals("Edit", ignoreCase = true) ||
+                            t.equals("Pin", ignoreCase = true)
+                    } ?: texts.firstOrNull { !it.text.isNullOrBlank() } ?: return
+                    val sampleRow = sampleTv.parent as? android.view.ViewGroup ?: return
+                    val listContainer = sampleRow.parent as? android.view.ViewGroup ?: return
+
+                    val sampleIv = (0 until sampleRow.childCount)
+                        .map { sampleRow.getChildAt(it) }
+                        .filterIsInstance<android.widget.ImageView>()
+                        .firstOrNull()
+                    val bgColor = (root.background as? android.graphics.drawable.ColorDrawable)?.color
+                    val sampleRowLp = sampleRow.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                    val row = android.widget.FrameLayout(root.context).apply {
+                        setPadding(sampleRow.paddingLeft, sampleRow.paddingTop, sampleRow.paddingRight, sampleRow.paddingBottom)
+                        minimumHeight = sampleRow.minimumHeight.takeIf { it > 0 }
+                            ?: sampleRow.measuredHeight.takeIf { it > 0 }
+                            ?: sampleRow.height
+                        isClickable = true
+                        isFocusable = true
+                        val typed = android.util.TypedValue()
+                        if (root.context.theme.resolveAttribute(android.R.attr.selectableItemBackground, typed, true)) {
+                            setBackgroundResource(typed.resourceId)
+                        }
+                    }
+
+                    // Dynamic native Telegram history/log icon (distinct from both clock/sent and pencil/edit icons).
+                    val iconDrawable = runCatching {
+                        val res = root.resources
+                        val id = listOf("msg_log", "msg_info", "msg_stats", "msg_view_file")
+                            .firstNotNullOfOrNull { name -> res.getIdentifier(name, "drawable", root.context.packageName).takeIf { it != 0 } }
+                            ?: 0
+                        if (id != 0) res.getDrawable(id, root.context.theme)?.mutate() else null
+                    }.getOrNull()
+                    if (iconDrawable != null && sampleIv != null) {
+                        val iconTint = sampleIv.imageTintList?.defaultColor ?: sampleTv.currentTextColor
+                        iconDrawable.setTint(iconTint)
+                        val iv = android.widget.ImageView(root.context).apply {
+                            setImageDrawable(iconDrawable)
+                            scaleType = sampleIv.scaleType
+                            setPadding(sampleIv.paddingLeft, sampleIv.paddingTop, sampleIv.paddingRight, sampleIv.paddingBottom)
+                        }
+                        val sIvLp = sampleIv.layoutParams
+                        val ivLp = if (sIvLp is android.widget.FrameLayout.LayoutParams) {
+                            android.widget.FrameLayout.LayoutParams(sIvLp)
+                        } else {
+                            android.widget.FrameLayout.LayoutParams(sIvLp.width, sIvLp.height, android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL)
+                        }
+                        row.addView(iv, ivLp)
+                    }
+
+                    // TextView mirrors sampleTv exact layoutParams (including built-in icon offset via paddingLeft), font, size, and color.
+                    val tv = android.widget.TextView(root.context).apply {
+                        text = "Edit history"
+                        setTextColor(sampleTv.currentTextColor)
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sampleTv.textSize)
+                        typeface = sampleTv.typeface
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = sampleTv.gravity
+                        setPadding(sampleTv.paddingLeft, sampleTv.paddingTop, sampleTv.paddingRight, sampleTv.paddingBottom)
+                    }
+                    val sTvLp = sampleTv.layoutParams
+                    val tvLp = if (sTvLp is android.widget.FrameLayout.LayoutParams) {
+                        android.widget.FrameLayout.LayoutParams(sTvLp)
+                    } else {
+                        android.widget.FrameLayout.LayoutParams(sTvLp.width, sTvLp.height, android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL)
+                    }
+                    row.addView(tv, tvLp)
+
+                    row.setOnClickListener {
+                        runCatching { pw.dismiss() }
+                        showEditHistoryDialog(root.context, classLoader, history, sampleTv.currentTextColor, bgColor)
+                    }
+                    val rowLp = if (sampleRowLp != null && sampleRowLp.height != 0) {
+                        android.widget.LinearLayout.LayoutParams(sampleRowLp.width, sampleRowLp.height).apply {
+                            setMargins(sampleRowLp.leftMargin, sampleRowLp.topMargin, sampleRowLp.rightMargin, sampleRowLp.bottomMargin)
+                        }
+                    } else {
+                        android.widget.LinearLayout.LayoutParams(
+                            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        )
+                    }
+                    listContainer.addView(row, rowLp)
+                }
+            }
+            XposedBridge.hookAllMethods(android.widget.PopupWindow::class.java, "showAsDropDown", editHistoryPopupHook)
+            XposedBridge.hookAllMethods(android.widget.PopupWindow::class.java, "showAtLocation", editHistoryPopupHook)
             hookAllSafe(
                 classLoader,
                 "org.telegram.messenger.MessagesStorage",
@@ -2741,13 +3258,17 @@ private object TelegramBootstrap {
                     measureTimeName,
                     object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
-                            if (!TelegramFeatureState.showMessageId) return
                             val cell = param.thisObject as? View ?: return
                             val msgObj = param.args.firstOrNull()
                             val msgId = (msgObj?.let { runCatching { XposedHelpers.callMethod(it, "getId") as? Int }.getOrNull() })
                                 ?: cellBindings[cell]?.second
                                 ?: return
                             if (msgId <= 0) return
+
+                            val isDeleted = (TelegramFeatureState.antiDelete || TelegramFeatureState.antiDisappearing) &&
+                                (deletedCells[cell] == true || isDeletedMessage(cellBindings[cell]?.first, msgId))
+                            val wantId = TelegramFeatureState.showMessageId
+                            if (!isDeleted && !wantId) return
 
                             // Verify/resolve the real currentTimeString field (must look like a time string containing ':')
                             val curFromField = resolvedTimeStrField?.let { runCatching { it.get(cell) as? CharSequence }.getOrNull() }
@@ -2761,15 +3282,43 @@ private object TelegramBootstrap {
                             val tsField = resolvedTimeStrField ?: return
                             val currentTime = tsField.get(cell) as? CharSequence ?: return
                             if (!currentTime.contains(':')) return
-                            val prefix = "#$msgId "
-                            if (currentTime.startsWith(prefix)) return
+
+                            val curStr = currentTime.toString()
+                            val needTrash = isDeleted && !curStr.startsWith("\u200B ")
+                            val needId = wantId && !curStr.contains("#$msgId ")
+                            if (!needTrash && !needId) return
 
                             val paint = runCatching { chatTimePaintField?.get(null) as? android.text.TextPaint }.getOrNull()
                                 ?: android.text.TextPaint().apply {
                                     textSize = 12f * cell.resources.displayMetrics.density
+                                    color = android.graphics.Color.WHITE
                                 }
-                            val origTextW = kotlin.math.ceil(paint.measureText(currentTime.toString()).toDouble()).toInt()
-                            val extraWidth = kotlin.math.ceil(paint.measureText(prefix).toDouble()).toInt()
+                            val origTextW = kotlin.math.ceil(paint.measureText(curStr).toDouble()).toInt()
+                            val ssb = android.text.SpannableStringBuilder()
+                            var extraWidth = 0
+
+                            if (needTrash) {
+                                val iconSize = (paint.textSize * 1.05f).toInt().coerceAtLeast(14)
+                                val iconColor = paint.color
+                                val drawable = loadTelegramDeleteIconDrawable(cell, iconSize, iconColor)
+                                if (drawable != null) {
+                                    ssb.append("\u200B")
+                                    val span = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                        android.text.style.ImageSpan(drawable, android.text.style.ImageSpan.ALIGN_CENTER)
+                                    } else {
+                                        android.text.style.ImageSpan(drawable, android.text.style.ImageSpan.ALIGN_BASELINE)
+                                    }
+                                    ssb.setSpan(span, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                    ssb.append(" ")
+                                    extraWidth += iconSize + kotlin.math.ceil(paint.measureText(" ").toDouble()).toInt()
+                                }
+                            }
+                            if (needId) {
+                                val idPrefix = "#$msgId "
+                                ssb.append(idPrefix)
+                                extraWidth += kotlin.math.ceil(paint.measureText(idPrefix).toDouble()).toInt()
+                            }
+                            ssb.append(currentTime)
 
                             // Only touch int fields whose value is a plausible pixel width (>= 20, never currentAccount 0..3)
                             val wVal = resolvedTimeWField?.let { runCatching { it.getInt(cell) }.getOrNull() } ?: -1
@@ -2788,7 +3337,6 @@ private object TelegramBootstrap {
                             }
 
                             val twField = resolvedTimeWField ?: return
-                            val ssb = android.text.SpannableStringBuilder(prefix).append(currentTime)
                             tsField.set(cell, ssb)
                             val curW = twField.getInt(cell)
                             if (curW >= 20) twField.setInt(cell, curW + extraWidth)
