@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.60
+
+- **Facebook**
+  - Fixed Reel downloads playing with no audio by improving DASH manifest parsing and audio stream selection, clearing stale audio URLs between videos, and verifying audio tracks during muxing.
+  - Automatically transcodes `xHE-AAC` audio tracks to standard **AAC-LC (128 kbps)** using Android's built-in `MediaCodec` so downloaded Reels play with sound across Android gallery and video players while keeping the video track untouched.
+
 ## 1.0.59
 
 - **Telegram**

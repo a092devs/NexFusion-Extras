@@ -47,15 +47,34 @@ internal object FacebookMediaCapture {
     }
     private val URL_REGEX = Regex("""https?://[^\s"'<>\\]+""")
     private val REP_REGEX = Regex("""<Representation\b([^>]*)>([\s\S]*?)</Representation>""", RegexOption.IGNORE_CASE)
-    private val BASE_URL_REGEX = Regex("""<BaseURL>([^<]+)</BaseURL>""", RegexOption.IGNORE_CASE)
+    private val BASE_URL_REGEX = Regex("""<BaseURL[^>]*>([^<]+)</BaseURL>""", RegexOption.IGNORE_CASE)
+
+    private fun isXheAacUrl(url: String): Boolean {
+        val low = url.lowercase()
+        if (low.contains("mp4a.40.42") || low.contains("xheaac") || low.contains("usac")) return true
+        val efg = Regex("""[?&]efg=([^&]+)""").find(url)?.groupValues?.getOrNull(1) ?: return false
+        return runCatching {
+            val decoded = String(android.util.Base64.decode(java.net.URLDecoder.decode(efg, "UTF-8"), android.util.Base64.DEFAULT)).lowercase()
+            decoded.contains("xheaac") || decoded.contains("usac") || decoded.contains("mp4a.40.42")
+        }.getOrDefault(false)
+    }
 
     private fun isAudioOnlyUrl(url: String): Boolean {
         val low = url.lowercase()
-        return low.contains("dash_ln_heaac") ||
+        if (low.contains("dash_ln_heaac") ||
             low.contains("heaac") ||
             low.contains("_audio") ||
             low.contains("mime=audio") ||
-            low.contains("vbr_aac")
+            low.contains("vbr_aac") ||
+            low.contains("audio_only") ||
+            low.contains("mp4a")
+        ) return true
+        // Facebook Reels CDN encodes stream tag in base64 `efg=` query param.
+        val efg = Regex("""[?&]efg=([^&]+)""").find(url)?.groupValues?.getOrNull(1) ?: return false
+        return runCatching {
+            val decoded = String(android.util.Base64.decode(java.net.URLDecoder.decode(efg, "UTF-8"), android.util.Base64.DEFAULT)).lowercase()
+            decoded.contains("audio") || decoded.contains("heaac") || decoded.contains("aac")
+        }.getOrDefault(false)
     }
 
     private fun isDashVideoOnlyUrl(url: String): Boolean {
@@ -70,22 +89,59 @@ internal object FacebookMediaCapture {
 
     fun captureFromObject(obj: Any?) {
         if (obj == null) return
+        val visited = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>())
+        captureFromObjectInternal(obj, 0, visited)
+    }
+
+    private fun captureFromObjectInternal(obj: Any, depth: Int, visited: MutableSet<Any>) {
+        if (depth > 3 || !visited.add(obj)) return
         val dump = runCatching { obj.toString() }.getOrNull().orEmpty()
-        captureFromDump(dump)
-        // Prefer progressive Uri fields on VideoPlayerParams / VideoDataSource (contains muxed audio+video)
+        if (dump.contains("VideoId:") || dump.contains("<MPD") || dump.contains("<BaseURL") || dump.contains(".mp4")) {
+            captureFromDump(dump)
+        }
         runCatching {
-            val allFields = obj.javaClass.fields + obj.javaClass.declaredFields
+            val allFields = (obj.javaClass.fields + obj.javaClass.declaredFields).distinctBy { "${it.declaringClass.name}.${it.name}" }
             for (f in allFields) {
+                if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
                 f.isAccessible = true
-                val v = f.get(obj) ?: continue
-                if (v.javaClass.name.contains("VideoPlayerParams") || v.javaClass.name.contains("VideoDataSource")) {
-                    captureFromObject(v)
-                } else if (v is android.net.Uri) {
-                    val u = v.toString()
-                    if (u.startsWith("http") && !isAudioOnlyUrl(u) && !isDashVideoOnlyUrl(u)) {
-                        lastHdUrl = u
-                        if (lastSdUrl == null) lastSdUrl = u
-                        lastIsDashVideo = false
+                val v = runCatching { f.get(obj) }.getOrNull() ?: continue
+                when (v) {
+                    is String -> {
+                        if (v.contains("<AdaptationSet", ignoreCase = true) ||
+                            v.contains("<Representation", ignoreCase = true) ||
+                            v.contains("<BaseURL", ignoreCase = true) ||
+                            v.contains("<MPD", ignoreCase = true)
+                        ) {
+                            captureFromDump(v)
+                        } else if (v.startsWith("http") && isAudioOnlyUrl(v)) {
+                            val clean = v.replace("&amp;", "&").trim()
+                            if (lastAudioUrl.isNullOrBlank() || (isXheAacUrl(lastAudioUrl!!) && !isXheAacUrl(clean))) {
+                                lastAudioUrl = clean
+                            }
+                        }
+                    }
+                    is android.net.Uri -> {
+                        val u = v.toString()
+                        if (u.startsWith("http") && isAudioOnlyUrl(u)) {
+                            if (lastAudioUrl.isNullOrBlank() || (isXheAacUrl(lastAudioUrl!!) && !isXheAacUrl(u))) {
+                                lastAudioUrl = u
+                            }
+                        } else if (isLikelyVideoUrl(u) && !isDashVideoOnlyUrl(u) && lastAudioUrl.isNullOrBlank()) {
+                            lastHdUrl = u
+                            if (lastSdUrl == null) lastSdUrl = u
+                            lastIsDashVideo = false
+                        }
+                    }
+                    else -> {
+                        val cn = v.javaClass.name
+                        if (cn.contains("VideoPlayerParams") ||
+                            cn.contains("VideoDataSource") ||
+                            cn.contains("DashManifest") ||
+                            cn.contains("GraphQLVideo") ||
+                            cn.contains("VideoData")
+                        ) {
+                            captureFromObjectInternal(v, depth + 1, visited)
+                        }
                     }
                 }
             }
@@ -128,7 +184,18 @@ internal object FacebookMediaCapture {
         val baseSet = allBaseUrls.toSet()
         // Progressive URLs (not inside DASH <BaseURL>) already contain muxed audio+video.
         val progressiveUrls = rawUrls.filter { it !in baseSet && !isAudioOnlyUrl(it) && !isDashVideoOnlyUrl(it) }
-        val audioUrl = dashAudioUrls.lastOrNull() ?: rawUrls.firstOrNull { isAudioOnlyUrl(it) }
+        // Prefer universally-playable AAC-LC / HE-AAC over xHE-AAC (mp4a.40.42 / usac), which many gallery players play silently.
+        val igBestAudio = runCatching {
+            io.github.a092devs.nexfusion.extras.instagram.download.DashManifest.bestAudioUrl(dump)
+        }.getOrNull()
+        val nonXheDashAudio = dashAudioUrls.filterNot { isXheAacUrl(it) }
+        val nonXheRawAudio = rawUrls.filter { isAudioOnlyUrl(it) && !isXheAacUrl(it) }
+        val audioUrl = igBestAudio?.takeIf { !isXheAacUrl(it) }
+            ?: nonXheDashAudio.lastOrNull()
+            ?: nonXheRawAudio.firstOrNull()
+            ?: igBestAudio
+            ?: dashAudioUrls.lastOrNull()
+            ?: rawUrls.firstOrNull { isAudioOnlyUrl(it) }
 
         val pickVideo = progressiveUrls.firstOrNull { it.contains("hd", ignoreCase = true) || it.contains("1080", ignoreCase = true) || it.contains("720", ignoreCase = true) }
             ?: progressiveUrls.firstOrNull()
@@ -138,7 +205,12 @@ internal object FacebookMediaCapture {
         val chosenVideo = pickVideo ?: pickDashVideo ?: rawUrls.firstOrNull { !isAudioOnlyUrl(it) }
         if (chosenVideo.isNullOrBlank()) return
 
-        lastVideoId = vid ?: System.currentTimeMillis().toString()
+        val newVid = vid ?: lastVideoId ?: System.currentTimeMillis().toString()
+        if (vid != null && vid != lastVideoId) {
+            // New video/reel — clear stale audio URL from previous reel before applying the new one.
+            lastAudioUrl = null
+        }
+        lastVideoId = newVid
         lastHdUrl = chosenVideo
         lastSdUrl = progressiveUrls.firstOrNull { it.contains("sd", ignoreCase = true) }
             ?: progressiveUrls.lastOrNull()
@@ -168,9 +240,180 @@ internal object FacebookMediaCapture {
         conn.disconnect()
     }
 
+    private fun isXheAacFormat(fmt: android.media.MediaFormat): Boolean {
+        val csd0 = runCatching { fmt.getByteBuffer("csd-0") }.getOrNull() ?: return false
+        return csd0.remaining() > 16
+    }
+
+    /**
+     * Decodes xHE-AAC (mp4a.40.42 / USAC) audio via Android's built-in MediaCodec and re-encodes
+     * it to universally-playable AAC-LC (mp4a.40.2) inside an M4A container.
+     */
+    private fun transcodeAudioToAacLc(srcFile: java.io.File, dstFile: java.io.File): Boolean {
+        val ex = android.media.MediaExtractor()
+        var decoder: android.media.MediaCodec? = null
+        var encoder: android.media.MediaCodec? = null
+        var muxer: android.media.MediaMuxer? = null
+        return try {
+            ex.setDataSource(srcFile.absolutePath)
+            var inFmt: android.media.MediaFormat? = null
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                if (f.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                    ex.selectTrack(i)
+                    inFmt = f
+                    break
+                }
+            }
+            if (inFmt == null) return false
+            val inMime = inFmt.getString(android.media.MediaFormat.KEY_MIME) ?: return false
+            val sampleRate = runCatching { inFmt.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(44100)
+            val channelCount = runCatching { inFmt.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT) }.getOrDefault(2)
+
+            decoder = android.media.MediaCodec.createDecoderByType(inMime)
+            decoder.configure(inFmt, null, null, 0)
+            decoder.start()
+
+            val outMime = android.media.MediaFormat.MIMETYPE_AUDIO_AAC
+            val encFmt = android.media.MediaFormat.createAudioFormat(outMime, sampleRate, channelCount).apply {
+                setInteger(android.media.MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(android.media.MediaFormat.KEY_BIT_RATE, 128_000)
+                setInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
+            }
+            encoder = android.media.MediaCodec.createEncoderByType(outMime)
+            encoder.configure(encFmt, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE)
+            encoder.start()
+
+            muxer = android.media.MediaMuxer(dstFile.absolutePath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            var outTrackIdx = -1
+            var muxStarted = false
+
+            val decInfo = android.media.MediaCodec.BufferInfo()
+            val encInfo = android.media.MediaCodec.BufferInfo()
+            var exDone = false
+            var decDone = false
+            var encDone = false
+            var pcmSamplesWritten = 0L
+
+            while (!encDone) {
+                if (!exDone) {
+                    val inIdx = decoder.dequeueInputBuffer(5_000)
+                    if (inIdx >= 0) {
+                        val inBuf = decoder.getInputBuffer(inIdx)!!
+                        inBuf.clear()
+                        val size = ex.readSampleData(inBuf, 0)
+                        if (size < 0) {
+                            decoder.queueInputBuffer(inIdx, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            exDone = true
+                        } else {
+                            decoder.queueInputBuffer(inIdx, 0, size, ex.sampleTime.coerceAtLeast(0L), 0)
+                            ex.advance()
+                        }
+                    }
+                }
+                if (!decDone) {
+                    val outIdx = decoder.dequeueOutputBuffer(decInfo, 5_000)
+                    if (outIdx >= 0) {
+                        val decBuf = decoder.getOutputBuffer(outIdx)!!
+                        val encInIdx = encoder.dequeueInputBuffer(10_000)
+                        if (encInIdx >= 0) {
+                            val encInBuf = encoder.getInputBuffer(encInIdx)!!
+                            encInBuf.clear()
+                            if (decInfo.size > 0) {
+                                decBuf.position(decInfo.offset)
+                                decBuf.limit(decInfo.offset + decInfo.size)
+                                val toCopy = minOf(decBuf.remaining(), encInBuf.remaining())
+                                val oldLim = decBuf.limit()
+                                decBuf.limit(decBuf.position() + toCopy)
+                                encInBuf.put(decBuf)
+                                decBuf.limit(oldLim)
+                                val ptsUs = (pcmSamplesWritten * 1_000_000L) / sampleRate
+                                pcmSamplesWritten += (toCopy / (2 * channelCount))
+                                encoder.queueInputBuffer(
+                                    encInIdx, 0, toCopy, ptsUs,
+                                    if ((decInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0)
+                                        android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0,
+                                )
+                            } else if ((decInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                encoder.queueInputBuffer(encInIdx, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            }
+                            if ((decInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                decDone = true
+                            }
+                            decoder.releaseOutputBuffer(outIdx, false)
+                        } else {
+                            // Encoder busy — retry next iteration without dropping decoded PCM.
+                            decoder.releaseOutputBuffer(outIdx, false)
+                        }
+                    }
+                }
+                while (true) {
+                    val eOutIdx = encoder.dequeueOutputBuffer(encInfo, 5_000)
+                    when {
+                        eOutIdx == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            if (!muxStarted) {
+                                outTrackIdx = muxer.addTrack(encoder.outputFormat)
+                                muxer.start()
+                                muxStarted = true
+                            }
+                        }
+                        eOutIdx >= 0 -> {
+                            val encOutBuf = encoder.getOutputBuffer(eOutIdx)!!
+                            if (muxStarted && encInfo.size > 0 && (encInfo.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                                encOutBuf.position(encInfo.offset)
+                                encOutBuf.limit(encInfo.offset + encInfo.size)
+                                muxer.writeSampleData(outTrackIdx, encOutBuf, encInfo)
+                            }
+                            if ((encInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                encDone = true
+                            }
+                            encoder.releaseOutputBuffer(eOutIdx, false)
+                        }
+                        else -> break
+                    }
+                }
+            }
+            muxStarted && dstFile.exists() && dstFile.length() > 1024L
+        } catch (err: Throwable) {
+            android.util.Log.e("NexFusionFB", "transcodeAudioToAacLc failed", err)
+            false
+        } finally {
+            runCatching { muxer?.stop() }
+            runCatching { muxer?.release() }
+            runCatching { decoder?.stop() }
+            runCatching { decoder?.release() }
+            runCatching { encoder?.stop() }
+            runCatching { encoder?.release() }
+            runCatching { ex.release() }
+        }
+    }
+
     private fun muxVideoAndAudio(videoFile: java.io.File, audioFile: java.io.File, outFile: java.io.File) {
+        val probeEx = android.media.MediaExtractor()
+        var effectiveAudioFile = audioFile
+        var transcodedFile: java.io.File? = null
+        runCatching {
+            probeEx.setDataSource(audioFile.absolutePath)
+            for (i in 0 until probeEx.trackCount) {
+                val f = probeEx.getTrackFormat(i)
+                if (f.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                    if (isXheAacFormat(f)) {
+                        val tmpAac = java.io.File(audioFile.parentFile, "nf_aac_${System.currentTimeMillis()}.m4a")
+                        if (transcodeAudioToAacLc(audioFile, tmpAac)) {
+                            transcodedFile = tmpAac
+                            effectiveAudioFile = tmpAac
+                        } else {
+                            tmpAac.delete()
+                        }
+                    }
+                    break
+                }
+            }
+        }
+        runCatching { probeEx.release() }
+
         val videoEx = android.media.MediaExtractor().apply { setDataSource(videoFile.absolutePath) }
-        val audioEx = android.media.MediaExtractor().apply { setDataSource(audioFile.absolutePath) }
+        val audioEx = android.media.MediaExtractor().apply { setDataSource(effectiveAudioFile.absolutePath) }
         val muxer = android.media.MediaMuxer(outFile.absolutePath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
             var vTrackIdx = -1
@@ -200,7 +443,7 @@ internal object FacebookMediaCapture {
             val buf = java.nio.ByteBuffer.allocate(1024 * 1024)
             val info = android.media.MediaCodec.BufferInfo()
 
-            fun copyTrack(ex: android.media.MediaExtractor, trackIdx: Int) {
+            fun copyTrack(ex: android.media.MediaExtractor, trackIdx: Int, isAudio: Boolean) {
                 var lastPts = 0L
                 while (true) {
                     buf.clear()
@@ -215,26 +458,40 @@ internal object FacebookMediaCapture {
                     info.size = size
                     info.presentationTimeUs = if (sampleTime >= lastPts) sampleTime else lastPts
                     lastPts = info.presentationTimeUs
-                    info.flags = ex.sampleFlags and android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME
+                    info.flags = if (isAudio) ex.sampleFlags else (ex.sampleFlags and android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME)
                     muxer.writeSampleData(trackIdx, buf, info)
                     ex.advance()
                 }
             }
-            copyTrack(videoEx, vTrackIdx)
-            copyTrack(audioEx, aTrackIdx)
+            copyTrack(videoEx, vTrackIdx, isAudio = false)
+            copyTrack(audioEx, aTrackIdx, isAudio = true)
         } finally {
             runCatching { muxer.stop() }
             runCatching { muxer.release() }
             runCatching { videoEx.release() }
             runCatching { audioEx.release() }
+            runCatching { transcodedFile?.delete() }
+        }
+    }
+
+    private fun fileHasAudioTrack(file: java.io.File): Boolean {
+        val ex = android.media.MediaExtractor()
+        return try {
+            ex.setDataSource(file.absolutePath)
+            (0 until ex.trackCount).any { i ->
+                ex.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { ex.release() }
         }
     }
 
     fun downloadLast(context: Context) {
         val url = lastHdUrl ?: lastSdUrl
         val audioUrl = lastAudioUrl
-        val shouldMux = lastIsDashVideo && !audioUrl.isNullOrBlank() && audioUrl != url
-        android.util.Log.i("NexFusionFB", "downloadLast vid=$lastVideoId mux=$shouldMux url=$url audio=$audioUrl")
+        android.util.Log.i("NexFusionFB", "downloadLast vid=$lastVideoId dash=$lastIsDashVideo url=$url audio=$audioUrl")
         if (url.isNullOrBlank()) {
             Toast.makeText(context, "Play a Facebook video or reel first", Toast.LENGTH_SHORT).show()
             return
@@ -245,9 +502,11 @@ internal object FacebookMediaCapture {
         if (!activeDownloads.add(fileName)) return
         lastDownloadKey = fileName
         lastDownloadAtMs = now
-        if (shouldMux) {
+
+        val hasSeparateAudio = !audioUrl.isNullOrBlank() && audioUrl != url
+        if (hasSeparateAudio) {
             val appCtx = context.applicationContext
-            Toast.makeText(context, "Downloading & merging audio for $fileName...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Downloading $fileName...", Toast.LENGTH_SHORT).show()
             Thread {
                 val tmpDir = appCtx.cacheDir
                 val vFile = java.io.File(tmpDir, "nf_v_${System.currentTimeMillis()}.mp4")
@@ -259,14 +518,19 @@ internal object FacebookMediaCapture {
                 val outFile = java.io.File(outDir, fileName)
                 runCatching {
                     downloadToFile(url, vFile)
-                    downloadToFile(audioUrl!!, aFile)
-                    muxVideoAndAudio(vFile, aFile, outFile)
+                    if (fileHasAudioTrack(vFile)) {
+                        // Video already contains muxed audio — save directly without re-muxing.
+                        vFile.copyTo(outFile, overwrite = true)
+                    } else {
+                        downloadToFile(audioUrl!!, aFile)
+                        muxVideoAndAudio(vFile, aFile, outFile)
+                    }
                     android.media.MediaScannerConnection.scanFile(appCtx, arrayOf(outFile.absolutePath), arrayOf("video/mp4"), null)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        Toast.makeText(appCtx, "Saved $fileName (with audio) to Download/NexFusion/Facebook", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(appCtx, "Saved $fileName to Download/NexFusion/Facebook", Toast.LENGTH_SHORT).show()
                     }
                 }.onFailure { err ->
-                    android.util.Log.e("NexFusionFB", "mux download failed, falling back to DownloadManager", err)
+                    android.util.Log.e("NexFusionFB", "download/mux failed, falling back to DownloadManager", err)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         enqueueSingle(appCtx, url, fileName)
                     }
