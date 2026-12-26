@@ -147,12 +147,18 @@ object PersistentNavFilter {
                     }
                     latestCallback.set(originalCallback)
                     if (plan.leavesApp) {
-                        if (PatcherLog.verbose) {
-                            PatcherLog.info { "PlayStore: persistent nav back on the stand-in home tab: leaving" }
-                        }
-                        Handler(Looper.getMainLooper()).post {
-                            if (launchGeneration.get() != generation) return@post
-                            resumedMain.get()?.get()?.moveTaskToBack(true)
+                        // Only leave the app if the user actually pressed Back recently.
+                        // Switching accounts (swipe-down or account menu) also re-emits the hidden
+                        // home tab index (0) while the stand-in tab is selected, which otherwise
+                        // calls moveTaskToBack(true) and closes Play Store to the home screen.
+                        val recentBack =
+                            SystemClock.elapsedRealtime() - lastBackPressMs.get() <= 1500L
+                        if (recentBack) {
+                            lastBackPressMs.set(0L)
+                            Handler(Looper.getMainLooper()).post {
+                                if (launchGeneration.get() != generation) return@post
+                                resumedMain.get()?.get()?.moveTaskToBack(true)
+                            }
                         }
                     }
                     // Do not schedule ExternalRecovery tab-switch callbacks for external links:
@@ -321,6 +327,33 @@ object PersistentNavFilter {
                     },
                 )
             }
+        runCatching {
+            XposedBridge.hookAllMethods(
+                Activity::class.java,
+                "onBackPressed",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (mainActivityClass.isInstance(param.thisObject)) {
+                            lastBackPressMs.set(SystemClock.elapsedRealtime())
+                        }
+                    }
+                },
+            )
+            XposedBridge.hookAllMethods(
+                Activity::class.java,
+                "dispatchKeyEvent",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val ev = param.args.getOrNull(0) as? android.view.KeyEvent ?: return
+                        if (ev.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
+                            mainActivityClass.isInstance(param.thisObject)
+                        ) {
+                            lastBackPressMs.set(SystemClock.elapsedRealtime())
+                        }
+                    }
+                },
+            )
+        }
     }
 
     private fun isExternalIntent(intent: Intent?): Boolean {
@@ -410,6 +443,7 @@ object PersistentNavFilter {
     private val latestCallback = AtomicReference<Any?>(null)
 
     // The tab selected by the previous navigation model, to recognize Back to a hidden home tab.
+    private val lastBackPressMs = AtomicLong(0L)
     private val lastSelected = AtomicReference<Int?>(null)
     private val resumedMain = AtomicReference<WeakReference<Activity>?>(null)
     private val startTabDeadline = AtomicLong(0L)

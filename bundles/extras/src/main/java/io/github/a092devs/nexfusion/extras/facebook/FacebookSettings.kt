@@ -315,36 +315,76 @@ internal object FacebookMediaCapture {
                     val outIdx = decoder.dequeueOutputBuffer(decInfo, 5_000)
                     if (outIdx >= 0) {
                         val decBuf = decoder.getOutputBuffer(outIdx)!!
-                        val encInIdx = encoder.dequeueInputBuffer(10_000)
-                        if (encInIdx >= 0) {
-                            val encInBuf = encoder.getInputBuffer(encInIdx)!!
-                            encInBuf.clear()
-                            if (decInfo.size > 0) {
-                                decBuf.position(decInfo.offset)
-                                decBuf.limit(decInfo.offset + decInfo.size)
-                                val toCopy = minOf(decBuf.remaining(), encInBuf.remaining())
-                                val oldLim = decBuf.limit()
-                                decBuf.limit(decBuf.position() + toCopy)
-                                encInBuf.put(decBuf)
-                                decBuf.limit(oldLim)
-                                val ptsUs = (pcmSamplesWritten * 1_000_000L) / sampleRate
-                                pcmSamplesWritten += (toCopy / (2 * channelCount))
-                                encoder.queueInputBuffer(
-                                    encInIdx, 0, toCopy, ptsUs,
-                                    if ((decInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0)
-                                        android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0,
-                                )
-                            } else if ((decInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                                encoder.queueInputBuffer(encInIdx, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        var offset = decInfo.offset
+                        val end = decInfo.offset + decInfo.size
+                        val isEos = (decInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                        val bytesPerFrame = (2 * channelCount).coerceAtLeast(2)
+
+                        fun drainEncoderOutput() {
+                            while (true) {
+                                val eOutIdx = encoder.dequeueOutputBuffer(encInfo, 2_000)
+                                when {
+                                    eOutIdx == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                        if (!muxStarted) {
+                                            outTrackIdx = muxer.addTrack(encoder.outputFormat)
+                                            muxer.start()
+                                            muxStarted = true
+                                        }
+                                    }
+                                    eOutIdx >= 0 -> {
+                                        val encOutBuf = encoder.getOutputBuffer(eOutIdx)!!
+                                        if (muxStarted && encInfo.size > 0 && (encInfo.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                                            encOutBuf.position(encInfo.offset)
+                                            encOutBuf.limit(encInfo.offset + encInfo.size)
+                                            muxer.writeSampleData(outTrackIdx, encOutBuf, encInfo)
+                                        }
+                                        if ((encInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                            encDone = true
+                                        }
+                                        encoder.releaseOutputBuffer(eOutIdx, false)
+                                    }
+                                    else -> break
+                                }
                             }
-                            if ((decInfo.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                                decDone = true
-                            }
-                            decoder.releaseOutputBuffer(outIdx, false)
-                        } else {
-                            // Encoder busy — retry next iteration without dropping decoded PCM.
-                            decoder.releaseOutputBuffer(outIdx, false)
                         }
+
+                        var retries = 0
+                        while (offset < end && retries < 200) {
+                            val encInIdx = encoder.dequeueInputBuffer(5_000)
+                            if (encInIdx >= 0) {
+                                val encInBuf = encoder.getInputBuffer(encInIdx)!!
+                                encInBuf.clear()
+                                val toCopy = minOf(end - offset, encInBuf.remaining())
+                                decBuf.position(offset)
+                                decBuf.limit(offset + toCopy)
+                                encInBuf.put(decBuf)
+                                offset += toCopy
+                                val ptsUs = (pcmSamplesWritten * 1_000_000L) / sampleRate.coerceAtLeast(1)
+                                pcmSamplesWritten += (toCopy / bytesPerFrame)
+                                val flags = if (isEos && offset >= end) {
+                                    android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                                } else 0
+                                encoder.queueInputBuffer(encInIdx, 0, toCopy, ptsUs, flags)
+                                retries = 0
+                            } else {
+                                drainEncoderOutput()
+                                retries++
+                            }
+                        }
+                        if (isEos && decInfo.size == 0) {
+                            var eosRetries = 0
+                            while (eosRetries < 200) {
+                                val encInIdx = encoder.dequeueInputBuffer(5_000)
+                                if (encInIdx >= 0) {
+                                    encoder.queueInputBuffer(encInIdx, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                    break
+                                }
+                                drainEncoderOutput()
+                                eosRetries++
+                            }
+                        }
+                        if (isEos) decDone = true
+                        decoder.releaseOutputBuffer(outIdx, false)
                     }
                 }
                 while (true) {
@@ -488,6 +528,22 @@ internal object FacebookMediaCapture {
         }
     }
 
+    private fun fileHasXheAacAudio(file: java.io.File): Boolean {
+        val ex = android.media.MediaExtractor()
+        return try {
+            ex.setDataSource(file.absolutePath)
+            (0 until ex.trackCount).any { i ->
+                val f = ex.getTrackFormat(i)
+                f.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true &&
+                    isXheAacFormat(f)
+            }
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { ex.release() }
+        }
+    }
+
     fun downloadLast(context: Context) {
         val url = lastHdUrl ?: lastSdUrl
         val audioUrl = lastAudioUrl
@@ -519,8 +575,12 @@ internal object FacebookMediaCapture {
                 runCatching {
                     downloadToFile(url, vFile)
                     if (fileHasAudioTrack(vFile)) {
-                        // Video already contains muxed audio — save directly without re-muxing.
-                        vFile.copyTo(outFile, overwrite = true)
+                        if (fileHasXheAacAudio(vFile)) {
+                            // Already muxed, but uses xHE-AAC — transcode audio track to AAC-LC for compatibility.
+                            muxVideoAndAudio(vFile, vFile, outFile)
+                        } else {
+                            vFile.copyTo(outFile, overwrite = true)
+                        }
                     } else {
                         downloadToFile(audioUrl!!, aFile)
                         muxVideoAndAudio(vFile, aFile, outFile)
@@ -721,10 +781,13 @@ internal object FacebookSettingsDialog {
                 cornerRadius = dp(12).toFloat()
             }
         }
-        root.addView(searchBox, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = dp(10) })
+        root.addView(
+            io.github.a092devs.nexfusion.extras.shared.SearchClearHelper.wrap(searchBox, subColor),
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) },
+        )
 
         val scroll = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false

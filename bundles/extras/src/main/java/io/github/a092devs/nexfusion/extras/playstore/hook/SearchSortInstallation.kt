@@ -141,9 +141,19 @@ internal fun SearchSortInstallation.hook(
         XposedBridge.hookMethod(
             method,
             object : XC_MethodHook() {
+                private fun unwrap(error: Throwable): Throwable =
+                    if (error is java.lang.reflect.InvocationTargetException && error.targetException != null) {
+                        error.targetException
+                    } else {
+                        error
+                    }
+
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     var nativeFailure: Throwable? = null
                     val origArgs = param.args ?: emptyArray()
+                    val isAzdeB = method.name == "b" &&
+                        parameterTypes.size == 2 &&
+                        parameterTypes[0].name == "cozq"
                     val native =
                         object : HookChain {
                             override val thisObject: Any? get() = param.thisObject
@@ -152,46 +162,92 @@ internal fun SearchSortInstallation.hook(
                                 try {
                                     XposedBridge.invokeOriginalMethod(method, param.thisObject, origArgs)
                                 } catch (error: Throwable) {
-                                    nativeFailure = error
-                                    throw error
+                                    val cause = unwrap(error)
+                                    if (isAzdeB && cause is NullPointerException && cause.message?.contains("cozq.a") == true) {
+                                        runCatching {
+                                            method.declaringClass.classLoader
+                                                ?.loadClass("cozx")
+                                                ?.getField("a")
+                                                ?.get(null)
+                                        }.getOrNull()
+                                    } else {
+                                        nativeFailure = cause
+                                        throw cause
+                                    }
                                 }
 
                             override fun proceed(args: Array<Any?>): Any? =
                                 try {
                                     XposedBridge.invokeOriginalMethod(method, param.thisObject, args)
                                 } catch (error: Throwable) {
-                                    nativeFailure = error
-                                    throw error
+                                    val cause = unwrap(error)
+                                    if (isAzdeB && cause is NullPointerException && cause.message?.contains("cozq.a") == true) {
+                                        runCatching {
+                                            method.declaringClass.classLoader
+                                                ?.loadClass("cozx")
+                                                ?.getField("a")
+                                                ?.get(null)
+                                        }.getOrNull()
+                                    } else {
+                                        nativeFailure = cause
+                                        throw cause
+                                    }
                                 }
                         }
-                    param.result =
-                        dispatch({
-                            if (activated) fallback(native) else native.proceed()
-                        }, { nativeFailure }) { proceeded ->
-                            val tracked =
-                                object : HookChain {
-                                    override val thisObject: Any? get() = param.thisObject
-                                    override val args: Array<Any?> get() = origArgs
-                                    override fun proceed(): Any? {
-                                        proceeded()
-                                        return fallback(native)
-                                    }
+                    try {
+                        param.result =
+                            dispatch({
+                                if (activated) fallback(native) else native.proceed()
+                            }, { nativeFailure }) { proceeded ->
+                                val tracked =
+                                    object : HookChain {
+                                        override val thisObject: Any? get() = param.thisObject
+                                        override val args: Array<Any?> get() = origArgs
+                                        override fun proceed(): Any? {
+                                            proceeded()
+                                            return fallback(native)
+                                        }
 
-                                    override fun proceed(args: Array<Any?>): Any? {
-                                        require(args.size == parameterTypes.size)
-                                        parameterTypes.forEachIndexed { index, type ->
-                                            if (!type.isPrimitive && args[index] != null) {
-                                                require(type.isInstance(args[index]))
+                                        override fun proceed(args: Array<Any?>): Any? {
+                                            require(args.size == parameterTypes.size)
+                                            parameterTypes.forEachIndexed { index, type ->
+                                                if (!type.isPrimitive && args[index] != null) {
+                                                    require(type.isInstance(args[index]))
+                                                }
+                                            }
+                                            proceeded()
+                                            return proceedRewrite({ fallback(native) }) {
+                                                try {
+                                                    XposedBridge.invokeOriginalMethod(method, param.thisObject, args)
+                                                } catch (error: Throwable) {
+                                                    throw unwrap(error)
+                                                }
                                             }
                                         }
-                                        proceeded()
-                                        return proceedRewrite({ fallback(native) }) {
-                                            XposedBridge.invokeOriginalMethod(method, param.thisObject, args)
-                                        }
                                     }
-                                }
-                            hooker(tracked)
-                        }
+                                hooker(tracked)
+                            }
+                    } catch (error: Throwable) {
+                        param.throwable = unwrap(error)
+                    }
+                }
+            },
+        )
+    onRollback(unhook::unhook)
+}
+
+internal fun SearchSortInstallation.hookAfter(
+    method: Method,
+    after: (Any?) -> Unit,
+) {
+    val unhook =
+        XposedBridge.hookMethod(
+            method,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!isActive() || !activated) return
+                    runCatching { after(param.thisObject) }
+                        .onFailure { error -> disable(error) }
                 }
             },
         )

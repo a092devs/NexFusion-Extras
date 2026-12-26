@@ -881,7 +881,7 @@ internal object TelegramSettingsInjector {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             )
         }
-        searchWrap.addView(searchBox)
+        searchWrap.addView(io.github.a092devs.nexfusion.extras.shared.SearchClearHelper.wrap(searchBox, textSecondary))
         root.addView(searchWrap)
 
         val scroll = ScrollView(ctx)

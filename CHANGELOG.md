@@ -4,6 +4,18 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.61
+
+- **Google Play Store**
+  - Fixed account switching minimizing Play Store back to the home screen when the Games tab is hidden.
+  - Fixed an account-switch crash while keeping the Home feed and Search results working normally.
+  - Replaced the notification badge removal hook with a safer UI-based approach to improve stability on Play Store 55.x.
+- **X (Twitter)**
+  - Added support for X 12.54.3+ Compose timeline presenters so promoted posts inside threads and feeds are filtered properly.
+  - Expanded ad filtering to catch sponsored posts, ad metadata, Grok upsells, Premium upsells, and subscribe prompts.
+- **Facebook**
+  - Fixed audio transcoding/muxing for Reels whose audio buffers needed chunked draining, preventing silent or missing audio on downloaded Reels.
+
 ## 1.0.60
 
 - **Facebook**

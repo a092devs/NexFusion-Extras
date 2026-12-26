@@ -90,15 +90,21 @@ object AccountMenuFilter {
                             constructor.parameterTypes[index].name == badgeType
                         },
                     ) { "notification badge parameter missing or ambiguous" }
-                XposedBridge.hookMethod(
-                    constructor,
+                // Never null out param.args[badgeIndex] inside notificationTopBarConstructor:
+                // Play Store 55.x dereferences that badge object on account switch / swipe-down
+                // (causing NPEs in cpkb.ob() / azde.b()). Instead, hide badge views safely in UI.
+                XposedBridge.hookAllMethods(
+                    View::class.java,
+                    "setVisibility",
                     object : XC_MethodHook() {
                         override fun beforeHookedMethod(param: MethodHookParam) {
-                            if (!settingsProvider().isOn(FilterSwitch.SUPPRESS_NOTIFICATION_BADGE)) return
-                            if (param.args.getOrNull(badgeIndex) == null) return
-                            param.args[badgeIndex] = null
-                            if (PatcherLog.verbose) {
-                                PatcherLog.info { "PlayStore: notification badge suppressed" }
+                            runCatching {
+                                if (!settingsProvider().isOn(FilterSwitch.SUPPRESS_NOTIFICATION_BADGE)) return
+                                val v = param.thisObject as? View ?: return
+                                val vis = param.args.getOrNull(0) as? Int ?: return
+                                if (vis == View.VISIBLE && isOneGoogleBadgeView(v)) {
+                                    param.args[0] = View.GONE
+                                }
                             }
                         }
                     },
@@ -411,6 +417,25 @@ object AccountMenuFilter {
             depth++
         }
         return candidateCard
+    }
+
+    private fun isOneGoogleBadgeView(view: View): Boolean {
+        val name = view.javaClass.name
+        if (name.contains("onegoogle", ignoreCase = true) &&
+            name.contains("badge", ignoreCase = true)
+        ) {
+            return true
+        }
+        val id = view.id
+        if (id != View.NO_ID && id != 0) {
+            val resName = runCatching { view.resources.getResourceEntryName(id) }.getOrNull()
+            if (resName != null && (resName.contains("og_badge", ignoreCase = true) ||
+                    resName.contains("account_badge", ignoreCase = true))
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun collapseView(view: View) {

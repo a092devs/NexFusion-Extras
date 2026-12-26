@@ -384,6 +384,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.twitter.android",
                 patches = TwitterPatches,
                 targets = listOf(
+                    AppTarget("12.54.3-prod.01"),
                     AppTarget("12.54.2-prod.01"),
                     AppTarget("12.53.0-prod.01"),
                     AppTarget("12.52.0-prod.01"),

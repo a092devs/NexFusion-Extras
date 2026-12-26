@@ -497,7 +497,7 @@ internal object TwitterSettingsInjector {
             }
             setPadding(dp(12f), dp(9f), dp(12f), dp(9f))
         }
-        searchWrap.addView(searchBox)
+        searchWrap.addView(io.github.a092devs.nexfusion.extras.shared.SearchClearHelper.wrap(searchBox, palette.textSecondary))
         root.addView(searchWrap)
 
         // Scrollable options list

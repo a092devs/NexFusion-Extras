@@ -36,6 +36,7 @@ internal const val PROMOTED_ENTRY_ID = "promoted"
 
 /** X no-op presenter singletons across versions (implements com.x.presenter.a, renders nothing). */
 private val EMPTY_PRESENTER_CLASSES = listOf(
+    "com.x.urt.l1", // X 12.54.3+
     "com.x.urt.v0", // X 12.48+
     "com.x.urt.z0", // X 12.46+
     "com.x.urt.g0", // X 12.38+
@@ -65,9 +66,32 @@ internal class TwitterAdFilter(private val classLoader: ClassLoader) {
         }
         val entryId = runCatching { XposedHelpers.callMethod(item, "c") as? String }.getOrNull()
             ?: runCatching { XposedHelpers.callMethod(item, "a") as? String }.getOrNull()
-        return entryId?.let {
-            it.contains(PROMOTED_ENTRY_ID, ignoreCase = true) || it.contains("rtb", ignoreCase = true)
-        } == true
+        if (entryId?.let {
+                it.contains(PROMOTED_ENTRY_ID, ignoreCase = true) ||
+                    it.contains("rtb", ignoreCase = true) ||
+                    it.contains("promoted-tweet", ignoreCase = true)
+            } == true
+        ) {
+            return true
+        }
+        // Version-independent fallback for X 12.50+ (e.g. 12.54.3) where obfuscated model class
+        // names shift beyond PROMOTED_ITEM_PROBES.
+        val clsName = item.javaClass.name
+        if (clsName.startsWith("com.x.models.timelines.items.")) {
+            val repr = runCatching { item.toString() }.getOrNull()
+            if (repr != null && (
+                    repr.contains("promotedMetadata=", ignoreCase = true) ||
+                        repr.contains("promotedContent=", ignoreCase = true) ||
+                        repr.contains("isPromoted=true", ignoreCase = true) ||
+                        repr.contains("adMetadata=", ignoreCase = true) ||
+                        repr.contains("promoted-tweet-", ignoreCase = true)
+                    ) && !repr.contains("promotedMetadata=null", ignoreCase = true)
+                && !repr.contains("promotedContent=null", ignoreCase = true)
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun readMarker(item: Any, probe: AdProbe): Any? {
@@ -106,18 +130,20 @@ internal class TwitterAdFilter(private val classLoader: ClassLoader) {
                 }
             }
             if (emptyPresenter == null && presenterInterface != null) {
-                // Dynamic fallback across all urt presenter suffixes (a0..z0)
-                for (ch in 'a'..'z') {
-                    val name = "${ch}0"
-                    emptyPresenter = runCatching {
-                        val cls = classLoader.loadClass("com.x.urt.$name")
-                        if (presenterInterface.isAssignableFrom(cls)) {
-                            XposedHelpers.getStaticObjectField(cls, "a")
-                        } else null
-                    }.getOrNull()
-                    if (emptyPresenter != null) {
-                        PatcherLog.info { "NexFusion: dynamically resolved X empty presenter via com.x.urt.$name.a" }
-                        break
+                // Dynamic fallback across all urt presenter suffixes (a0..z9) for future X releases.
+                outer@ for (ch in 'a'..'z') {
+                    for (digit in '0'..'9') {
+                        val name = "$ch$digit"
+                        emptyPresenter = runCatching {
+                            val cls = classLoader.loadClass("com.x.urt.$name")
+                            if (presenterInterface.isAssignableFrom(cls)) {
+                                XposedHelpers.getStaticObjectField(cls, "a")
+                            } else null
+                        }.getOrNull()
+                        if (emptyPresenter != null) {
+                            PatcherLog.info { "NexFusion: dynamically resolved X empty presenter via com.x.urt.$name.a" }
+                            break@outer
+                        }
                     }
                 }
             }

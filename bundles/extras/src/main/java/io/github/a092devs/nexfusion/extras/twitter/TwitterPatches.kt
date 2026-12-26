@@ -458,6 +458,12 @@ private fun PatchExecutor.installTwitterAdSuppressor() {
             block = adSuppressorBlock,
         )
     }
+    // Also hook Compose UI timeline presenter funnel in X 12.54.3+
+    hookedFunnel += hookMethodsIfExists(
+        "com.x.urt.ui.t1", "f", "compose presenter funnel (12.54.3+)",
+        shape = { it.size == 5 && it[0] == java.lang.Integer.TYPE },
+        block = adSuppressorBlock,
+    )
     if (hookedFunnel == 0) {
         hookedFunnel = hookMethodsIfExists(
             "com.x.urt.b", "a", "presenter funnel",
@@ -1019,7 +1025,15 @@ internal object TwitterTimelineFlags {
     fun shouldFilterEntryId(entryId: String): Boolean {
         if (suppressAds) {
             val isAd = entryId.contains("promoted", ignoreCase = true) ||
+                entryId.contains("sponsored", ignoreCase = true) ||
                 entryId.contains("rtb", ignoreCase = true) ||
+                entryId.contains("tweet-detail-promoted", ignoreCase = true) ||
+                entryId.contains("ad-metadata", ignoreCase = true) ||
+                entryId.contains("grok", ignoreCase = true) ||
+                entryId.contains("upsell", ignoreCase = true) ||
+                entryId.contains("premium", ignoreCase = true) ||
+                entryId.contains("subscribe", ignoreCase = true) ||
+                entryId.startsWith("ad-", ignoreCase = true) ||
                 entryId.startsWith("superhero", ignoreCase = true) ||
                 entryId.startsWith("eventsummary", ignoreCase = true) ||
                 entryId.startsWith("main-event-", ignoreCase = true) ||
@@ -1044,10 +1058,28 @@ internal object TwitterTimelineFlags {
     }
 
     fun shouldFilterTimelineItem(item: Any): Boolean {
-        if (!hideDiscoverMore && !hideVideosForYou && !hideWhoToFollow && !hideAiGeneratedPosts) return false
+        if (!suppressAds && !hideDiscoverMore && !hideVideosForYou && !hideWhoToFollow && !hideAiGeneratedPosts) return false
         val entryId = runCatching { XposedHelpers.callMethod(item, "c") as? String }.getOrNull()
             ?: runCatching { XposedHelpers.callMethod(item, "a") as? String }.getOrNull()
         if (entryId != null && shouldFilterEntryId(entryId)) return true
+        if (suppressAds) {
+            val repr = runCatching { item.toString() }.getOrNull()
+            if (repr != null && (
+                    repr.contains("PromotedMetadata", ignoreCase = true) ||
+                        repr.contains("promoted-tweet", ignoreCase = true) ||
+                        repr.contains("sponsored=", ignoreCase = true) ||
+                        repr.contains("adMetadata=", ignoreCase = true) ||
+                        repr.contains("grokUpsell", ignoreCase = true) ||
+                        repr.contains("premiumUpsell", ignoreCase = true) ||
+                        repr.contains("GetPremium", ignoreCase = true) ||
+                        repr.contains("SubscribePrompt", ignoreCase = true)
+                    ) && !repr.contains("PromotedMetadata=null", ignoreCase = true)
+                && !repr.contains("sponsored=false", ignoreCase = true)
+                && !repr.contains("adMetadata=null", ignoreCase = true)
+            ) {
+                return true
+            }
+        }
         if (hideAiGeneratedPosts && item.toString().contains("hasAiGeneratedDisclosure=true")) return true
         return false
     }
