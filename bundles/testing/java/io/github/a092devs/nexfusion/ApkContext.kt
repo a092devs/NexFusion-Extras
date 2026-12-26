@@ -68,6 +68,6 @@ class ApkContext(apkPath: String) : AutoCloseable {
             EnumSet.of(AppAttribute.VERSION_NAME),
             JadxSecurity(JadxSecurityFlag.none())
         )
-        return AppVersion(manifest.parse().versionName.removeSuffix("-SECONDARY").substringBefore("+"))
+        return AppVersion(manifest.parse().versionName.orEmpty().removeSuffix("-SECONDARY").substringBefore("+"))
     }
 }

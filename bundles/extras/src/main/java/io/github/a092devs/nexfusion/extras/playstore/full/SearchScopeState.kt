@@ -3,7 +3,7 @@
 // Copyright (C) 2026 hxreborn and contributors
 // Modified by a092devs for NexFusion Extras, December 2026.
 
-﻿package io.github.a092devs.nexfusion.extras.playstore.full
+package io.github.a092devs.nexfusion.extras.playstore.full
 
 import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationTargetException

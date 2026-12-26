@@ -3,7 +3,7 @@
 // Copyright (C) 2026 hxreborn and contributors
 // Modified by a092devs for NexFusion Extras, December 2026.
 
-﻿package io.github.a092devs.nexfusion.extras.playstore.settings.prefs
+package io.github.a092devs.nexfusion.extras.playstore.settings.prefs
 
 object SearchSortAvailability {
     fun supports(smallestScreenWidthDp: Int): Boolean = smallestScreenWidthDp in 1 until 600
