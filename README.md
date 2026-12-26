@@ -116,6 +116,10 @@ Output `.nxb` bundle: `bundles/extras/build/outputs/bundle/`
 
 ### Upstream Credits
 
+<details>
+<summary><b>View Upstream Credits & Ported Sources</b> — <i>Frameworks & 19 ported app families</i></summary>
+<br>
+
 NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches ported from the community. We gratefully acknowledge every upstream project and contributor:
 
 #### Frameworks & Core Libraries
@@ -131,7 +135,7 @@ NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches p
 | **1DM** | [ginDoki19/GinArena-patch](https://github.com/ginDoki19/GinArena-patch) • [lokesh-sparrow/loki-patches](https://github.com/lokesh-sparrow/loki-patches) |
 | **Adobe Scan** | [ihatenodejs/aidans-patches](https://github.com/ihatenodejs/aidans-patches) |
 | **Amazon Prime Video** | [semicoloncolonel/mobile-morphe-patches](https://github.com/semicoloncolonel/mobile-morphe-patches) |
-| **Crunchyroll** | Crunchyroll-Evolved (Awesome Vaibhav) |
+| **Crunchyroll** | [awesome-vaibhav-07/Crunchyroll-Evolved](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved) |
 | **Facebook** | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) |
 | **Google Play Store** | [hxreborn/playstore-adblock](https://github.com/hxreborn/playstore-adblock) |
 | **Instagram** | [SysAdminDoc/HushGram](https://github.com/SysAdminDoc/HushGram) • [crimera/piko](https://github.com/crimera/piko) • [somilkhan/Eclipse-2](https://github.com/somilkhan/Eclipse-2) |
@@ -148,3 +152,5 @@ NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches p
 | **X (Twitter)** | [crimera/piko](https://github.com/crimera/piko) |
 
 All ported components retain their GPL-3.0 licensing and attribution headers in the corresponding source files.
+
+</details>
