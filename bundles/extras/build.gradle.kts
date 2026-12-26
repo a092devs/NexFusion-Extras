@@ -95,7 +95,7 @@ nexfusionBundle {
 dependencies {
     compileOnly(libs.nexfusion.patcher)
     compileOnly(project(":stub"))
-    compileOnly("androidx.core:core:1.15.0")
+    compileOnly("androidx.core:core:1.20.0")
     implementation(libs.annotation)
     implementation(libs.gson)
     implementation(libs.kotlinx.coroutines.android)
