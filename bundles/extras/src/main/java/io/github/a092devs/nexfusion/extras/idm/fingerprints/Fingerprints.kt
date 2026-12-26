@@ -1,3 +1,7 @@
+// Ported from lokesh-sparrow/loki-patches (GPL-3.0).
+// https://github.com/lokesh-sparrow/loki-patches
+// Modified by a092devs for NexFusion Extras, December 2026.
+
 package io.github.a092devs.nexfusion.extras.idm.fingerprints
 
 import io.github.a092devs.nexfusion.morphe.AccessFlags

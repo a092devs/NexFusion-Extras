@@ -1,3 +1,7 @@
+// Ported from hxreborn/morphe-patches (GPL-3.0).
+// https://github.com/hxreborn/morphe-patches
+// Modified by a092devs for NexFusion Extras, December 2026.
+
 package io.github.a092devs.nexfusion.extras.readera.fingerprints
 
 import io.github.a092devs.nexfusion.morphe.AccessFlags

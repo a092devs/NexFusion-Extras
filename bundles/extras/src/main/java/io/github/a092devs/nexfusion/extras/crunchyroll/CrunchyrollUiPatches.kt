@@ -1,3 +1,7 @@
+// Ported from awesome-vaibhav-07/Crunchyroll-Evolved (GPL-3.0).
+// https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved
+// Modified by a092devs for NexFusion Extras, December 2026.
+
 package io.github.a092devs.nexfusion.extras.crunchyroll
 
 import android.app.Activity
