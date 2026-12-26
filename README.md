@@ -107,28 +107,16 @@ Output `.nxb` bundle: `bundles/extras/build/outputs/bundle/`
 
 ---
 
-## Links & Credits
-
-- **Manager App:** [a092devs/NexFusion](https://github.com/a092devs/NexFusion)
-- **Core Bundle:** [a092devs/Nexfusion-Patches](https://github.com/a092devs/Nexfusion-Patches)
-- **Telegram:** [@NexFusion](https://t.me/NexFusion) • [@a092devs](https://t.me/a092devs)
-- **License:** [GPL-3.0](LICENSE)
-
-### Upstream Credits
+## Upstream Credits
 
 <details>
-<summary><b>View Upstream Credits & Ported Sources</b> — <i>Frameworks & 19 ported app families</i></summary>
+<summary><b>View Upstream & Open-Source Credits</b> — <i>Frameworks & 19 Ported App Sources</i></summary>
 <br>
 
 NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches ported from the community. We gratefully acknowledge every upstream project and contributor:
 
-#### Frameworks & Core Libraries
-- **[LSPosed](https://github.com/LSPosed/LSPosed)** — Core ART runtime hooking framework (`libxposed` API 101/102)
-- **[DexKit](https://luckypray.org/DexKit/en/)** — High-performance DEX bytecode pattern matching and resolution
-- **[Morphe](https://morphe.software)** — Bytecode runtime hook patterns, fingerprint specifications, and shared utilities
-- **[Valenced](https://github.com/Valenced/valenced)** — Discord client mod, plugin/repository manager, and Themes API
+### Ported App Patches
 
-#### Ported App Patches
 | App(s) | Upstream Source |
 |---|---|
 | **1.1.1.1 (WARP+)** | [rushiranpise/morphe-patches](https://github.com/rushiranpise/morphe-patches) |
@@ -151,6 +139,22 @@ NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches p
 | **WPS Office** | [HaiGH-Space/morphe-patches](https://github.com/HaiGH-Space/morphe-patches) |
 | **X (Twitter)** | [crimera/piko](https://github.com/crimera/piko) |
 
+### Frameworks & Core Libraries
+
+- **[LSPosed](https://github.com/LSPosed/LSPosed)** — Core ART runtime hooking framework (`libxposed` API 101/102)
+- **[DexKit](https://luckypray.org/DexKit/en/)** — High-performance DEX bytecode pattern matching and resolution
+- **[Morphe](https://morphe.software)** — Bytecode runtime hook patterns, fingerprint specifications, and shared utilities
+- **[Valenced](https://github.com/Valenced/valenced)** — Discord client mod, plugin/repository manager, and Themes API
+
 All ported components retain their GPL-3.0 licensing and attribution headers in the corresponding source files.
 
 </details>
+
+---
+
+## Links
+
+- **Manager App:** [a092devs/NexFusion](https://github.com/a092devs/NexFusion)
+- **Core Bundle:** [a092devs/Nexfusion-Patches](https://github.com/a092devs/Nexfusion-Patches)
+- **Telegram:** [@NexFusion](https://t.me/NexFusion) • [@a092devs](https://t.me/a092devs)
+- **License:** [GPL-3.0](LICENSE)
