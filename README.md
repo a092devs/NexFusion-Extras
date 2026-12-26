@@ -112,5 +112,39 @@ Output `.nxb` bundle: `bundles/extras/build/outputs/bundle/`
 - **Manager App:** [a092devs/NexFusion](https://github.com/a092devs/NexFusion)
 - **Core Bundle:** [a092devs/Nexfusion-Patches](https://github.com/a092devs/Nexfusion-Patches)
 - **Telegram:** [@NexFusion](https://t.me/NexFusion) • [@a092devs](https://t.me/a092devs)
-- **Upstream Credits:** [LSPosed](https://github.com/LSPosed/LSPosed), [DexKit](https://luckypray.org/DexKit/en/), [Morphe](https://morphe.software), [Valenced](https://github.com/Valenced/valenced)
 - **License:** [GPL-3.0](LICENSE)
+
+### Upstream Credits
+
+NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches ported from the community. We gratefully acknowledge every upstream project and contributor:
+
+#### Frameworks & Core Libraries
+- **[LSPosed](https://github.com/LSPosed/LSPosed)** — Core ART runtime hooking framework (`libxposed` API 101/102)
+- **[DexKit](https://luckypray.org/DexKit/en/)** — High-performance DEX bytecode pattern matching and resolution
+- **[Morphe](https://morphe.software)** — Bytecode runtime hook patterns, fingerprint specifications, and shared utilities
+- **[Valenced](https://github.com/Valenced/valenced)** — Discord client mod, plugin/repository manager, and Themes API
+
+#### Ported App Patches
+| App(s) | Upstream Source |
+|---|---|
+| **1.1.1.1 (WARP+)** | [rushiranpise/morphe-patches](https://github.com/rushiranpise/morphe-patches) |
+| **1DM** | [ginDoki19/GinArena-patch](https://github.com/ginDoki19/GinArena-patch) • [lokesh-sparrow/loki-patches](https://github.com/lokesh-sparrow/loki-patches) |
+| **Adobe Scan** | [ihatenodejs/aidans-patches](https://github.com/ihatenodejs/aidans-patches) |
+| **Amazon Prime Video** | [semicoloncolonel/mobile-morphe-patches](https://github.com/semicoloncolonel/mobile-morphe-patches) |
+| **Crunchyroll** | Crunchyroll-Evolved (Awesome Vaibhav) |
+| **Facebook** | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) |
+| **Google Play Store** | [hxreborn/playstore-adblock](https://github.com/hxreborn/playstore-adblock) |
+| **Instagram** | [SysAdminDoc/HushGram](https://github.com/SysAdminDoc/HushGram) • [crimera/piko](https://github.com/crimera/piko) • [somilkhan/Eclipse-2](https://github.com/somilkhan/Eclipse-2) |
+| **JioHotstar** | [vippium/brokenn-patches](https://github.com/vippium/brokenn-patches) |
+| **LinkedIn** | [heyymichii/michii-patches](https://github.com/heyymichii/michii-patches) |
+| **NokoPrint** | [kveld9/kveld-extra-morphe-patches](https://github.com/kveld9/kveld-extra-morphe-patches) |
+| **Pinterest** | [browzomje/browzomje-patches](https://github.com/browzomje/browzomje-patches) |
+| **Proton VPN** | [hxreborn/morphe-patches](https://github.com/hxreborn/morphe-patches) |
+| **ReadEra** | [hxreborn/morphe-patches](https://github.com/hxreborn/morphe-patches) |
+| **SofaScore** | [heval99/Heval-Morphe-Patches](https://github.com/heval99/Heval-Morphe-Patches) |
+| **TikTok / TikTok Lite** | [kveld9/kveld-extra-morphe-patches](https://github.com/kveld9/kveld-extra-morphe-patches) |
+| **Truecaller** | [heval99/Heval-Morphe-Patches](https://github.com/heval99/Heval-Morphe-Patches) |
+| **WPS Office** | [HaiGH-Space/morphe-patches](https://github.com/HaiGH-Space/morphe-patches) |
+| **X (Twitter)** | [crimera/piko](https://github.com/crimera/piko) |
+
+All ported components retain their GPL-3.0 licensing and attribution headers in the corresponding source files.

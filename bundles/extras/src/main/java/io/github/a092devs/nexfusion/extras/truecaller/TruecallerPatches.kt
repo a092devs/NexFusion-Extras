@@ -1,3 +1,8 @@
+// Ported from heval99/Heval-Morphe-Patches (GPL-3.0).
+// https://github.com/heval99/Heval-Morphe-Patches
+// Copyright (C) 2026 heval99 and contributors
+// Modified by a092devs for NexFusion Extras, December 2026.
+
 package io.github.a092devs.nexfusion.extras.truecaller
 
 import android.app.Activity

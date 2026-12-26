@@ -1,3 +1,7 @@
+// Ported from ihatenodejs/aidans-patches (GPL-3.0).
+// https://github.com/ihatenodejs/aidans-patches
+// Modified by a092devs for NexFusion Extras, December 2026.
+
 package io.github.a092devs.nexfusion.extras.adobescan
 
 import android.app.Activity

@@ -1,3 +1,7 @@
+// Ported from semicoloncolonel/mobile-morphe-patches (GPL-3.0).
+// https://github.com/semicoloncolonel/mobile-morphe-patches
+// Modified by a092devs for NexFusion Extras, December 2026.
+
 package io.github.a092devs.nexfusion.extras.primevideo
 
 import android.content.ContentResolver
