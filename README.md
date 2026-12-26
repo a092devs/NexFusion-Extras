@@ -110,7 +110,7 @@ Output `.nxb` bundle: `bundles/extras/build/outputs/bundle/`
 ## Upstream Credits
 
 <details>
-<summary><b>View Upstream & Open-Source Credits</b> — <i>Frameworks & 19 Ported App Sources</i></summary>
+<summary><b>View Upstream & Open-Source Credits</b> — <i>Frameworks & 17 Ported App Sources</i></summary>
 <br>
 
 NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches ported from the community. We gratefully acknowledge every upstream project and contributor:
@@ -120,7 +120,7 @@ NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches p
 | App(s) | Upstream Source |
 |---|---|
 | **1.1.1.1 (WARP+)** | [rushiranpise/morphe-patches](https://github.com/rushiranpise/morphe-patches) |
-| **1DM** | [ginDoki19/GinArena-patch](https://github.com/ginDoki19/GinArena-patch) • [lokesh-sparrow/loki-patches](https://github.com/lokesh-sparrow/loki-patches) |
+| **1DM** | [lokesh-sparrow/loki-patches](https://github.com/lokesh-sparrow/loki-patches) |
 | **Adobe Scan** | [ihatenodejs/aidans-patches](https://github.com/ihatenodejs/aidans-patches) |
 | **Amazon Prime Video** | [semicoloncolonel/mobile-morphe-patches](https://github.com/semicoloncolonel/mobile-morphe-patches) |
 | **Crunchyroll** | [awesome-vaibhav-07/Crunchyroll-Evolved](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved) |
@@ -129,12 +129,10 @@ NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches p
 | **Instagram** | [SysAdminDoc/HushGram](https://github.com/SysAdminDoc/HushGram) • [crimera/piko](https://github.com/crimera/piko) • [somilkhan/Eclipse-2](https://github.com/somilkhan/Eclipse-2) |
 | **JioHotstar** | [vippium/brokenn-patches](https://github.com/vippium/brokenn-patches) |
 | **LinkedIn** | [heyymichii/michii-patches](https://github.com/heyymichii/michii-patches) |
-| **NokoPrint** | [kveld9/kveld-extra-morphe-patches](https://github.com/kveld9/kveld-extra-morphe-patches) |
 | **Pinterest** | [browzomje/browzomje-patches](https://github.com/browzomje/browzomje-patches) |
 | **Proton VPN** | [hxreborn/morphe-patches](https://github.com/hxreborn/morphe-patches) |
 | **ReadEra** | [hxreborn/morphe-patches](https://github.com/hxreborn/morphe-patches) |
 | **SofaScore** | [heval99/Heval-Morphe-Patches](https://github.com/heval99/Heval-Morphe-Patches) |
-| **TikTok / TikTok Lite** | [kveld9/kveld-extra-morphe-patches](https://github.com/kveld9/kveld-extra-morphe-patches) |
 | **Truecaller** | [heval99/Heval-Morphe-Patches](https://github.com/heval99/Heval-Morphe-Patches) |
 | **WPS Office** | [HaiGH-Space/morphe-patches](https://github.com/HaiGH-Space/morphe-patches) |
 | **X (Twitter)** | [crimera/piko](https://github.com/crimera/piko) |
