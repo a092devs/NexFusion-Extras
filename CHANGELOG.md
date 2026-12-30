@@ -4,6 +4,12 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.79
+
+- **New App**
+  - **Facebook Lite** (`544.0.0.11.106`): Added 10 runtime patches adapted from `facebook-lite-morphe`, including sponsored content/reels hiding, system font support, external browser links, video controls/downloads/auto-next, profile redirects, and launcher/in-app settings overlay
+  - Contributed by [@Fexture69](https://github.com/Fexture69) ([PR #35](https://github.com/a092devs/NexFusion-Extras/pull/35))
+
 ## 1.0.78
 
 - **entinyGram**
