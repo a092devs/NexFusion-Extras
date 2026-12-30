@@ -33,9 +33,9 @@ private fun PatchExecutor.prepareFacebookLiteStrict(): Boolean {
     FacebookLiteRuntime.ensure(classLoader, appContext)
     val found = FacebookLiteRuntime.versionName(appContext)
     if (found != FacebookLiteRuntime.SUPPORTED_VERSION) {
-        reportUnsupported(
-            "Supports only Facebook Lite ${FacebookLiteRuntime.SUPPORTED_VERSION}, not ${found ?: "unknown"}",
-        )
+        io.github.a092devs.nexfusion.PatcherLog.error {
+            "Facebook Lite: supports only ${FacebookLiteRuntime.SUPPORTED_VERSION}, not ${found ?: "unknown"}"
+        }
         return false
     }
     return true

@@ -8,6 +8,7 @@ import io.github.a092devs.nexfusion.extras.alarmy.AlarmyPatches
 import io.github.a092devs.nexfusion.extras.apkmirrorinstaller.APKMirrorInstallerPatches
 import io.github.a092devs.nexfusion.extras.batteryguru.BatteryGuruPatches
 import io.github.a092devs.nexfusion.extras.brave.BravePatches
+import io.github.a092devs.nexfusion.extras.chesscom.ChessComPatches
 import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
@@ -99,6 +100,13 @@ class ExtrasPatches : PatchBundle {
                 appName = "Brave Browser",
                 packageName = "com.brave.browser",
                 patches = BravePatches,
+            ),
+            AppPatchInfo(
+                appName = "Chess.com",
+                packageName = "com.chess",
+                patches = ChessComPatches,
+                targets = listOf(AppTarget("4.10.40-googleplay")),
+                appIconColor = 0x81B64C,
             ),
             AppPatchInfo(
                 appName = "Cherrygram",

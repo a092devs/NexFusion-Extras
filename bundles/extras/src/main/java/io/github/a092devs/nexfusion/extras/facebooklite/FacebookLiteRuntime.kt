@@ -119,9 +119,9 @@ internal object FacebookLiteRuntime {
             }
         }
         runCatching { XposedBridge.hookAllMethods(x083, "loadClass", callback) }
-            .onFailure { PatcherLog.warn(it) { "Facebook Lite: X.083.loadClass hook failed" } }
+            .onFailure { PatcherLog.info(it) { "Facebook Lite: X.083.loadClass hook failed" } }
         runCatching { XposedBridge.hookAllMethods(x083, "findClass", callback) }
-            .onFailure { PatcherLog.warn(it) { "Facebook Lite: X.083.findClass hook failed" } }
+            .onFailure { PatcherLog.info(it) { "Facebook Lite: X.083.findClass hook failed" } }
         // Classes can also be defined directly through the static DexFile.loadClass helper.
         runCatching { XposedBridge.hookAllMethods(x083, "A02", callback) }
             .onFailure { PatcherLog.info(it) { "Facebook Lite: X.083.A02 hook skipped" } }
@@ -267,7 +267,7 @@ internal object FacebookLiteRuntime {
                 field.set(application, wrapped)
                 PatcherLog.state { "Facebook Lite: base context wrapped for the chosen font scale" }
             }
-        }.onFailure { PatcherLog.warn(it) { "Facebook Lite: font scale could not be applied" } }
+        }.onFailure { PatcherLog.info(it) { "Facebook Lite: font scale could not be applied" } }
     }
 
     private fun installSettingsTriggers() {

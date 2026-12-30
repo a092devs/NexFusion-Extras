@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_no_ads">विज्ञापन हटाएँ</string>
+    <string name="patch_desc_no_ads">बैनर, फ़ुल-स्क्रीन, गेम-ओवर विज्ञापन और Remove Ads लिंक बंद करता है।</string>
+    <string name="patch_name_disable_flag_secure">FLAG_SECURE बंद करें</string>
+    <string name="patch_desc_disable_flag_secure">सभी स्क्रीन पर स्क्रीनशॉट और स्क्रीन रिकॉर्डिंग की अनुमति देता है।</string>
+    <string name="patch_name_unlock_premium_and_puzzles">प्रीमियम और पज़ल्स अनलॉक करें</string>
+    <string name="patch_desc_unlock_premium_and_puzzles">लेसन, ड्रिल्स, पज़ल्स, इनसाइट्स और थीम्स के लिए क्लाइंट-साइड Diamond स्तर अनलॉक करता है।</string>
+    <string name="patch_name_unlock_all_themes">सभी थीम्स अनलॉक करें</string>
+    <string name="patch_desc_unlock_all_themes">More -&gt; Theme में सभी बोर्ड थीम्स, पीस सेट्स और साउंड सेट्स अनलॉक करता है।</string>
+    <string name="patch_name_unlock_all_bots">सभी बॉट्स अनलॉक करें</string>
+    <string name="patch_desc_unlock_all_bots">Versus Bots में प्रीमियम बॉट्स सहित सभी बॉट्स अनलॉक करता है।</string>
+    <string name="patch_name_unlimited_play_coach">अनलिमिटेड Play Coach</string>
+    <string name="patch_desc_unlimited_play_coach">Play Coach पर दैनिक मुफ़्त गेम की सीमा हटाता है।</string>
+    <string name="patch_name_unlimited_analysis">अनलिमिटेड विश्लेषण</string>
+    <string name="patch_desc_unlimited_analysis">अनलिमिटेड Game Review और विश्लेषण अनुमतियाँ अनलॉक करता है।</string>
+    <string name="patch_name_stockfish_engine">Stockfish इंजन</string>
+    <string name="patch_desc_stockfish_engine">विश्लेषण और समाप्त गेम्स में बेस्ट-मूव तीर और ईवैल बार दिखाता है (स्थानीय Stockfish न होने पर Lichess Cloud Eval का उपयोग करता है)।</string>
+    <string name="patch_name_arrows_in_games">गेम्स में तीर (Arrows)</string>
+    <string name="patch_desc_arrows_in_games">गेम्स में बोर्ड पर तीर खींचने और स्क्वायर मार्क करने के नियंत्रण जोड़ता है।</string>
+    <string name="patch_name_all_square_coordinates">सभी स्क्वायर निर्देशांक</string>
+    <string name="patch_desc_all_square_coordinates">बोर्ड के हर स्क्वायर पर हल्के a1-h8 निर्देशांक दिखाता है।</string>
+</resources>

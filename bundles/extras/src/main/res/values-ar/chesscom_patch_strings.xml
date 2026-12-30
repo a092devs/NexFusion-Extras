@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_no_ads">إزالة الإعلانات</string>
+    <string name="patch_desc_no_ads">يعطّل إعلانات البانر وملء الشاشة ونهاية المباراة وروابط إزالة الإعلانات.</string>
+    <string name="patch_name_disable_flag_secure">تعطيل FLAG_SECURE</string>
+    <string name="patch_desc_disable_flag_secure">يسمح بالتقاط لقطات الشاشة وتسجيل الشاشة في جميع الشاشات.</string>
+    <string name="patch_name_unlock_premium_and_puzzles">فتح بريميوم والألغاز</string>
+    <string name="patch_desc_unlock_premium_and_puzzles">يحاكي اشتراك Diamond محلياً للدروس والتمارين والألغاز والإحصائيات والسمات.</string>
+    <string name="patch_name_unlock_all_themes">فتح جميع السمات</string>
+    <string name="patch_desc_unlock_all_themes">يفتح جميع سمات الرقعة وأطقم القطع والأصوات في المزيد -&gt; السمة.</string>
+    <string name="patch_name_unlock_all_bots">فتح جميع البوتات</string>
+    <string name="patch_desc_unlock_all_bots">يفتح جميع البوتات في اللعب ضد البوتات، بما في ذلك بوتات بريميوم.</string>
+    <string name="patch_name_unlimited_play_coach">مدرب لعب غير محدود</string>
+    <string name="patch_desc_unlimited_play_coach">يزيل الحد اليومي المجاني للمباريات مع مدرب اللعب.</string>
+    <string name="patch_name_unlimited_analysis">تحليل غير محدود</string>
+    <string name="patch_desc_unlimited_analysis">يفتح مراجعة المباريات والتحليل غير المحدود.</string>
+    <string name="patch_name_stockfish_engine">محرك Stockfish</string>
+    <string name="patch_desc_stockfish_engine">يعرض أسهم أفضل نقلة وشريط التقييم في التحليل والمباريات المنتهية (يستخدم Lichess Cloud Eval عند عدم توفر Stockfish المحلي).</string>
+    <string name="patch_name_arrows_in_games">الأسهم في المباريات</string>
+    <string name="patch_desc_arrows_in_games">يضيف أدوات رسم الأسهم وتحديد المربعات على الرقعة أثناء المباريات.</string>
+    <string name="patch_name_all_square_coordinates">إحداثيات جميع المربعات</string>
+    <string name="patch_desc_all_square_coordinates">يعرض إحداثيات a1-h8 خفيفة على كل مربع من مربعات الرقعة.</string>
+</resources>

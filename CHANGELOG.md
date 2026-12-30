@@ -4,6 +4,20 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.80
+
+- **New App**
+  - **Chess.com** (`4.10.40-googleplay`): Added 10 runtime patches ported from `Showshin/Showshin-Patches`:
+    - **No ads** & **Disable `FLAG_SECURE`**
+    - **Unlock Premium & Puzzles** (client-side Diamond tier)
+    - **Unlock all bots** & **Unlock all themes**
+    - **Unlimited Play Coach** & **Unlimited analysis** (Game Review)
+    - **Stockfish engine** (with Lichess Cloud Eval fallback)
+    - **Arrows in games** & **All-square coordinates**
+- **Fixes & Docs**
+  - **Facebook Lite**: Fixed Kotlin compilation issues from PR #35
+  - Updated `README.md` with Facebook Lite and Chess.com
+
 ## 1.0.79
 
 - **New App**

@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_no_ads">No ads</string>
+    <string name="patch_desc_no_ads">Disables banner, full-screen, and game-over ads and Remove Ads links.</string>
+    <string name="patch_name_disable_flag_secure">Disable FLAG_SECURE</string>
+    <string name="patch_desc_disable_flag_secure">Allows screenshots and screen recording across all screens.</string>
+    <string name="patch_name_unlock_premium_and_puzzles">Unlock Premium &amp; Puzzles</string>
+    <string name="patch_desc_unlock_premium_and_puzzles">Spoofs client-side Premium tier to Diamond for lessons, drills, puzzles, insights, and themes.</string>
+    <string name="patch_name_unlock_all_themes">Unlock all themes</string>
+    <string name="patch_desc_unlock_all_themes">Unlocks all board themes, piece sets, and sound sets in More -&gt; Theme.</string>
+    <string name="patch_name_unlock_all_bots">Unlock all bots</string>
+    <string name="patch_desc_unlock_all_bots">Unlocks all bots in Versus Bots, including Premium-only bots.</string>
+    <string name="patch_name_unlimited_play_coach">Unlimited Play Coach</string>
+    <string name="patch_desc_unlimited_play_coach">Removes the daily free game limit on Play Coach.</string>
+    <string name="patch_name_unlimited_analysis">Unlimited analysis</string>
+    <string name="patch_desc_unlimited_analysis">Unlocks unlimited Game Review and analysis permissions.</string>
+    <string name="patch_name_stockfish_engine">Stockfish engine</string>
+    <string name="patch_desc_stockfish_engine">Shows best-move arrows and eval bar in analysis and finished games (uses Lichess Cloud Eval if native Stockfish is absent).</string>
+    <string name="patch_name_arrows_in_games">Arrows in games</string>
+    <string name="patch_desc_arrows_in_games">Adds board arrow drawing and square marking controls in games.</string>
+    <string name="patch_name_all_square_coordinates">All-square coordinates</string>
+    <string name="patch_desc_all_square_coordinates">Shows subtle a1-h8 coordinates on every square of the board.</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="patch_name_no_ads">去除广告</string>
+    <string name="patch_desc_no_ads">禁用横幅、全屏、对局结束广告以及移除广告链接。</string>
+    <string name="patch_name_disable_flag_secure">禁用 FLAG_SECURE</string>
+    <string name="patch_desc_disable_flag_secure">允许在所有界面进行截图和录屏。</string>
+    <string name="patch_name_unlock_premium_and_puzzles">解锁高级版与谜题</string>
+    <string name="patch_desc_unlock_premium_and_puzzles">在客户端模拟 Diamond 会员等级，用于课程、训练、谜题、分析和主题。</string>
+    <string name="patch_name_unlock_all_themes">解锁所有主题</string>
+    <string name="patch_desc_unlock_all_themes">解锁 更多 -&gt; 主题 中的所有棋盘主题、棋子样式和音效。</string>
+    <string name="patch_name_unlock_all_bots">解锁所有机器人</string>
+    <string name="patch_desc_unlock_all_bots">解锁对战机器人中的所有机器人，包括仅限高级版的机器人。</string>
+    <string name="patch_name_unlimited_play_coach">无限 Play Coach</string>
+    <string name="patch_desc_unlimited_play_coach">移除 Play Coach 每日免费对局次数限制。</string>
+    <string name="patch_name_unlimited_analysis">无限复盘分析</string>
+    <string name="patch_desc_unlimited_analysis">解锁无限对局复盘（Game Review）与分析权限。</string>
+    <string name="patch_name_stockfish_engine">Stockfish 引擎</string>
+    <string name="patch_desc_stockfish_engine">在分析和已结束的对局中显示最佳走法箭头和评估条（无本地 Stockfish 时自动使用 Lichess Cloud Eval）。</string>
+    <string name="patch_name_arrows_in_games">对局箭头标记</string>
+    <string name="patch_desc_arrows_in_games">在对局中添加棋盘画箭头和格子标记控制按钮。</string>
+    <string name="patch_name_all_square_coordinates">全棋格坐标</string>
+    <string name="patch_desc_all_square_coordinates">在棋盘的每个格子上显示柔和的 a1-h8 坐标。</string>
+</resources>
