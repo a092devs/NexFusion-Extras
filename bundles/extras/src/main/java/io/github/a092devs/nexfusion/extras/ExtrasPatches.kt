@@ -12,6 +12,7 @@ import io.github.a092devs.nexfusion.extras.cloudflare.CloudflareWarpPatches
 import io.github.a092devs.nexfusion.extras.crunchyroll.CrunchyrollPatches
 import io.github.a092devs.nexfusion.extras.discord.DiscordPatches
 import io.github.a092devs.nexfusion.extras.facebook.FacebookPatches
+import io.github.a092devs.nexfusion.extras.facebooklite.FacebookLitePatches
 import io.github.a092devs.nexfusion.extras.idm.IDMPatches
 import io.github.a092devs.nexfusion.extras.instagram.InstagramPatches
 import io.github.a092devs.nexfusion.extras.jiohotstar.JioHotstarPatches
@@ -158,6 +159,13 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.facebook.katana",
                 patches = FacebookPatches,
                 targets = listOf(AppTarget("591.1.0.61.56")),
+            ),
+            AppPatchInfo(
+                appName = "Facebook Lite",
+                packageName = "com.facebook.lite",
+                patches = FacebookLitePatches,
+                targets = listOf(AppTarget("544.0.0.11.106")),
+                appIconColor = 0x1877F2,
             ),
             AppPatchInfo(
                 appName = "ForkClient",

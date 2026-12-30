@@ -1,0 +1,21 @@
+Ported material: the Facebook Lite extension code under app/fblite/extension
+(app/fblite/extension/settings, video, hideads544 and feedfont) comes from
+
+  israfilbd/facebook-lite-morphe (v1.7.2, GPL-3.0)
+  https://github.com/israfilbd/facebook-lite-morphe
+
+with credit to ToThangGTVT/morphe-fb-lite (upstream of facebook-lite-morphe).
+
+Modifications for NexFusion, December 2026:
+- App classes are resolved through Host.appClassLoader() instead of the extension's
+  own class loader, because a NexFusion bundle is loaded by a separate ClassLoader.
+- MorpheSettings.wrapBaseContext no longer calls the removed clone-install patch;
+  MorpheSettings isEnabled honours SafeModeGuard.
+- PatchedFeatures gates the sponsored-reels/stories switches on the hide-ads patch.
+- The clone package was not ported (NexFusion patches the stock app in place).
+- X.155 / X.0eI class shadowing and the attachBaseContext smali injection are replaced
+  by runtime hooks in io.github.a092devs.nexfusion.extras.facebooklite.
+- feedfont/SystemRasterizer.java is the runtime port of feedfont's X.$0eI shadow class;
+  feedfont/OriginalRasterizer.java loads the app's own rasterizer for fallback glyphs.
+
+All ported code keeps the GPL-3.0 license of the source repository.
