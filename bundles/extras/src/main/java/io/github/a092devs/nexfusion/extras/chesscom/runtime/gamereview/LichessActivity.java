@@ -43,6 +43,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 
+import io.github.a092devs.nexfusion.extras.chesscom.runtime.OverlayDialog;
 import io.github.a092devs.nexfusion.extras.chesscom.runtime.UiKit;
 import io.github.a092devs.nexfusion.extras.chesscom.runtime.Utils;
 import io.github.a092devs.nexfusion.extras.chesscom.runtime.misc.Network;
@@ -58,7 +59,119 @@ public final class LichessActivity extends Activity {
     private static final String EXTRA_PGN = "morphe_pgn";
 
     static void open(Context context, String pgn) {
-        Utils.startScreen(context, new Intent(context, LichessActivity.class).putExtra(EXTRA_PGN, pgn));
+        if (context == null) return;
+        Intent intent = new Intent(context, LichessActivity.class).putExtra(EXTRA_PGN, pgn);
+        if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            context.startActivity(intent);
+        } catch (Throwable throwable) {
+            Utils.logError("The app's manifest has no " + LichessActivity.class.getName()
+                + "; showing Lichess in a dialog", throwable);
+            Activity activity = context instanceof Activity ? (Activity) context : Utils.topActivity();
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                new LichessDialog(activity, pgn).open();
+            } else {
+                Utils.toast("Could not open Lichess");
+            }
+        }
+    }
+
+    private static final class LichessDialog extends OverlayDialog {
+        private final String pgn;
+        private WebView dialogWeb;
+
+        LichessDialog(Activity activity, String pgn) {
+            super(activity);
+            this.pgn = pgn;
+        }
+
+        void open() {
+            Context ctx = getContext();
+            int bg = UiKit.bg();
+            int barBg = UiKit.surface();
+
+            LinearLayout root = new LinearLayout(ctx);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(bg);
+
+            LinearLayout bar = new LinearLayout(ctx);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setBackgroundColor(barBg);
+            bar.setPadding(Utils.dp(12), Utils.dp(8), Utils.dp(12), Utils.dp(8));
+            bar.addView(UiKit.backButton(ctx, this::dismiss));
+
+            TextView title = new TextView(ctx);
+            title.setText("Lichess");
+            title.setTextColor(TEXT);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tp.setMarginStart(Utils.dp(10));
+            bar.addView(title, tp);
+            root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            ProgressBar prog = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
+            prog.setIndeterminate(true);
+            prog.setIndeterminateTintList(ColorStateList.valueOf(Accent.current() | 0xFF000000));
+            root.addView(prog, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Utils.dp(2)));
+
+            FrameLayout content = new FrameLayout(ctx);
+            dialogWeb = new WebView(ctx);
+            dialogWeb.setBackgroundColor(bg);
+            WebSettings settings = dialogWeb.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            dialogWeb.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri uri = request.getUrl();
+                    String host = uri.getHost();
+                    if (host != null && (host.equals("lichess.org") || host.endsWith(".lichess.org"))) return false;
+                    try { ctx.startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Throwable ignored) {}
+                    return true;
+                }
+            });
+            dialogWeb.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onProgressChanged(WebView view, int newProgress) {
+                    prog.setIndeterminate(false);
+                    prog.setProgress(newProgress);
+                    prog.setVisibility(newProgress >= 100 ? View.INVISIBLE : View.VISIBLE);
+                }
+            });
+            content.addView(dialogWeb, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            TextView st = new TextView(ctx);
+            st.setText(pgn == null ? Strings.t("No game to review") : Strings.t("Importing your game to Lichess…"));
+            st.setTextColor(TEXT_SECONDARY);
+            st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            st.setGravity(Gravity.CENTER);
+            content.addView(st, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            showFullScreen(root);
+            if (pgn != null) {
+                new Thread(() -> {
+                    String url = importGame(pgn);
+                    root.post(() -> {
+                        if (dialogWeb == null) return;
+                        st.setVisibility(View.GONE);
+                        dialogWeb.loadUrl(url);
+                    });
+                }, "LichessImportDialog").start();
+            } else {
+                prog.setVisibility(View.INVISIBLE);
+            }
+        }
+
+        @Override
+        protected void onDismissed() {
+            if (dialogWeb != null) {
+                dialogWeb.destroy();
+                dialogWeb = null;
+            }
+        }
     }
 
     private static final int TEXT = UiKit.TEXT;

@@ -231,6 +231,8 @@ final class FlowBridge {
     static void resume(Object callerCont, Throwable failure) {
         if (callerCont == null) return;
         try {
+            Object job = findJob(contextOf(callerCont));
+            if (isCompleted(job)) return;
             Object target = callerCont;
             try {
                 Method intercepted = callerCont.getClass().getMethod("intercepted");
@@ -249,6 +251,11 @@ final class FlowBridge {
             resumeWith.setAccessible(true);
             resumeWith.invoke(target, value);
         } catch (Throwable t) {
+            Throwable cause = t instanceof InvocationTargetException ? t.getCause() : t;
+            if (cause instanceof IllegalStateException && cause.getMessage() != null
+                    && cause.getMessage().contains("already complete")) {
+                return;
+            }
             Log.e(TAG, "Failed to resume the review collector", t);
         }
     }
@@ -313,6 +320,17 @@ final class FlowBridge {
         if (job == null) return false;
         try {
             Method m = job.getClass().getMethod("isCancelled");
+            m.setAccessible(true);
+            return (Boolean) m.invoke(job);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    static boolean isCompleted(Object job) {
+        if (job == null) return false;
+        try {
+            Method m = job.getClass().getMethod("isCompleted");
             m.setAccessible(true);
             return (Boolean) m.invoke(job);
         } catch (Throwable t) {

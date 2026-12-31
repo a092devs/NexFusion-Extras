@@ -4,6 +4,13 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.81
+
+- **Chess.com**
+  - Fixed Game Review interception, analysis crash, and Lichess overlay fallback
+  - Fixed local premium unlock, added offline Lichess puzzles, and enabled Stockfish by default
+  - Added **More → NexFusion Patches** settings menu, streamlined options, and polished popup styling
+
 ## 1.0.80
 
 - **New App**

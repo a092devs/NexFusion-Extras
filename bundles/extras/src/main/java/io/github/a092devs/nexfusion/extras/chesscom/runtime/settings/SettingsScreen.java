@@ -441,15 +441,15 @@ public final class SettingsScreen extends ContextWrapper {
                     remainingCount++;
                 }
             }
-            if (!items.isEmpty() || GRP_SUPPORT.equals(def[0])) grouped.put(def[0], items);
+            if (!items.isEmpty()) grouped.put(def[0], items);
         }
-        // Any feature not listed in GROUP_DEFS still appears under Connect & Support so nothing is ever hidden.
+        // Any feature not listed in GROUP_DEFS still appears under Other features so nothing is ever hidden.
         for (Features.Feature f : patched) {
             if (!placed.contains(f.id)) {
-                List<Features.Feature> sup = grouped.get(GRP_SUPPORT);
+                List<Features.Feature> sup = grouped.get("Other");
                 if (sup == null) {
                     sup = new ArrayList<>();
-                    grouped.put(GRP_SUPPORT, sup);
+                    grouped.put("Other", sup);
                 }
                 sup.add(f);
                 remainingCount++;
@@ -701,17 +701,6 @@ public final class SettingsScreen extends ContextWrapper {
             for (Features.Feature feature : items) {
                 group.addView(divider(0));
                 group.addView(featureRow(feature));
-            }
-            if (GRP_SUPPORT.equals(groupKey)) {
-                group.addView(divider(0));
-                group.addView(supportActionRow(UiKit.starIcon(this, 18, accent),
-                    "Give a star", "a092devs/NexFusion-Extras", () -> browse(UiKit.REPO_URL)));
-                group.addView(divider(0));
-                group.addView(supportActionRow(UiKit.glyph(this, "glyph_circle_block_megaphone", accent),
-                    "Report a bug", "Send a bug report via GitHub Issues.", () -> open(Features.PAGE_REPORT_BUG)));
-                group.addView(divider(0));
-                group.addView(supportActionRow(UiKit.sparkleIcon(this, 18, accent),
-                    "Request a feature", "Suggest a new feature via GitHub Issues.", () -> open(Features.PAGE_REQUEST_FEATURE)));
             }
         }
         return group;
@@ -1687,11 +1676,6 @@ public final class SettingsScreen extends ContextWrapper {
                     found.addView(caption("+" + (brilliants.moves.size() - shown) + " " + Strings.t("more")));
                 }
             }
-            LinearLayout report = card();
-            list.addView(report, cardParams(8));
-            report.addView(actionRow("Report a wrong mark",
-                "Opens a GitHub issue with the game and the move.",
-                () -> browse(REPORT_BRILLIANT)));
             list.addView(caption(brilliants.games > 0
                 ? "Read from the reviews saved on this phone."
                 : "None yet: a reviewed game can show one here."));

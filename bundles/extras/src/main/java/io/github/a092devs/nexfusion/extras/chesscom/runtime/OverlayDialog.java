@@ -9,11 +9,14 @@ import android.app.Application;
 import android.app.Dialog;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 /**
  * A screen in a full-screen dialog over the activity in front. A root mount bind-mounts the
@@ -26,21 +29,42 @@ public abstract class OverlayDialog extends Dialog {
     private Application.ActivityLifecycleCallbacks lifecycle;
 
     protected OverlayDialog(Activity owner) {
-        super(owner);
+        super(owner, android.R.style.Theme_Material_Dialog_NoActionBar);
         this.owner = owner;
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
     }
 
-    /** Fills the screen with the view and shows the dialog. */
+    /** Shows the content inside a NexFusion-style rounded, padded popup card over the activity. */
     protected void showFullScreen(View content) {
+        FrameLayout wrapper = new FrameLayout(owner);
+        int padH = Utils.dp(16);
+        int padV = Utils.dp(24);
+        wrapper.setPadding(padH, padV, padH, padV);
+
+        FrameLayout card = new FrameLayout(owner);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(UiKit.bg());
+        bg.setCornerRadius(Utils.dp(24));
+        bg.setStroke(Utils.dp(1), UiKit.line());
+        card.setBackground(bg);
+        card.setClipToOutline(true);
+        card.setPadding(0, Utils.dp(4), 0, Utils.dp(4));
+        card.addView(content, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
+        wrapper.addView(card, cardLp);
+
         Window window = getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(0.6f);
+            window.setDimAmount(0.65f);
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
-        setContentView(content);
+        setContentView(wrapper);
         watchOwner();
         show();
     }

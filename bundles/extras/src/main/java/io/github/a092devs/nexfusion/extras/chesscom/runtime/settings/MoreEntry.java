@@ -38,6 +38,11 @@ public final class MoreEntry {
         return id != 0 ? id : android.R.drawable.ic_menu_preferences;
     }
 
+    public static void setTargetKey(Object targetKey) {
+        key = targetKey;
+        looked = true;
+    }
+
     /** The SHOWSHIN_PATCHES key, or null when the patch could not add it. */
     @SuppressWarnings({"rawtypes", "unchecked"})
     static Object key() {
@@ -59,16 +64,19 @@ public final class MoreEntry {
         try {
             Object ourKey = key();
             if (ourKey == null) return items;
+            String targetName = ourKey instanceof Enum ? ((Enum<?>) ourKey).name() : KEY;
             Class<?> rowClass = null;
+            List result = new ArrayList(items.size() + 1);
             for (Object item : items) {
                 String printed = String.valueOf(item);
-                if (printed.startsWith(ROW_PRINT + "key=" + KEY + ",")) return items;
                 if (rowClass == null && printed.startsWith(ROW_PRINT)) rowClass = item.getClass();
+                if (!printed.startsWith(ROW_PRINT + "key=" + targetName + ",")) {
+                    result.add(item);
+                }
             }
             if (rowClass == null) return items;
             Object row = row(rowClass, ourKey);
             if (row != null) {
-                List result = new ArrayList(items);
                 result.add(0, row);
                 return result;
             }
@@ -128,8 +136,11 @@ public final class MoreEntry {
     }
 
     /** A tapped More row; true when it was ours. */
-    public static boolean onClick(Object key) {
-        if (!(key instanceof Enum) || !KEY.equals(((Enum<?>) key).name())) return false;
+    public static boolean onClick(Object clickedKey) {
+        Object ourKey = key();
+        if (clickedKey == null || (clickedKey != ourKey && (!(clickedKey instanceof Enum) || !KEY.equals(((Enum<?>) clickedKey).name())))) {
+            return false;
+        }
         Context context = Utils.resumedActivity();
         if (context == null) context = Utils.context();
         if (context == null) return true;

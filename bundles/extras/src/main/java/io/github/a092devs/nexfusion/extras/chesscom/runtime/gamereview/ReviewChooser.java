@@ -109,30 +109,35 @@ public final class ReviewChooser {
         if (prefs != null && mode != null) prefs.edit().putString(PREF_LAST_REVIEWER, mode.name()).apply();
     }
 
+    public static boolean intercept(Object first, Object second, Object third) {
+        return intercept(null, first, second, third);
+    }
+
     /**
      * Called first thing by navigate(activity, directions) and show(router, direction,
      * fragmentManager), with their first three registers. True when the call was held back.
      */
-    public static boolean intercept(Object first, Object second, Object third) {
+    public static boolean intercept(Method method, Object first, Object second, Object third) {
         if (replaying || !GameReview.enabled()) return false;
         if (!isReview(second) && !isReview(third)) return false;
         if (System.currentTimeMillis() - chosenAt < CHOICE_MS) return false;
         Activity activity = Utils.topActivity();
-        StackTraceElement caller = new Throwable().getStackTrace()[1];
-        Method method = callerMethod(caller, first, second, third);
-        if (activity == null || method == null) return false;
+        final Method resolvedMethod = method != null
+            ? method
+            : callerMethod(new Throwable().getStackTrace()[2], first, second, third);
+        if (activity == null || resolvedMethod == null) return false;
 
         GameReview.Mode[] modes = modes();
         if (modes.length == 0) return false;
         if (modes.length == 1) {
-            dispatch(activity, modes[0], method, first, second, third);
+            dispatch(activity, modes[0], resolvedMethod, first, second, third);
             return true;
         }
         AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
             .create();
         dialog.setView(buildSheet(activity, modes, picked -> {
             dialog.dismiss();
-            dispatch(activity, picked, method, first, second, third);
+            dispatch(activity, picked, resolvedMethod, first, second, third);
         }));
         dialog.show();
         Window window = dialog.getWindow();
