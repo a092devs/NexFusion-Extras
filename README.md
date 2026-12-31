@@ -85,7 +85,7 @@ You don't need to install files manually — **NexFusion** downloads and updates
 | **APKMirror Installer** | `com.apkmirror.helper.prod` | Unlock Ultimate Ad-Free & Android TV |
 | **Battery Guru** | `com.paget96.batteryguru` | Unlock Premium, disable ads & consent, analytics, crash reporting, CrashGuard, and update checks |
 | **Brave Browser** | `com.brave.browser` | AMOLED dark theme, external download manager, userscripts, tab & UI customization, privacy and browsing tweaks |
-| **Chess.com** | `com.chess` | No ads, disable `FLAG_SECURE`, unlock Premium & Puzzles, unlock all bots & themes, unlimited Play Coach & Game Review analysis, Stockfish/Cloud Eval engine arrows & eval bar, board arrows, all-square coordinates |
+| **Chess.com** | `com.chess` | In-app **More → NexFusion Patches** settings, no ads, disable `FLAG_SECURE`, unlock Premium & Puzzles, offline Lichess puzzles, unlock all bots & themes, unlimited Play Coach & Game Review analysis, Stockfish/Cloud Eval engine arrows & eval bar, board arrows, all-square coordinates |
 | **Google Play Store** | `com.android.vending` | Hide ads & promotions, sort search results, clean account & manage menus, customize navigation tabs, block self-updates, AMOLED theme |
 | **Heart Rate Monitor** | `heartratemonitor.heartrate.pulse.pulseapp` | Disable AppLovin MAX, AdMob, and Bigo ads and skip splash ad wait |
 | **Life360** | `com.life360.android.safetymapd` | Unlock Platinum membership UI, disable ads, faster 1s location update cadence |
@@ -115,7 +115,7 @@ Output `.nxb` bundle: `bundles/extras/build/outputs/bundle/`
 ## Upstream Credits
 
 <details>
-<summary><b>View Upstream & Open-Source Credits</b> — <i>Frameworks & 24 Ported App Sources</i></summary>
+<summary><b>View Upstream & Open-Source Credits</b> — <i>Frameworks & 25 Ported App Sources</i></summary>
 <br>
 
 NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches ported from the community. We gratefully acknowledge every upstream project and contributor:
@@ -129,6 +129,7 @@ NexFusion Extras is built on top of open-source frameworks and GPL-3.0 patches p
 | **Adobe Scan** | [ihatenodejs/aidans-patches](https://github.com/ihatenodejs/aidans-patches) |
 | **Amazon Prime Video** | [semicoloncolonel/mobile-morphe-patches](https://github.com/semicoloncolonel/mobile-morphe-patches) |
 | **Brave Browser** | [heval99/Heval-Morphe-Patches](https://github.com/heval99/Heval-Morphe-Patches) • [kveld9/kveld-morphe-patches](https://git.kvkdns.org/kveld9/kveld-morphe-patches) |
+| **Chess.com** | [ImNoammm/Noams-Morphe-Patches](https://github.com/ImNoammm/Noams-Morphe-Patches) |
 | **Crunchyroll** | [awesome-vaibhav-07/Crunchyroll-Evolved](https://github.com/awesome-vaibhav-07/Crunchyroll-Evolved) |
 | **Facebook** | [Loukious/FacebookAppAdsRemover](https://github.com/Loukious/FacebookAppAdsRemover) |
 | **Facebook Lite** | [israfilbd/facebook-lite-morphe](https://github.com/israfilbd/facebook-lite-morphe) |
