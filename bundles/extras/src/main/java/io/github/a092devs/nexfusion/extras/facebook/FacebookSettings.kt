@@ -152,33 +152,86 @@ internal object FacebookMediaCapture {
         }
     }
 
+    private fun attrValue(attrs: String, name: String): String? =
+        Regex("""\b$name\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.getOrNull(1)
+
+    private fun qualityRankFromUrl(url: String): Long {
+        val low = url.lowercase()
+        var score = 0L
+        if (low.contains("2160") || low.contains("4k")) score += 4_000_000_000L
+        else if (low.contains("1440") || low.contains("2k")) score += 2_000_000_000L
+        else if (low.contains("1080") || low.contains("fhd")) score += 1_000_000_000L
+        else if (low.contains("720") || low.contains("_hd") || low.contains("hd_") || low.contains("/hd/")) score += 720_000_000L
+        else if (low.contains("540")) score += 540_000_000L
+        else if (low.contains("480")) score += 480_000_000L
+        else if (low.contains("360") || low.contains("_sd")) score += 360_000_000L
+        val efg = Regex("""[?&]efg=([^&]+)""").find(url)?.groupValues?.getOrNull(1)
+        if (efg != null) {
+            runCatching {
+                val decoded = String(android.util.Base64.decode(java.net.URLDecoder.decode(efg, "UTF-8"), android.util.Base64.DEFAULT)).lowercase()
+                when {
+                    decoded.contains("1080") -> score += 108_000L
+                    decoded.contains("720") -> score += 72_000L
+                    decoded.contains("hd") -> score += 50_000L
+                }
+                Regex("""(\d+)p""").find(decoded)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { p ->
+                    score += p * 100L
+                }
+            }
+        }
+        return score
+    }
+
     fun captureFromDump(dump: String) {
         if (dump.isBlank()) return
         val vid = Regex("""VideoId:\s*([A-Za-z0-9_-]+)""").find(dump)?.groupValues?.getOrNull(1)
-        val dashVideoUrls = mutableListOf<String>()
-        val dashAudioUrls = mutableListOf<String>()
+        data class DashRep(val url: String, val pixels: Long, val bandwidth: Long, val isXhe: Boolean)
+        val dashVideoReps = mutableListOf<DashRep>()
+        val dashAudioReps = mutableListOf<DashRep>()
 
         for (m in REP_REGEX.findAll(dump)) {
-            val attrs = m.groupValues[1].lowercase()
+            val attrs = m.groupValues[1]
+            val attrsLow = attrs.lowercase()
             val body = m.groupValues[2]
             val u = BASE_URL_REGEX.find(body)?.groupValues?.getOrNull(1)
                 ?.replace("&amp;", "&")?.trim()
                 ?.takeIf { it.startsWith("http") } ?: continue
-            if (attrs.contains("audio") || attrs.contains("mp4a") || isAudioOnlyUrl(u)) {
-                dashAudioUrls += u
+            val w = attrValue(attrs, "width")?.toLongOrNull() ?: 0L
+            val h = attrValue(attrs, "height")?.toLongOrNull() ?: 0L
+            val bw = attrValue(attrs, "bandwidth")?.toLongOrNull() ?: 0L
+            val qLabel = attrValue(attrs, "FBQualityLabel")?.lowercase().orEmpty()
+            val labelBonus = Regex("""(\d+)p""").find(qLabel)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+            val pixels = if (w > 0 && h > 0) w * h else labelBonus * labelBonus
+            if (attrsLow.contains("audio") || attrsLow.contains("mp4a") || isAudioOnlyUrl(u)) {
+                dashAudioReps += DashRep(u, pixels, bw, isXheAacUrl(u) || attrsLow.contains("mp4a.40.42"))
             } else {
-                dashVideoUrls += u
+                dashVideoReps += DashRep(u, pixels, bw, false)
             }
         }
         val allBaseUrls = BASE_URL_REGEX.findAll(dump)
             .map { it.groupValues[1].replace("&amp;", "&").trim() }
             .filter { it.startsWith("http") }
             .toList()
-        if (dashAudioUrls.isEmpty() && dashVideoUrls.isEmpty()) {
+        if (dashAudioReps.isEmpty() && dashVideoReps.isEmpty()) {
             for (u in allBaseUrls) {
-                if (isAudioOnlyUrl(u)) dashAudioUrls += u else dashVideoUrls += u
+                if (isAudioOnlyUrl(u)) {
+                    dashAudioReps += DashRep(u, 0L, 0L, isXheAacUrl(u))
+                } else {
+                    dashVideoReps += DashRep(u, qualityRankFromUrl(u), 0L, false)
+                }
             }
         }
+
+        // Sort highest resolution first, then highest bitrate — always original/max quality.
+        val sortedDashVideo = dashVideoReps.sortedWith(
+            compareByDescending<DashRep> { it.pixels }
+                .thenByDescending { it.bandwidth }
+                .thenByDescending { qualityRankFromUrl(it.url) },
+        )
+        val sortedDashAudio = dashAudioReps.sortedWith(
+            compareBy<DashRep> { it.isXhe }
+                .thenByDescending { it.bandwidth },
+        )
 
         val rawUrls = URL_REGEX.findAll(dump)
             .map { it.value.replace("\\u0026", "&").replace("\\/", "/").replace("&amp;", "&").trimEnd(',', ')', ']', '}') }
@@ -187,26 +240,33 @@ internal object FacebookMediaCapture {
             .toList()
         val baseSet = allBaseUrls.toSet()
         // Progressive URLs (not inside DASH <BaseURL>) already contain muxed audio+video.
-        val progressiveUrls = rawUrls.filter { it !in baseSet && !isAudioOnlyUrl(it) && !isDashVideoOnlyUrl(it) }
+        val progressiveUrls = rawUrls
+            .filter { it !in baseSet && !isAudioOnlyUrl(it) && !isDashVideoOnlyUrl(it) }
+            .sortedByDescending { qualityRankFromUrl(it) }
+
         // Prefer universally-playable AAC-LC / HE-AAC over xHE-AAC (mp4a.40.42 / usac), which many gallery players play silently.
         val igBestAudio = runCatching {
             io.github.a092devs.nexfusion.extras.instagram.download.DashManifest.bestAudioUrl(dump)
         }.getOrNull()
-        val nonXheDashAudio = dashAudioUrls.filterNot { isXheAacUrl(it) }
         val nonXheRawAudio = rawUrls.filter { isAudioOnlyUrl(it) && !isXheAacUrl(it) }
         val audioUrl = igBestAudio?.takeIf { !isXheAacUrl(it) }
-            ?: nonXheDashAudio.lastOrNull()
+            ?: sortedDashAudio.firstOrNull { !it.isXhe }?.url
             ?: nonXheRawAudio.firstOrNull()
             ?: igBestAudio
-            ?: dashAudioUrls.lastOrNull()
+            ?: sortedDashAudio.firstOrNull()?.url
             ?: rawUrls.firstOrNull { isAudioOnlyUrl(it) }
 
-        val pickVideo = progressiveUrls.firstOrNull { it.contains("hd", ignoreCase = true) || it.contains("1080", ignoreCase = true) || it.contains("720", ignoreCase = true) }
-            ?: progressiveUrls.firstOrNull()
-        val pickDashVideo = dashVideoUrls.firstOrNull { it.contains("1080", ignoreCase = true) || it.contains("720", ignoreCase = true) || it.contains("hd", ignoreCase = true) }
-            ?: dashVideoUrls.firstOrNull()
+        val pickVideo = progressiveUrls.firstOrNull()
+        val pickDashVideo = sortedDashVideo.firstOrNull()?.url
+        val bestProgRank = pickVideo?.let { qualityRankFromUrl(it) } ?: -1L
+        val bestDashPixels = sortedDashVideo.firstOrNull()?.pixels ?: 0L
 
-        val chosenVideo = pickVideo ?: pickDashVideo ?: rawUrls.firstOrNull { !isAudioOnlyUrl(it) }
+        // Prefer DASH video when it has an explicitly higher HD resolution than progressive (e.g. 1080p story/reel).
+        val preferDash = pickDashVideo != null && (
+            pickVideo == null ||
+                (bestDashPixels >= 720L * 720L && bestProgRank < 1_000_000_000L && !audioUrl.isNullOrBlank())
+            )
+        val chosenVideo = if (preferDash) pickDashVideo else (pickVideo ?: pickDashVideo ?: rawUrls.firstOrNull { !isAudioOnlyUrl(it) })
         if (chosenVideo.isNullOrBlank()) return
 
         val newVid = vid ?: lastVideoId ?: System.currentTimeMillis().toString()
@@ -216,12 +276,11 @@ internal object FacebookMediaCapture {
         }
         lastVideoId = newVid
         lastHdUrl = chosenVideo
-        lastSdUrl = progressiveUrls.firstOrNull { it.contains("sd", ignoreCase = true) }
-            ?: progressiveUrls.lastOrNull()
-            ?: dashVideoUrls.lastOrNull()
+        lastSdUrl = progressiveUrls.lastOrNull()
+            ?: sortedDashVideo.lastOrNull()?.url
             ?: chosenVideo
         if (!audioUrl.isNullOrBlank()) lastAudioUrl = audioUrl
-        lastIsDashVideo = (pickVideo == null)
+        lastIsDashVideo = preferDash || (pickVideo == null)
     }
 
     fun downloadFromDump(context: Context, dump: String): Boolean {

@@ -107,7 +107,7 @@ internal class MediaExtractor(
             version ?: return@mapNotNull null
             val url = invoke(version, "getUrl") as? String ?: return@mapNotNull null
             Variant(url, get(videoWidthGetter, version) as? Int ?: 0, get(videoHeightGetter, version) as? Int ?: 0)
-        }.distinctBy { it.url }
+        }.distinctBy { it.url }.sortedByDescending { it.width.toLong() * it.height }
 
         val imageInfo = get(imageInfoGetter, media)
             ?: getByHashClass(liveTreeClassGetter, media, IMAGE_VERSIONS2_HASH, imageInfoClass)

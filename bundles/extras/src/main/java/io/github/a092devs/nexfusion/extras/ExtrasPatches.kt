@@ -237,6 +237,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "in.startv.hotstar",
                 patches = JioHotstarPatches,
                 targets = listOf(
+                    AppTarget("26.12.21.1"),
                     AppTarget("26.12.07.1"),
                     AppTarget("26.11.23.1"),
                     AppTarget("26.11.09.1"),
@@ -438,13 +439,19 @@ class ExtrasPatches : PatchBundle {
                 appName = "TikTok",
                 packageName = "com.zhiliaoapp.musically",
                 patches = TikTokPatches,
-                targets = listOf(AppTarget("47.9.3")),
+                targets = listOf(
+                    AppTarget("48.3.3"),
+                    AppTarget("47.9.3"),
+                ),
             ),
             AppPatchInfo(
                 appName = "TikTok (Trill)",
                 packageName = "com.ss.android.ugc.trill",
                 patches = TikTokPatches,
-                targets = listOf(AppTarget("47.9.3")),
+                targets = listOf(
+                    AppTarget("48.3.3"),
+                    AppTarget("47.9.3"),
+                ),
             ),
             AppPatchInfo(
                 appName = "TikTok Lite",
@@ -498,6 +505,7 @@ class ExtrasPatches : PatchBundle {
                 packageName = "com.twitter.android",
                 patches = TwitterPatches,
                 targets = listOf(
+                    AppTarget("12.54.4-prod.01"),
                     AppTarget("12.54.3-prod.01"),
                     AppTarget("12.54.2-prod.01"),
                     AppTarget("12.53.0-prod.01"),

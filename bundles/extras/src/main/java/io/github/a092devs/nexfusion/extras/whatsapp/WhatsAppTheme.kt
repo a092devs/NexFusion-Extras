@@ -207,6 +207,7 @@ internal object WhatsAppThemeState {
         glassNavigation = sp.getBoolean(KEY_GLASS_NAV, false)
         amoledDark = sp.getBoolean(KEY_AMOLED_DARK, false)
         transparentSystemBars = sp.getBoolean(KEY_TRANSPARENT_BARS, false)
+        enabled = activeTheme != "default" || legacyEnabled || amoledDark || transparentSystemBars
 
         accentColor = parseColorSafe(sp.getString(KEY_ACCENT, null))
         toolbarColor = parseColorSafe(sp.getString(KEY_TOOLBAR, null))
@@ -431,6 +432,22 @@ internal object WhatsAppThemeState {
             }
             context.getColor(resId)
         }.getOrNull()
+    }
+
+    fun ensureCustomIfDefault(context: Context) {
+        if (activeTheme == "default") {
+            activeTheme = "custom"
+            enabled = true
+            themePreset = "custom"
+            WhatsAppPrefs.init(context).edit()
+                .putString(KEY_ACTIVE_THEME, "custom")
+                .putString(KEY_THEME_PRESET, "custom")
+                .putBoolean(KEY_ENABLED, true)
+                .apply()
+        } else if (!enabled) {
+            enabled = true
+            WhatsAppPrefs.init(context).edit().putBoolean(KEY_ENABLED, true).apply()
+        }
     }
 
     fun applyActiveTheme(context: Context, themeId: String) {
@@ -2392,15 +2409,17 @@ internal object WhatsAppThemePicker {
         val dependentControls = mutableListOf<View>()
         val dependentRows = mutableListOf<View>()
 
-        fun syncDependentEnabledState(isMasterEnabled: Boolean) {
+        fun syncDependentEnabledState(@Suppress("UNUSED_PARAMETER") isMasterEnabled: Boolean) {
+            // Keep all options enabled and customizable even when Default theme is selected;
+            // modifying a customization automatically promotes Default -> Custom.
             dependentControls.forEach { v ->
-                v.isEnabled = isMasterEnabled
-                v.isClickable = isMasterEnabled
+                v.isEnabled = true
+                v.isClickable = true
             }
             dependentRows.forEach { v ->
-                v.isEnabled = isMasterEnabled
-                v.isClickable = isMasterEnabled
-                v.alpha = if (isMasterEnabled) 1f else 0.42f
+                v.isEnabled = true
+                v.isClickable = true
+                v.alpha = 1f
             }
         }
 
@@ -2460,7 +2479,7 @@ internal object WhatsAppThemePicker {
             row.addView(col)
             row.addView(sw)
             row.setOnClickListener {
-                if (isMasterToggle || WhatsAppThemeState.enabled) sw.toggle()
+                sw.toggle()
             }
             if (!isMasterToggle) {
                 dependentControls += sw
@@ -2583,8 +2602,8 @@ internal object WhatsAppThemePicker {
             row.addView(textCol)
             row.addView(swatch)
             row.setOnClickListener {
-                if (!WhatsAppThemeState.enabled) return@setOnClickListener
                 showColorPickerDialog(activity, title, prefKey, isDark, accent) { chosen ->
+                    WhatsAppThemeState.ensureCustomIfDefault(activity)
                     setter(chosen)
                     WhatsAppThemeHooks.invalidateCachesAndRefresh(activity)
                     refreshCallbacks.forEach { it() }
@@ -2634,7 +2653,6 @@ internal object WhatsAppThemePicker {
             })
             refreshCallbacks += { subView.text = subtitleProvider() }
             row.setOnClickListener {
-                if (requiresEnabled && !WhatsAppThemeState.enabled) return@setOnClickListener
                 onClick()
             }
             if (requiresEnabled) dependentRows += row
@@ -3027,25 +3045,30 @@ internal object WhatsAppThemePicker {
             centerCard,
             "Customize active theme",
             {
-                if (!WhatsAppThemeState.enabled) {
-                    "Select a non-default theme first"
+                if (WhatsAppThemeState.activeTheme == "default") {
+                    "Tap to customize (switches to Custom automatically)"
                 } else {
                     "Options for ${WhatsAppThemeState.activeThemeDisplayName()}"
                 }
             },
-            requiresEnabled = true,
+            requiresEnabled = false,
         ) {
             showActiveThemeOptionsSubmenu()
         }
         addSwitchRow(
             centerCard,
             "AMOLED black",
-            "Pure black backgrounds when dark mode is on",
+            "Standalone pure black backgrounds in dark mode",
             { WhatsAppThemeState.amoledDark },
             {
                 sp.edit().putBoolean(WhatsAppThemeState.KEY_AMOLED_DARK, it).apply()
                 WhatsAppThemeState.amoledDark = it
+                WhatsAppThemeState.enabled = WhatsAppThemeState.activeTheme != "default" ||
+                    WhatsAppThemeState.amoledDark ||
+                    WhatsAppThemeState.transparentSystemBars
+                WhatsAppThemeHooks.invalidateCachesAndRefresh(activity)
             },
+            isMasterToggle = true,
         )
         addSwitchRow(
             centerCard,
@@ -3055,7 +3078,12 @@ internal object WhatsAppThemePicker {
             {
                 sp.edit().putBoolean(WhatsAppThemeState.KEY_TRANSPARENT_BARS, it).apply()
                 WhatsAppThemeState.transparentSystemBars = it
+                WhatsAppThemeState.enabled = WhatsAppThemeState.activeTheme != "default" ||
+                    WhatsAppThemeState.amoledDark ||
+                    WhatsAppThemeState.transparentSystemBars
+                WhatsAppThemeHooks.invalidateCachesAndRefresh(activity)
             },
+            isMasterToggle = true,
         )
 
         // 2. Editors (Submenus)
@@ -3071,15 +3099,17 @@ internal object WhatsAppThemePicker {
                 }
             },
             isFirst = true,
-            requiresEnabled = true,
+            requiresEnabled = false,
         ) {
+            WhatsAppThemeState.ensureCustomIfDefault(activity)
+            refreshCallbacks.forEach { it() }
             showNavBarEditorSubmenu()
         }
         addActionRow(
             editorsCard,
             "Colors & chat styling",
             { "App palette, chat header, bubbles & input bar" },
-            requiresEnabled = true,
+            requiresEnabled = false,
         ) {
             showColorsEditorSubmenu()
         }

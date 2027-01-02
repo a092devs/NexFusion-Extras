@@ -4176,16 +4176,29 @@ private object TelegramBootstrap {
             if (tcCls != null) {
                 val trueIfTranslate = object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (TelegramFeatureState.forceTranslateButton || TelegramFeatureState.translateAllChats) param.result = true
+                        if (TelegramFeatureState.forceTranslateButton) param.result = true
+                    }
+                }
+                val trueIfFeatureGlobal = object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        // Only unlock the global Premium gate (0-arg). Leave per-chat overloads
+                        // untouched so Telegram's "Do Not Translate" and "Hide translate" work.
+                        if (param.args.isNotEmpty()) return
+                        if (TelegramFeatureState.forceTranslateButton || TelegramFeatureState.translateAllChats) {
+                            param.result = true
+                        }
                     }
                 }
                 val trueIfAllChats = object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
+                        // Only enable global chat-translate capability (0-arg); do not bypass
+                        // per-chat "Do Not Translate" / hidden-bar decisions.
+                        if (param.args.isNotEmpty()) return
                         if (TelegramFeatureState.translateAllChats) param.result = true
                     }
                 }
                 val cmcCtxHook = hookAllSafe(classLoader, "org.telegram.messenger.TranslateController", "isContextMenuTranslateEnabled", trueIfTranslate)
-                hookAllSafe(classLoader, "org.telegram.messenger.TranslateController", "isFeatureAvailable", trueIfTranslate)
+                hookAllSafe(classLoader, "org.telegram.messenger.TranslateController", "isFeatureAvailable", trueIfFeatureGlobal)
                 hookAllSafe(classLoader, "org.telegram.messenger.TranslateController", "isChatTranslateEnabled", trueIfAllChats)
                 if (cmcCtxHook == 0) {
                     runCatching {
@@ -4224,14 +4237,14 @@ private object TelegramBootstrap {
                                     trueIfAllChats,
                                 )
                             }
-                            // Hook only isFeatureAvailable() and isFeatureAvailable(long) (unlocks translate without Premium,
-                            // while preserving Telegram's per-chat language detection in isDialogTranslatable).
+                            // Hook only the 0-arg isFeatureAvailable() (unlocks translate without Premium,
+                            // while preserving Telegram's per-chat "Do Not Translate" and "Hide translate" checks).
                             val ucCls = resolveClass(classLoader, "org.telegram.messenger.UserConfig")
                             val featMethods = bridge.findMethod {
                                 matcher {
                                     declaredClass = tcCls.name
                                     returnType = "boolean"
-                                    paramCount(0..1)
+                                    paramCount = 0
                                     invokeMethods {
                                         if (ucCls != null) add { declaredClass = ucCls.name }
                                         if (chatMethods.isNotEmpty()) {
@@ -4249,10 +4262,11 @@ private object TelegramBootstrap {
                                     "org.telegram.messenger.TranslateController",
                                     "TranslateController.isFeatureAvailable",
                                     { m ->
-                                        m.name in featMethods && m.returnType == Boolean::class.javaPrimitiveType &&
-                                            (m.parameterTypes.isEmpty() || (m.parameterTypes.size == 1 && m.parameterTypes[0] == Long::class.javaPrimitiveType))
+                                        m.name in featMethods &&
+                                            m.returnType == Boolean::class.javaPrimitiveType &&
+                                            m.parameterTypes.isEmpty()
                                     },
-                                    trueIfTranslate,
+                                    trueIfFeatureGlobal,
                                 )
                             }
                         }

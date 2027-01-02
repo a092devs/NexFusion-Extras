@@ -665,6 +665,30 @@ private fun PatchExecutor.installVideoDownloadUnlock() {
         }
     }
 
+    // Upgrade X image download URLs to original quality (name=orig)
+    runCatching {
+        XposedHelpers.findAndHookConstructor(
+            android.app.DownloadManager.Request::class.java,
+            android.net.Uri::class.java,
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val uri = param.args.getOrNull(0) as? android.net.Uri ?: return
+                    val raw = uri.toString()
+                    if (!raw.contains("pbs.twimg.com/media/", ignoreCase = true)) return
+                    val updated = if (Regex("""([?&])name=[^&]*""").containsMatchIn(raw)) {
+                        Regex("""([?&])name=[^&]*""").replace(raw, "$1name=orig")
+                    } else {
+                        val sep = if (raw.contains('?')) "&" else "?"
+                        "${raw}${sep}name=orig"
+                    }
+                    if (updated != raw) {
+                        param.args[0] = android.net.Uri.parse(updated)
+                    }
+                }
+            },
+        )
+    }
+
     // Redirect X's built-in DownloadManager destination to Download/NexFusion/X
     runCatching {
         XposedHelpers.findAndHookMethod(

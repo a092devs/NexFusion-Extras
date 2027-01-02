@@ -76,9 +76,9 @@ private fun PatchExecutor.ensureChessInit() {
     }.onFailure { PatcherLog.info(it) { "Chess.com: Utils.onApplicationCreate skipped" } }
 
     runCatching {
-        val mainAct = classLoader.loadClass("com.chess.main.MainActivity")
+        val homeAct = classLoader.loadClass("com.chess.home.HomeActivity")
         XposedHelpers.findAndHookMethod(
-            mainAct,
+            homeAct,
             "onCreate",
             Bundle::class.java,
             object : XC_MethodHook() {
@@ -88,7 +88,7 @@ private fun PatchExecutor.ensureChessInit() {
                 }
             }
         )
-    }.onFailure { PatcherLog.info(it) { "Chess.com: MainActivity.onCreate hook skipped" } }
+    }.onFailure { PatcherLog.info(it) { "Chess.com: HomeActivity.onCreate hook skipped" } }
 
     // Add "NexFusion Patches" row at the top of the More tab (opens SettingsDialog).
     runCatching {
@@ -190,13 +190,6 @@ private fun PatchExecutor.ensureChessInit() {
     }.onFailure { PatcherLog.info(it) { "Chess.com: MoreEntry settings hook skipped" } }
 }
 
-private object ThemeItemToStringFingerprint : Fingerprint(
-    definingClass = "Lcom/chess/themes/",
-    name = "toString",
-    returnType = "Ljava/lang/String;",
-    filters = listOf(string("ThemeItem(")),
-)
-
 private object ShowDialogDirectionFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
     returnType = "V",
@@ -216,8 +209,6 @@ private object NavigateFingerprint : Fingerprint(
     ),
     strings = listOf("activity", "directions"),
 )
-
-private val ThemeItemClass = findClassDirect { ThemeItemToStringFingerprint().declaredClass!! }
 
 private val SessionStorePremiumStatusMethods = io.github.a092devs.nexfusion.morphe.findMethodListDirect {
     findClass {
@@ -509,49 +500,71 @@ val ChessComPremiumUnlock = patch(
                     }
                 }
             }
-            listOf(
-                "com.chess.net.v1.users.SessionStore\$DefaultImpls",
-            ).forEach { clsName ->
-                runCatching {
-                    val cls = classLoader.loadClass(clsName)
-                    cls.declaredMethods.forEach { m ->
-                        if (m.returnType == statusCls && m.parameterTypes.size <= 1) {
-                            XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                                override fun beforeHookedMethod(param: MethodHookParam) {
-                                    if (PremiumUnlock.enabled()) {
-                                        param.result = diamond
-                                    }
-                                }
-                            })
-                        }
-                    }
-                }
-            }
         }
     }.onFailure { PatcherLog.info(it) { "Chess.com: PremiumUnlock hook skipped" } }
 }
 
+private val ThemeItemCtors = io.github.a092devs.nexfusion.morphe.findMethodListDirect {
+    findClass {
+        matcher {
+            className("com.chess.themes.", org.luckypray.dexkit.query.enums.StringMatchType.StartsWith)
+        }
+    }.flatMap { cls ->
+        cls.findMethod {
+            matcher {
+                name = "<init>"
+                paramCount = 2
+                returnType = "void"
+            }
+        }.filter { m ->
+            val p = m.paramTypeNames
+            p.size == 2 && p[0].startsWith("com.chess.themes.") && p[1] == "boolean"
+        }
+    }
+}
+
 val ChessComThemeUnlock = patch(
     name = "Unlock all themes",
-    description = "Unlocks all board themes, piece sets, and sound sets in More -> Theme.",
+    description = "Unlocks all board themes, piece sets, backgrounds, and sound sets in More -> Theme.",
     use = true,
 ) {
     ensureChessInit()
     Features.markPatched(Features.THEME_UNLOCK)
 
+    // 1. Force unlocked = true on all com.chess.themes.* item wrappers (survives R8 renames)
     runCatching {
-        val cls = ::ThemeItemClass.clazz
-        cls.declaredConstructors.singleOrNull {
-            it.parameterTypes.size == 2 && it.parameterTypes[1] == Boolean::class.javaPrimitiveType
-        }?.let { ctor ->
-            XposedBridge.hookMethod(ctor, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    val unlocked = param.args.getOrNull(1) as? Boolean ?: return
+        ::ThemeItemCtors.dexMethodList.forEach { dexMethod ->
+            dexMethod.hookMethod {
+                before { param ->
+                    val unlocked = param.args.getOrNull(1) as? Boolean ?: return@before
                     param.args[1] = ThemeUnlock.unlocked(unlocked)
                 }
-            })
+            }
         }
-    }.onFailure { PatcherLog.info(it) { "Chess.com: ThemeUnlock hook skipped" } }
+    }.onFailure { PatcherLog.info(it) { "Chess.com: ThemeItemCtors hook skipped" } }
+
+    // 2. Clear UnlockablePreview lock metadata on chesscom.themes.v2.* protos
+    listOf(
+        "chesscom.themes.v2.Background",
+        "chesscom.themes.v2.BoardStyle",
+        "chesscom.themes.v2.PieceSet",
+        "chesscom.themes.v2.SoundSet",
+    ).forEach { clsName ->
+        runCatching {
+            val cls = classLoader.loadClass(clsName)
+            XposedHelpers.findAndHookMethod(
+                cls,
+                "getUnlockable_preview",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (ThemeUnlock.unlocked(false)) {
+                            param.result = null
+                        }
+                    }
+                },
+            )
+        }.onFailure { PatcherLog.info(it) { "Chess.com: $clsName unlockable hook skipped" } }
+    }
 }
 
 val ChessComBotUnlock = patch(
@@ -610,27 +623,15 @@ val ChessComBotUnlock = patch(
 
     runCatching {
         val personalityBot = classLoader.loadClass("com.chess.features.versusbots.Bot\$PersonalityBot")
-        listOf("i", "k", "h").forEach { name ->
-            personalityBot.declaredMethods.firstOrNull {
-                it.name == name && it.parameterTypes.isEmpty() && it.returnType == Boolean::class.javaPrimitiveType
-            }?.let { m ->
-                XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (BotUnlock.enabled()) param.result = true
-                    }
-                })
-            }
-        }
-        listOf("E", "B", "s").forEach { name ->
-            personalityBot.declaredMethods.firstOrNull {
-                it.name == name && it.parameterTypes.isEmpty() && it.returnType == Boolean::class.javaPrimitiveType
-            }?.let { m ->
-                XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (BotUnlock.enabled()) param.result = false
-                    }
-                })
-            }
+        // Constructor: (..., z: Boolean, map, z2: Boolean [canPlay?], str, z3: Boolean [isPremium?], ...)
+        personalityBot.declaredMethods.firstOrNull {
+            it.name == "e" && it.parameterTypes.isEmpty() && it.returnType == Boolean::class.javaPrimitiveType
+        }?.let { m ->
+            XposedBridge.hookMethod(m, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (BotUnlock.enabled()) param.result = false
+                }
+            })
         }
     }.onFailure { PatcherLog.info(it) { "Chess.com: PersonalityBot hook skipped" } }
 }
@@ -1081,6 +1082,42 @@ val ChessComLichessPuzzles = patch(
             }
         }
     }.onFailure { PatcherLog.info(it) { "Chess.com: LichessPuzzles onNext hook skipped" } }
+
+    // 5. Intercept PuzzlesLimitDialog so users never get trapped on the "Go Diamond" paywall
+    runCatching {
+        val limitDlgCls = classLoader.loadClass("com.chess.features.puzzles.limit.PuzzlesLimitDialog")
+        XposedHelpers.findAndHookMethod(
+            limitDlgCls,
+            "onCreateView",
+            android.view.LayoutInflater::class.java,
+            ViewGroup::class.java,
+            Bundle::class.java,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val dlg = param.thisObject ?: return
+                    val ctx = runCatching {
+                        dlg.javaClass.getMethod("getContext").invoke(dlg) as? android.content.Context
+                    }.getOrNull()
+                    if (ctx != null) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            runCatching {
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    "Chess.com daily limit reached — tap \"Puzzles from Lichess\" for unlimited puzzles",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            runCatching {
+                                dlg.javaClass.getMethod("dismissAllowingStateLoss").invoke(dlg)
+                            }.onFailure {
+                                runCatching { dlg.javaClass.getMethod("dismiss").invoke(dlg) }
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }.onFailure { PatcherLog.info(it) { "Chess.com: PuzzlesLimitDialog hook skipped" } }
 }
 
 val ChessComPatches = arrayOf(

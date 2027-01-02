@@ -4,6 +4,22 @@ All notable changes to the NexFusion Extras patch bundle are documented here. Re
 automatically on tag push (`*.*.*`) and via manual workflow dispatch. The section matching the release
 tag becomes the release notes, falling back to generated commit notes when no section exists.
 
+## 1.0.82
+
+- **TikTok (`48.3.3`)**
+  - Replaced legacy implementation with a new 9-patch modular suite inspired by `hik0w/TiktokPatchXposed` (`NexFusion settings menu`, `No ads & feed filters`, `Downloads & clean links`, `HD & original 4K upload`, `Playback & auto-scroll`, `Interface, AMOLED & theming`, `Comments & translation`, `Privacy & region spoof`, `Auto streaks & account tools`)
+  - Fixed runtime startup and hook extra-storage compatibility with NexFusion
+- **Chess.com (`4.10.40-googleplay`)**
+  - Fixed hooks, unlimited puzzles prompt dismissal, bot unlock, and theme unlock
+- **Telegram**
+  - Fixed *Hide translate button* forcing translation when *Don't translate* is selected
+- **WhatsApp**
+  - Made *AMOLED black* and *Transparent system bars* standalone on the Default theme and unlocked Default theme options with auto-switch to Custom
+- **Downloads**
+  - Upgraded **Facebook**, **Instagram**, and **X/Twitter** downloads to highest/original quality
+- **Targets**
+  - Added **JioHotstar** `26.12.21.1`, **X** `12.54.4-prod.01`, **Instagram** `460.0.0.45.74`, and **TikTok** `48.3.3`
+
 ## 1.0.81
 
 - **Chess.com**
